@@ -6,7 +6,21 @@
 
 It's one HTML file (`index.html`) with the 3D engine built in, so you can also download it and open it straight from your computer with no internet.
 
-## Controls
+**On a phone or tablet** the same link shows touch controls automatically. Turn the phone sideways. To get an app-style icon, use "Add to Home Screen" from Safari's share menu or Chrome's ⋮ menu.
+
+## Phone controls
+
+| Control | What it does |
+|---|---|
+| Left thumb (drag anywhere on the left) | Run. Push far to sprint |
+| SPRINT | Sprint |
+| SHOOT | Hold for power, release to shoot. Without the ball: tackle |
+| PASS | Pass where you're running. Without the ball: switch player |
+| LOB | Lob / cross. Without the ball: chase and tackle |
+| SKILL | Spin move. Without the ball: slide tackle |
+| AUTO | Let the computer play. Touch any control to take over |
+
+## Computer controls
 
 | Key | What it does |
 |---|---|

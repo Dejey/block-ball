@@ -2,12 +2,41 @@
 <html lang="en">
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+<meta name="theme-color" content="#2fa84a">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="BLOCK BALL">
+<link rel="icon" type="image/png" sizes="180x180" href="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAALQAAAC0CAYAAAA9zQYyAAADVklEQVR42u3dIU4EQRBA0T0DhpCsQK/AEQQOHAaHQOPxHADFNeAKwA24wlocp1iO0APp6VRXvUm+rWF7nqvMsLl7vzq0unm7aGaOORHmbByQOUA7aHOANsccoM0xB2hzgHZA5gDtoM0B2hxz1gTtEM3JNAdoc4B20OYAbY45QJtjDtDmAO2AzAHaQZsDtDnmrAp65M3uz09UsLSrbw8XaKAFNNACGmgBDbSAFtBAC2igVQ/0yJt5uDVLu/r2cIEGWkADLaCBFtBAC2gBDbSABlr1QEfbFP58vmiirL6BBhpoAQ20gAZaQAMNNNBAAw20gAZapUCPvBkANUu7+vZwgQZaQAMtoIEW0EALaAENtIAGWvVAj7xZr83TyGbczEU7n7Srb6CBBhpooIEGGmiggQYaaKCBBhpooIEGGmig64G2KZTVN9ACGmiggRbQQAtooAU00AJaQAMtoCd9Y6XXtXv4apYV0JLf3uuy+gYaaKCBBhpooIEGGmiggQYaaKCBBhpooIEGuhToaJvCGUHvX5+6lBV06dU30EADDTTQQAMNNNBAAw000EADDTTQQAMNNNC5QEfbFM5YNNDRKr36BhpooIEGGmiggQYaaKCBBhpooIEGGmiggQY6F+hwm8LH5y4t2qgdHzWLdi35m6Odc+3VN9BAAw000EADDTTQQAMNNNBAAw000EADDTTQqUCH+7ZdMNAzFu2ca3+sEWiggQYaaKCBBhpooIEGGmiggQYaaKCBBhroVKCjbQqH/nOdToD217ddGgl6ZKVX30ADDTTQQAMNNNBAAw000EADDTTQQAMNNNBA5wLt23ZzbRN9287HGoEGGmiggQYaaKCBBhpooIEGGmiggQYaaKCB9saKBrfk2m63zXpdVt8CGmgBDTTQQAMNNNACGmgBDbSABhroKUD3wvp9eaaJGol1yb3Crb4hARpoAQ20gAZaQAMNNNACGmgBDbSA/u8bK5Uf/MfutNmMv2sk1nCrb6CBBhpooIEGGmiggQYaaKCBBhpooIEGGmiggV7zjRWg84EuvfoGGmiggQYaaKCBBhpooIEGGmiggQYaaKCBBhpob6wA/ZdGftNw5ByggQYaaKCBBhpooIEGGmiggQYaaKCBBhpooIFec84v2i5YEGgHTGoAAAAASUVORK5CYII=">
+<link rel="apple-touch-icon" href="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAALQAAAC0CAYAAAA9zQYyAAADVklEQVR42u3dIU4EQRBA0T0DhpCsQK/AEQQOHAaHQOPxHADFNeAKwA24wlocp1iO0APp6VRXvUm+rWF7nqvMsLl7vzq0unm7aGaOORHmbByQOUA7aHOANsccoM0xB2hzgHZA5gDtoM0B2hxz1gTtEM3JNAdoc4B20OYAbY45QJtjDtDmAO2AzAHaQZsDtDnmrAp65M3uz09UsLSrbw8XaKAFNNACGmgBDbSAFtBAC2igVQ/0yJt5uDVLu/r2cIEGWkADLaCBFtBAC2gBDbSABlr1QEfbFP58vmiirL6BBhpoAQ20gAZaQAMNNNBAAw20gAZapUCPvBkANUu7+vZwgQZaQAMtoIEW0EALaAENtIAGWvVAj7xZr83TyGbczEU7n7Srb6CBBhpooIEGGmiggQYaaKCBBhpooIEGGmig64G2KZTVN9ACGmiggRbQQAtooAU00AJaQAMtoCd9Y6XXtXv4apYV0JLf3uuy+gYaaKCBBhpooIEGGmiggQYaaKCBBhpooIEGuhToaJvCGUHvX5+6lBV06dU30EADDTTQQAMNNNBAAw000EADDTTQQAMNNNC5QEfbFM5YNNDRKr36BhpooIEGGmiggQYaaKCBBhpooIEGGmiggQY6F+hwm8LH5y4t2qgdHzWLdi35m6Odc+3VN9BAAw000EADDTTQQAMNNNBAAw000EADDTTQqUCH+7ZdMNAzFu2ca3+sEWiggQYaaKCBBhpooIEGGmiggQYaaKCBBhroVKCjbQqH/nOdToD217ddGgl6ZKVX30ADDTTQQAMNNNBAAw000EADDTTQQAMNNNBA5wLt23ZzbRN9287HGoEGGmiggQYaaKCBBhpooIEGGmiggQYaaKCB9saKBrfk2m63zXpdVt8CGmgBDTTQQAMNNNACGmgBDbSABhroKUD3wvp9eaaJGol1yb3Crb4hARpoAQ20gAZaQAMNNNACGmgBDbSA/u8bK5Uf/MfutNmMv2sk1nCrb6CBBhpooIEGGmiggQYaaKCBBhpooIEGGmiggV7zjRWg84EuvfoGGmiggQYaaKCBBhpooIEGGmiggQYaaKCBBhpob6wA/ZdGftNw5ByggQYaaKCBBhpooIEGGmiggQYaaKCBBhpooIFec84v2i5YEGgHTGoAAAAASUVORK5CYII=">
 <title>BLOCK BALL</title>
 <style>
   * { margin: 0; padding: 0; box-sizing: border-box; }
   html, body { width: 100%; height: 100%; overflow: hidden; background: #6fb4e8; font-family: 'Trebuchet MS', 'Segoe UI', Arial, sans-serif; user-select: none; }
-  canvas { display: block; }
+  canvas { display: block; touch-action: none; }
+  /* ---------- touch controls (phones / tablets) ---------- */
+  #touchUI { position: fixed; inset: 0; z-index: 12; pointer-events: none; }
+  #joy { position: absolute; width: 130px; height: 130px; margin: -65px 0 0 -65px; border-radius: 50%; background: #ffffff22; border: 3px solid #ffffff66; display: none; }
+  #joyKnob { position: absolute; left: 50%; top: 50%; width: 58px; height: 58px; margin: -29px 0 0 -29px; border-radius: 50%; background: #ffffffaa; border: 3px solid #fff; }
+  #joyHint { position: absolute; left: 6%; bottom: 14%; width: 120px; height: 120px; border-radius: 50%; border: 3px dashed #ffffff44; }
+  .tb { position: absolute; pointer-events: auto; border-radius: 50%; border: 3px solid #0d0f14; color: #fff; font: inherit; font-weight: 900;
+    letter-spacing: 1px; box-shadow: 0 5px 0 #0d0f14; touch-action: none; -webkit-tap-highlight-color: transparent; user-select: none; }
+  .tb.down { transform: translateY(4px); box-shadow: 0 1px 0 #0d0f14; filter: brightness(1.25); }
+  #tbShoot { right: calc(26px + env(safe-area-inset-right)); bottom: 30px; width: 96px; height: 96px; background: #e23b2e; font-size: 15px; }
+  #tbPass  { right: calc(134px + env(safe-area-inset-right)); bottom: 22px; width: 76px; height: 76px; background: #2f74e0; font-size: 13px; }
+  #tbLob   { right: calc(36px + env(safe-area-inset-right)); bottom: 140px; width: 70px; height: 70px; background: #e8a321; font-size: 13px; }
+  #tbSkill { right: calc(126px + env(safe-area-inset-right)); bottom: 112px; width: 66px; height: 66px; background: #7d4fd6; font-size: 12px; }
+  #tbSprint { left: calc(26px + env(safe-area-inset-left)); bottom: 26px; width: 66px; height: 66px; background: #2fa84a; font-size: 11px; }
+  #tbPause { position: absolute; top: 14px; left: calc(14px + env(safe-area-inset-left)); pointer-events: auto; width: 44px; height: 44px; font-size: 18px; padding: 0; }
+  #rotate { position: fixed; inset: 0; z-index: 40; display: flex; align-items: center; justify-content: center; text-align: center; padding: 30px;
+    background: #0b1119f5; color: #fff; font-size: 24px; font-weight: 900; letter-spacing: 2px; }
+  .touchkeys { display: none; }
+  body.touch .keys, body.touch #help { display: none; }
+  body.touch .touchkeys { display: grid; margin-top: 18px; grid-template-columns: auto auto; gap: 3px 14px; font-size: 13px; text-align: left; color: #dfefff; }
+  body.touch .touchkeys b { color: #ffcf2e; text-align: right; }
+  body.touch #bars { width: 180px; bottom: 10px; }
+  body.touch #prompt { bottom: auto; top: 96px; font-size: 16px; }
+  body.touch #autoPlay { top: 14px; right: calc(14px + env(safe-area-inset-right)); }
   .hidden { display: none !important; }
   #hud { position: fixed; inset: 0; pointer-events: none; z-index: 10; color: #fff; }
   #scorebox { position: absolute; top: 14px; left: 50%; transform: translateX(-50%); background: #1d2029e8; border: 3px solid #0d0f14;
@@ -53,6 +82,18 @@
   .endscore .r { color: #ff5a4c; } .endscore .b { color: #55a8ff; }
   #loading { position: fixed; inset: 0; z-index: 30; display: flex; align-items: center; justify-content: center; color: #fff; font-size: 26px;
     font-weight: 900; letter-spacing: 3px; background: #0b1119; }
+  @media (max-height: 520px) {
+    .logo { font-size: 54px; } .sub { font-size: 13px; margin: 6px 0 12px; } .opts { margin: 3px 0; } .opts span { font-size: 12px; width: 96px; }
+    .btn { font-size: 13px; padding: 6px 12px; } .btn.big { font-size: 22px; padding: 8px 34px; margin-top: 12px; }
+    .overlay { justify-content: flex-start; padding-top: 14px; overflow-y: auto; } #goalBanner { font-size: 76px; } #toast { font-size: 28px; }
+    #scorebox .row { font-size: 20px; }
+  }
+  @media (max-height: 430px) {
+    .logo { font-size: 40px; text-shadow: 4px 4px 0 #1a1208; } .sub { font-size: 11px; margin: 4px 0 8px; letter-spacing: 2px; }
+    .btn { font-size: 12px; padding: 5px 10px; } .btn.big { font-size: 20px; padding: 7px 30px; margin-top: 8px; }
+    body.touch .touchkeys { font-size: 11px; margin-top: 10px; gap: 1px 10px; }
+    #scorebox { padding: 3px 12px 2px; } #scorebox .row { font-size: 17px; } #clock { font-size: 12px; }
+  }
 </style>
 </head>
 <body>
@@ -69,6 +110,14 @@
   <div id="help">WASD move · SHIFT sprint · RIGHT CLICK or J pass / switch · LEFT CLICK or K shoot (hold) / tackle · L lob / press · Q slide · CTRL switch · E spin · C camera · ESC pause</div>
 </div>
 
+<div id="touchUI" class="hidden">
+  <div id="joyHint"></div><div id="joy"><div id="joyKnob"></div></div>
+  <button class="tb" id="tbShoot">SHOOT</button><button class="tb" id="tbPass">PASS</button>
+  <button class="tb" id="tbLob">LOB</button><button class="tb" id="tbSkill">SKILL</button>
+  <button class="tb" id="tbSprint">SPRINT</button><button class="btn" id="tbPause">II</button>
+</div>
+<div id="rotate" class="hidden">↻ TURN YOUR PHONE SIDEWAYS TO PLAY</div>
+
 <div id="menu" class="overlay hidden">
   <div class="logo">BLOCK BALL</div>
   <div class="sub">5-A-SIDE BLOCKY FOOTBALL · YOU ARE RED · DRAWS GO TO PENALTIES</div>
@@ -79,6 +128,14 @@
   <div class="opts"><span>AUTO SWITCH<br><small style="font-size:10px;letter-spacing:1px">WHEN DEFENDING</small></span>
     <button class="btn sel" data-auto="1">ON</button><button class="btn" data-auto="0">OFF</button></div>
   <button class="btn big" id="playBtn">KICK OFF</button>
+  <div class="touchkeys">
+    <b>LEFT THUMB</b><span>drag anywhere on the left to run (push far = sprint)</span>
+    <b>SHOOT</b><span>hold for power, release to shoot · no ball: TACKLE</span>
+    <b>PASS</b><span>pass where you're running · no ball: switch player</span>
+    <b>LOB</b><span>lob / cross · no ball: chase &amp; tackle</span>
+    <b>SKILL</b><span>spin move · no ball: slide tackle</span>
+    <b>AUTO</b><span>let the computer play · touch anything to take over</span>
+  </div>
   <div class="keys">
     <b>WASD / ARROWS</b><span>move</span>
     <b>SHIFT</b><span>sprint</span>
@@ -153,7 +210,8 @@ const $ = id => document.getElementById(id);
 
 // ============================================================================ renderer + scene
 const renderer = new THREE.WebGLRenderer({ antialias: true });
-renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+const TOUCH = (window.matchMedia && matchMedia('(pointer: coarse)').matches) || /[?&]mobile/.test(location.search);
+renderer.setPixelRatio(Math.min(window.devicePixelRatio, TOUCH ? 1.5 : 2));
 renderer.setSize(innerWidth, innerHeight);
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFSoftShadowMap;
@@ -169,7 +227,7 @@ scene.add(new THREE.HemisphereLight(0xdff1ff, 0x5b8a3a, 0.75));
 const sun = new THREE.DirectionalLight(0xfff4e0, 0.85);
 sun.position.set(18, 40, 26);
 sun.castShadow = true;
-sun.shadow.mapSize.set(2048, 2048);
+sun.shadow.mapSize.set(TOUCH ? 1024 : 2048, TOUCH ? 1024 : 2048);
 Object.assign(sun.shadow.camera, { left: -28, right: 28, top: 20, bottom: -20, near: 5, far: 90 });
 sun.shadow.bias = -0.0008;
 scene.add(sun);
@@ -541,7 +599,7 @@ function later(sec, fn) { timers.push({ t: sec, fn }); }
 function setAct(p, name, dur, extra) { p.act = name; p.actT = 0; p.actDur = dur; p.actP = extra || {}; }
 function setExpr(p, e, dur, prio = 5) { if (prio >= p.exprPrio || p.exprT <= 0) { p.expr = e; p.exprT = dur; p.exprPrio = prio; } }
 function toast(msg, dur = 1.6) { const t = $('toast'); t.textContent = msg; t.style.opacity = 1; clearTimeout(toast.h); toast.h = setTimeout(() => t.style.opacity = 0, dur * 1000); }
-function prompt(msg) { const e = $('prompt'); if (msg && !cpuRed) { e.textContent = msg; e.classList.remove('hidden'); } else e.classList.add('hidden'); }
+function prompt(msg) { const e = $('prompt'); if (msg && TOUCH) msg = touchWords(msg); if (msg && !cpuRed) { e.textContent = msg; e.classList.remove('hidden'); } else e.classList.add('hidden'); }
 const ownGoalX = t => -TEAMS[t].dir * GL;
 const atkGoalX = t => TEAMS[t].dir * GL;
 const other = t => t === 'R' ? 'B' : 'R';
@@ -939,12 +997,77 @@ function setAuto(on) {
 }
 function togglePause() { paused = !paused; $('pause').classList.toggle('hidden', !paused); $('autoBtn').textContent = 'AUTO SWITCH: ' + (opts.autoSwitch ? 'ON' : 'OFF'); }
 let testInput = null;
+// ============================================================================ touch controls
+const T = { id: null, ox: 0, oy: 0, mx: 0, mz: 0, joySprint: false, shoot: false, pass: false, lob: false, skill: false, slide: false, sprint: false };
+const TOUCH_WORDS = [   // keyboard/mouse wording → touch wording (plain text, applied in order)
+  ['right click (or J)', 'PASS'], ['hold LEFT CLICK / K', 'hold SHOOT'], ['hold left click', 'hold SHOOT'], ['left click', 'SHOOT'],
+  ['right click', 'PASS'], ['L to cross', 'LOB to cross'], ['L to lob', 'LOB to lob'], ['· L lob', '· LOB'], [', L lob', ', LOB'],
+  ['hold A or D to dive that way', 'push the joystick left/right to dive'], ['A/D to aim', 'joystick left/right to aim'],
+  ['(W/S aim)', '(joystick aims)'], ['W/S', 'joystick'],
+];
+function touchWords(m) { for (const [a, b] of TOUCH_WORDS) m = m.split(a).join(b); return m; }
+if (TOUCH) {
+  document.body.classList.add('touch');
+  $('autoTag').textContent = 'AUTO PLAY — touch the controls to take over';
+  const joy = $('joy'), knob = $('joyKnob'), RAD = 55;
+  const onTouch = e => {
+    if (state === 'menu' || paused || !$('end').classList.contains('hidden')) return;
+    for (const t of e.changedTouches) {
+      if (e.type === 'touchstart') {
+        if (t.target.closest && t.target.closest('button')) continue;              // buttons handle themselves
+        if (T.id == null && t.clientX < innerWidth * 0.55) { T.id = t.identifier; T.ox = t.clientX; T.oy = t.clientY; joy.style.left = T.ox + 'px'; joy.style.top = T.oy + 'px'; joy.style.display = 'block'; $('joyHint').style.display = 'none'; }
+      } else if (t.identifier === T.id) {
+        if (e.type === 'touchmove') {
+          let dx = t.clientX - T.ox, dy = t.clientY - T.oy; const d = hyp(dx, dy);
+          T.joySprint = d > RAD * 1.15;
+          if (d > RAD) { dx *= RAD / d; dy *= RAD / d; }
+          T.mx = dx / RAD; T.mz = dy / RAD;
+          knob.style.transform = 'translate(' + dx + 'px,' + dy + 'px)';
+        } else { T.id = null; T.mx = T.mz = 0; T.joySprint = false; knob.style.transform = ''; joy.style.display = 'none'; }
+      }
+    }
+    if (e.cancelable && !(e.target.closest && e.target.closest('.overlay, #autoPlay'))) e.preventDefault();
+  };
+  for (const ev of ['touchstart', 'touchmove', 'touchend', 'touchcancel']) addEventListener(ev, onTouch, { passive: false });
+  const bind = (id, down, up) => {
+    const el = $(id);
+    el.addEventListener('touchstart', e => { e.preventDefault(); e.stopPropagation(); el.classList.add('down'); initAudio(); down(); }, { passive: false });
+    const end = e => { e.preventDefault(); el.classList.remove('down'); up(); };
+    el.addEventListener('touchend', end, { passive: false }); el.addEventListener('touchcancel', end, { passive: false });
+  };
+  bind('tbShoot', () => T.shoot = true, () => T.shoot = false);
+  bind('tbPass', () => T.pass = true, () => T.pass = false);
+  bind('tbLob', () => T.lob = true, () => T.lob = false);
+  bind('tbSkill', () => { if (owner === user) T.skill = true; else T.slide = true; }, () => { T.skill = false; T.slide = false; });
+  bind('tbSprint', () => T.sprint = true, () => T.sprint = false);
+  bind('tbPause', () => { if (state !== 'menu' && state !== 'fulltime') togglePause(); }, () => {});
+  const checkRotate = () => $('rotate').classList.toggle('hidden', innerWidth >= innerHeight);
+  addEventListener('resize', checkRotate); checkRotate();
+}
+let tbLabels = '';
+function updateTouchUI() {
+  if (!TOUCH) return;
+  const playing = !['menu'].includes(state) && $('end').classList.contains('hidden');
+  $('touchUI').classList.toggle('hidden', !playing);
+  if (!playing) return;
+  const has = owner === user, keeper = user.role === 'gk' && (held === user || (sp && sp.taker === user && state === 'setpiece'));
+  const taking = (state === 'setpiece' || state === 'kickoff') && sp && sp.taker === user;
+  let L;
+  if (state === 'shootout' && so) L = so.taker === user ? ['SHOOT', '—', '—', '—'] : ['—', '—', '—', '—'];
+  else if (keeper) L = ['KICK', 'THROW', 'LOB', '—'];
+  else if (has || taking) L = ['SHOOT', 'PASS', 'LOB', 'SKILL'];
+  else L = ['TACKLE', 'SWITCH', 'PRESS', 'SLIDE'];
+  const key = L.join('|');
+  if (key !== tbLabels) { tbLabels = key; ['tbShoot', 'tbPass', 'tbLob', 'tbSkill'].forEach((id, i) => { $(id).textContent = L[i]; $(id).style.opacity = L[i] === '—' ? 0.35 : 1; }); }
+}
 function readInput() {
   const k = testInput || {
     left: K.KeyA || K.ArrowLeft, right: K.KeyD || K.ArrowRight, up: K.KeyW || K.ArrowUp, down: K.KeyS || K.ArrowDown,
-    sprint: K.ShiftLeft || K.ShiftRight, pass: K.KeyJ || K.Space || K.Mouse2, shoot: K.KeyK || K.Mouse0, lob: K.KeyL, skill: K.KeyE, slide: K.KeyQ, swap: K.ControlLeft || K.ControlRight,
+    sprint: K.ShiftLeft || K.ShiftRight, pass: K.KeyJ || K.Space || K.Mouse2, shoot: K.KeyK || K.Mouse0, lob: K.KeyL || T.lob, skill: K.KeyE || T.skill, slide: K.KeyQ || T.slide, swap: K.ControlLeft || K.ControlRight,
   };
+  if (!testInput) { k.pass = k.pass || T.pass; k.shoot = k.shoot || T.shoot; k.sprint = k.sprint || T.sprint || T.joySprint; }
   const inp = { mx: (k.right ? 1 : 0) - (k.left ? 1 : 0), mz: (k.down ? 1 : 0) - (k.up ? 1 : 0), sprint: !!k.sprint };
+  if (!testInput && T.id != null && hyp(T.mx, T.mz) > 0.18) { inp.mx = T.mx; inp.mz = T.mz; }   // analog joystick
   for (const b of ['pass', 'shoot', 'lob', 'skill', 'slide', 'swap']) { inp[b] = !!k[b]; inp[b + 'Down'] = inp[b] && !prev[b]; inp[b + 'Up'] = !inp[b] && prev[b]; prev[b] = inp[b]; }
   return inp;
 }
@@ -1679,6 +1802,7 @@ function updateAimLine() {
 function render(dt) {
   for (const p of players) applyPose(p, computePose(p, paused ? 0 : dt));
   updateAimLine();
+  updateTouchUI();
   ballMesh.position.set(ball.x, ball.y, ball.z); ballMesh.quaternion.copy(ball.q);
   ballShadow.position.set(ball.x, 0.012, ball.z); ballShadow.scale.setScalar(clamp(1 - ball.y * 0.15, 0.4, 1));
   const showMarker = !cpuRed && state !== 'menu' && state !== 'goal' && state !== 'fulltime';
@@ -1702,8 +1826,9 @@ function render(dt) {
 document.querySelectorAll('[data-diff]').forEach(b => b.onclick = () => { opts.diff = b.dataset.diff; document.querySelectorAll('[data-diff]').forEach(x => x.classList.toggle('sel', x === b)); });
 document.querySelectorAll('[data-auto]').forEach(b => b.onclick = () => { opts.autoSwitch = b.dataset.auto === '1'; document.querySelectorAll('[data-auto]').forEach(x => x.classList.toggle('sel', x === b)); });
 document.querySelectorAll('[data-len]').forEach(b => b.onclick = () => { opts.len = +b.dataset.len; document.querySelectorAll('[data-len]').forEach(x => x.classList.toggle('sel', x === b)); });
-$('playBtn').onclick = () => { initAudio(); startMatch(); };
-$('againBtn').onclick = () => { initAudio(); startMatch(); };
+function goFull() { if (!TOUCH) return; try { const d = document.documentElement; const r = (d.requestFullscreen || d.webkitRequestFullscreen || (() => {})).call(d); if (r && r.catch) r.catch(() => {}); if (screen.orientation && screen.orientation.lock) screen.orientation.lock('landscape').catch(() => {}); } catch (e) {} }
+$('playBtn').onclick = () => { initAudio(); goFull(); startMatch(); };
+$('againBtn').onclick = () => { initAudio(); goFull(); startMatch(); };
 $('resumeBtn').onclick = () => togglePause();
 $('autoPlay').onclick = e => { e.currentTarget.blur(); setAuto(!cpuRed); };
 $('autoBtn').onclick = () => { opts.autoSwitch = !opts.autoSwitch; $('autoBtn').textContent = 'AUTO SWITCH: ' + (opts.autoSwitch ? 'ON' : 'OFF'); document.querySelectorAll('[data-auto]').forEach(x => x.classList.toggle('sel', (x.dataset.auto === '1') === opts.autoSwitch)); };
@@ -1725,6 +1850,7 @@ window.__bb = {
   start(o) { Object.assign(opts, o || {}); initAudio(); startMatch(); setAuto(!!(o && o.cpuRed)); autoLock = !!(o && o.cpuRed); },
   auto(on) { autoLock = false; setAuto(on); }, get autoOn() { return cpuRed; },
   tick(n, input) { testInput = input || {}; for (let i = 0; i < n; i++) step(DT, readInput()); testInput = null; },
+  tickLive(n) { for (let i = 0; i < n; i++) step(DT, readInput()); render(DT); },
   info() { return { state, stateT: +stateT.toFixed(2), clock: +clock.toFixed(1), score: { ...score }, owner: owner && owner.id, held: held && held.id, user: user.id,
     ball: { x: +ball.x.toFixed(2), y: +ball.y.toFixed(2), z: +ball.z.toFixed(2), v: +hyp(ball.vx, ball.vy, ball.vz).toFixed(1) }, sp: sp && sp.type }; },
   setBall(x, y, z, vx = 0, vy = 0, vz = 0) { owner = null; held = null; Object.assign(ball, { x, y, z, vx, vy, vz }); },
