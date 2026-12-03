@@ -639,25 +639,101 @@ if (MAP === 'arena') {
     }
   }
 }
-// the crowd (three groups that jump in turn when there's a goal)
+// the crowd: thousands of little blocky fans (shirt, face, hair, two arms, some with signs), animated on the graphics card
 const crowd = [];
+const crowdU = { uTime: { value: 0 }, uCheerR: { value: 0 }, uCheerB: { value: 0 }, uTension: { value: 0 }, uWave: { value: -99 }, uOoh: { value: 0 } };
+const crowdState = { R: 0, B: 0, tension: 0, ooh: 0, nextWave: 25 };
+function crowdMat(kind, opts = {}) {
+  const m = new THREE.MeshLambertMaterial(opts);
+  m.customProgramCacheKey = () => 'crowd_' + kind + (opts.map ? '_map' : '');      // each body part gets its own shader
+  m.onBeforeCompile = sh => {
+    Object.assign(sh.uniforms, crowdU);
+    const side = kind === 'armL' ? '1.0' : '-1.0';
+    let part = '';
+    if (kind === 'armL' || kind === 'armR') part = `
+      float up = max(max(mine, wv), max(uOoh * 0.85, hold));
+      float clap = idle * (1.0 - up);
+      float a = -(0.12 + 2.6 * up) - clap * (1.05 + 0.25 * sin(uTime * 15.0 + ph * 9.0));
+      float wz = (up * (1.0 - hold) * 0.4 * sin(uTime * 10.0 + ph * 6.0) + clap * 0.45 + hold * 0.25) * ${side};
+      float ca = cos(a), sa = sin(a);
+      transformed = vec3(transformed.x, transformed.y * ca - transformed.z * sa, transformed.y * sa + transformed.z * ca);
+      float cz = cos(wz), sz = sin(wz);
+      transformed = vec3(transformed.x * cz - transformed.y * sz, transformed.x * sz + transformed.y * cz, transformed.z);`;
+    else if (kind === 'sign') part = `transformed.x += sin(uTime * 3.0 + ph * 5.0) * (0.04 + mine * 0.22); transformed.y += mine * 0.15;`;
+    else if (kind === 'head') part = `transformed.z += slump * 0.4; transformed.y -= slump * 0.5;`;
+    sh.vertexShader = 'attribute vec4 aFan;\nuniform float uTime, uCheerR, uCheerB, uTension, uWave, uOoh;\n' + sh.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>
+      float ph = aFan.x, team = aFan.y, hold = step(0.0, aFan.w);
+      float mine = team > 0.5 ? uCheerR : (team < -0.5 ? uCheerB : max(uCheerR, uCheerB) * 0.6);
+      float theirs = team > 0.5 ? uCheerB : (team < -0.5 ? uCheerR : 0.0);
+      float wv = exp(-pow((uTime - uWave) * 0.42 - aFan.z, 2.0) * 300.0);
+      float idle = step(0.86, fract(sin(floor(uTime * 0.3 + ph * 7.0) * 12.9898 + ph * 78.233) * 43758.5453));
+      float stand = clamp(max(max(mine, uTension * 0.85), max(wv, uOoh)), 0.0, 1.0);
+      float jump = mine * abs(sin(uTime * 8.5 + ph * 6.28)) * 0.32;
+      float slump = theirs * 0.12;
+      ${part}
+      transformed.y += stand * 0.26 + jump - slump;`);
+    if (kind === 'sign') sh.vertexShader = sh.vertexShader.replace('#include <uv_vertex>', '#include <uv_vertex>\n#ifdef USE_UV\n vUv = vUv * vec2(0.25, 0.5) + vec2(mod(aFan.w, 4.0) * 0.25, 0.5 - floor(aFan.w / 4.0) * 0.5);\n#endif');
+  };
+  return m;
+}
 {
-  const shirt = [0xe8473b, 0x2f74e0, 0xf2f2f2, 0xffcc33, 0x3fbf5f, 0x9b59d6, 0xff8a2a];
-  const skin = [0xf1c27d, 0xc68642, 0x8d5524, 0xffdbac, 0xe0ac69];
-  const spots = [[], [], []];
-  crowdSeats.forEach((s, i) => spots[i % 3].push(s));
-  const o = new THREE.Object3D(), col = new THREE.Color();
-  for (let g = 0; g < 3; g++) {
-    const grp = new THREE.Group(); scene.add(grp); crowd.push(grp);
-    const bodies = new THREE.InstancedMesh(new THREE.BoxGeometry(0.42, 0.6, 0.34), new THREE.MeshLambertMaterial(), spots[g].length);
-    const heads = new THREE.InstancedMesh(new THREE.BoxGeometry(0.32, 0.32, 0.32), new THREE.MeshLambertMaterial(), spots[g].length);
-    spots[g].forEach((p, i) => {
-      o.position.set(p[0], p[1] + 0.3, p[2]); o.updateMatrix(); bodies.setMatrixAt(i, o.matrix); bodies.setColorAt(i, col.setHex(pick(shirt)));
-      o.position.set(p[0], p[1] + 0.78, p[2]); o.updateMatrix(); heads.setMatrixAt(i, o.matrix); heads.setColorAt(i, col.setHex(pick(skin)));
-    });
-    grp.add(bodies, heads);
+  const n = crowdSeats.length;
+  const SH = { R: [0xe23b2e, 0xe23b2e, 0xf2f2f2, 0xb82a20], B: [0x2d6fe0, 0x2d6fe0, 0xf2f2f2, 0x14306e], N: [0xffcc33, 0x3fbf5f, 0x9b59d6, 0xff8a2a, 0xf2f2f2, 0x333333] };
+  const skins = [0xf1c27d, 0xc68642, 0x8d5524, 0xffdbac, 0xe0ac69, 0x5c3a1e], hairs = [0x111111, 0x3b2414, 0x6b4423, 0xd9a441, 0xa83a1c, 0x1a1a1a, 0xe8e0c8];
+  // face: eyes + smile on the front of the head (tinted by the skin colour)
+  const fc = document.createElement('canvas'); fc.width = fc.height = 8; const fg = fc.getContext('2d');
+  fg.fillStyle = '#fff'; fg.fillRect(0, 0, 8, 8); fg.fillStyle = '#2a1712'; fg.fillRect(2, 3, 1, 1); fg.fillRect(5, 3, 1, 1); fg.fillRect(2, 5, 4, 1); fg.fillRect(2, 4, 1, 1); fg.fillRect(5, 4, 1, 1);
+  const faceT = new THREE.CanvasTexture(fc); faceT.magFilter = THREE.NearestFilter; faceT.minFilter = THREE.NearestFilter;
+  // signs fans hold up
+  const sc = document.createElement('canvas'); sc.width = 512; sc.height = 256; const sg = sc.getContext('2d');
+  const SIGNS = [['GOAL!', '#ffffff', '#e23b2e'], ['BLOCK BALL', '#ffcf2e', '#1d1d1d'], ['RED ♥', '#e23b2e', '#ffffff'], ['GO BLUE!', '#2d6fe0', '#ffffff'],
+                 ['WOW', '#3fbf5f', '#ffffff'], ['10/10', '#ffffff', '#2d6fe0'], ['HI MOM', '#ff8ac6', '#1d1d1d'], ['OLÉ!', '#ff8a2a', '#1d1d1d']];
+  SIGNS.forEach(([txt, bg, fgc], i) => { const x = (i % 4) * 128, y = Math.floor(i / 4) * 128; sg.fillStyle = bg; sg.fillRect(x + 2, y + 2, 124, 124); sg.fillStyle = fgc;
+    sg.font = 'bold ' + (txt.length > 6 ? 22 : 34) + 'px sans-serif'; sg.textAlign = 'center'; sg.textBaseline = 'middle'; sg.fillText(txt, x + 64, y + 64); });
+  const signT = new THREE.CanvasTexture(sc);
+  const mk = (geo, mat, count) => { const im = new THREE.InstancedMesh(geo, mat, count); im.frustumCulled = false; scene.add(im); crowd.push(im); return im; };
+  const armGeo = new THREE.BoxGeometry(0.12, 0.52, 0.12); armGeo.translate(0, -0.26, 0);
+  const torso = mk(new THREE.BoxGeometry(0.42, 0.55, 0.3), crowdMat('body'), n);
+  const plain = crowdMat('head'), face = crowdMat('head', { map: faceT });
+  const head = mk(new THREE.BoxGeometry(0.34, 0.34, 0.34), [plain, plain, plain, plain, face, plain], n);
+  const hair = mk(new THREE.BoxGeometry(0.36, 0.09, 0.36), crowdMat('head'), n);
+  const armL = mk(armGeo, crowdMat('armL'), n), armR = mk(armGeo.clone(), crowdMat('armR'), n);
+  const fan = new Float32Array(n * 4), signIdx = [];
+  const o = new THREE.Object3D(), col = new THREE.Color(), off = new THREE.Vector3();
+  const place = (im, i, x, y, z, yaw, lx, ly, lz) => { off.set(lx, ly, lz).applyAxisAngle(new THREE.Vector3(0, 1, 0), yaw); o.position.set(x + off.x, y + off.y, z + off.z); o.rotation.set(0, yaw, 0); o.updateMatrix(); im.setMatrixAt(i, o.matrix); };
+  crowdSeats.forEach(([x, y, z], i) => {
+    const long = Math.abs(z) > GW + 1.5, yaw = long ? (z < 0 ? 0 : Math.PI) : (x > 0 ? -Math.PI / 2 : Math.PI / 2);
+    const pR = long ? (z < 0 ? 0.72 : 0.5) : (x > 0 ? 0.2 : 0.72), pB = long ? (z < 0 ? 0.15 : 0.4) : (x > 0 ? 0.7 : 0.15);
+    const r = Math.random(), team = r < pR ? 'R' : r < pR + pB ? 'B' : 'N';
+    const holds = Math.random() < 0.09;
+    fan[i * 4] = Math.random(); fan[i * 4 + 1] = team === 'R' ? 1 : team === 'B' ? -1 : 0;
+    fan[i * 4 + 2] = (Math.atan2(z, x) + Math.PI) / (Math.PI * 2); fan[i * 4 + 3] = holds ? Math.floor(Math.random() * 8) : -1;
+    if (holds) { const sgn = team === 'B' ? pick([3, 3, 5, 0, 4]) : team === 'R' ? pick([2, 2, 0, 1, 7]) : pick([1, 4, 5, 6, 6, 7]); fan[i * 4 + 3] = sgn; signIdx.push([i, x, y, z, yaw, sgn]); }
+    place(torso, i, x, y, z, yaw, 0, 0.3, 0); torso.setColorAt(i, col.setHex(pick(SH[team])));
+    place(head, i, x, y, z, yaw, 0, 0.78, 0); head.setColorAt(i, col.setHex(pick(skins)));
+    place(hair, i, x, y, z, yaw, 0, 0.97, -0.01); hair.setColorAt(i, col.setHex(pick(hairs)));
+    place(armL, i, x, y, z, yaw, 0.27, 0.56, 0); place(armR, i, x, y, z, yaw, -0.27, 0.56, 0);
+    armL.setColorAt(i, col.setRGB(head.instanceColor.getX(i), head.instanceColor.getY(i), head.instanceColor.getZ(i))); armR.setColorAt(i, col);   // bare arms (t-shirts)
+  });
+  const fanAttr = new THREE.InstancedBufferAttribute(fan, 4);
+  for (const im of [torso, head, hair, armL, armR]) im.geometry.setAttribute('aFan', fanAttr);
+  if (signIdx.length) {
+    const sm = mk(new THREE.BoxGeometry(0.9, 0.55, 0.04), crowdMat('sign', { map: signT }), signIdx.length), sf = new Float32Array(signIdx.length * 4);
+    signIdx.forEach(([i, x, y, z, yaw], k) => { place(sm, k, x, y, z, yaw, 0, 1.42, 0.12); for (let j = 0; j < 4; j++) sf[k * 4 + j] = fan[i * 4 + j]; });
+    sm.geometry.setAttribute('aFan', new THREE.InstancedBufferAttribute(sf, 4));
   }
 }
+function updateCrowd(dt) {
+  const t = performance.now() / 1000, cs = crowdState;
+  if (state === 'fulltime') { if (score.R > score.B) cs.R = 1; else if (score.B > score.R) cs.B = 1; }
+  if (state === 'goal' && goalInfo && stateT < 0.6) cs[goalInfo.team] = 1;              // (also works for online guests)
+  cs.R = Math.max(0, cs.R - dt * 0.17); cs.B = Math.max(0, cs.B - dt * 0.17); cs.ooh = Math.max(0, cs.ooh - dt * 0.9);
+  const tense = state === 'play' && Math.abs(ball.x) > GL - 9 ? 1 : 0; cs.tension += (tense - cs.tension) * Math.min(1, dt * 2);
+  if ((state === 'play' || state === 'menu') && t > cs.nextWave) { crowdU.uWave.value = t; cs.nextWave = t + rnd(35, 70); }   // Mexican wave now and then
+  crowdU.uTime.value = t; crowdU.uCheerR.value = Math.min(1, cs.R * 1.4); crowdU.uCheerB.value = Math.min(1, cs.B * 1.4);
+  crowdU.uTension.value = cs.tension; crowdU.uOoh.value = cs.ooh;
+}
+
 const clouds = [];
 if (MAP !== 'arena') for (let i = 0; i < 11; i++) {
   const g = new THREE.Group();
@@ -894,7 +970,7 @@ const SFX = {
     }
   },
   roar() { noiseBurst(900, 0, 0.35, 4.5, 'bandpass', 0.4, 0.3); SFX.voices(14, 280, 620, 0.22, 4.5, 1.08); },
-  ooh() { SFX.voices(12, 180, 330, 0.16, 1.6, 1.25); },
+  ooh() { SFX.voices(12, 180, 330, 0.16, 1.6, 1.25); if (typeof crowdState !== 'undefined') crowdState.ooh = 1; },
   applause() { for (let i = 0; i < 26; i++) setTimeout(() => noiseBurst(rnd(1500, 3500), 0, 0.05, 0.05), i * rnd(40, 110)); },
 };
 
@@ -1157,7 +1233,7 @@ function startSetPiece(type, team, x, z) {
 }
 function onGoal(team) {
   if (state !== 'play' && state !== 'setpiece') return;
-  score[team]++; updateScore();
+  score[team]++; updateScore(); crowdState[team] = 1;
   const scorer = lastTouch && lastTouch.team === team ? lastTouch : teamOf(team).filter(p => p.role !== 'gk').sort((a, b) => hyp(a.x - ball.x, a.z - ball.z) - hyp(b.x - ball.x, b.z - ball.z))[0];
   const own = lastTouch && lastTouch.team !== team;
   state = 'goal'; stateT = 0; owner = null; held = null; prompt(null);
@@ -2741,8 +2817,7 @@ function render(dt) {
   marker.visible = showMarker;
   if (showMarker) marker.position.set(user.x, 2.75 + Math.sin(performance.now() / 180) * 0.08 + user.root.position.y, user.z);
   for (const s of [-1, 1]) { const n = nets[s]; n.userData.wob *= Math.exp(-dt * 3); n.position.x = s * n.userData.wob * 0.25 * Math.abs(Math.sin(performance.now() / 60)); }
-  const cheer = state === 'goal' || state === 'fulltime';
-  crowd.forEach((g, i) => { g.position.y = cheer ? Math.max(0, Math.sin(performance.now() / 90 + i * 2)) * 0.35 : 0; });
+  updateCrowd(dt);
   clouds.forEach(c => { c.position.x += dt * 0.15; if (c.position.x > 90) c.position.x = -90; });
   updateCamera(dt);
   // HUD
