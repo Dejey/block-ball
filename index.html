@@ -189,6 +189,8 @@
     <button class="btn" data-diff="easy">EASY</button><button class="btn sel" data-diff="normal">NORMAL</button><button class="btn" data-diff="hard">HARD</button></div>
   <div class="opts"><span>MATCH</span>
     <button class="btn" data-len="120">2 MIN</button><button class="btn sel" data-len="180">3 MIN</button><button class="btn" data-len="300">5 MIN</button></div>
+  <div class="opts"><span>MAP</span>
+    <button class="btn" data-map="park">PARK</button><button class="btn" data-map="arena">SHELL ARENA</button><button class="btn" data-map="snow">SNOW</button><button class="btn" data-map="beach">BEACH</button></div>
   <div class="opts"><span>FIELD</span>
     <button class="btn" data-field="small">SMALL</button><button class="btn" data-field="normal">NORMAL</button><button class="btn" data-field="big">BIG</button><button class="btn" data-field="huge">HUGE</button></div>
   <button class="btn big" id="playBtn">KICK OFF</button>
@@ -296,6 +298,14 @@ window.addEventListener('load', function () {
 function startGame() {
 'use strict';
 // ============================================================================ constants + helpers
+const MAPS = { park: 'PARK', arena: 'SHELL ARENA', snow: 'SNOW VALLEY', beach: 'BEACH' };
+const MAP = (() => { const q = /[?&]map=(park|arena|snow|beach)/.exec(location.search); let m = q && q[1]; try { if (!m) m = localStorage.getItem('blockball_map'); } catch (e) {} return MAPS[m] ? m : 'park'; })();
+const THEME = {
+  park: { sky: 0x86c5f4, fog: [80, 170], hemi: [0xdff1ff, 0x5b8a3a, 0.75], sun: [0xfff4e0, 0.85], sunPos: [18, 40, 26] },
+  arena: { sky: 0x232b55, fog: [90, 230], hemi: [0xd6deff, 0x3a4a3a, 0.9], sun: [0xffffff, 0.95], sunPos: [6, 45, 14] },
+  snow: { sky: 0xd3e4f1, fog: [50, 140], hemi: [0xffffff, 0xb8c8d8, 0.85], sun: [0xeef4ff, 0.7], sunPos: [18, 40, 26] },
+  beach: { sky: 0xffbe85, fog: [90, 210], hemi: [0xffe2c4, 0xd6b47a, 0.8], sun: [0xffc890, 0.95], sunPos: [-30, 28, 22] },
+}[MAP];
 const FIELDS = { small: [15, 10], normal: [20, 13], big: [25, 16], huge: [30, 19] };   // half length, half width (m)
 const FIELD = (() => { const q = /[?&]field=(small|normal|big|huge)/.exec(location.search); let f = q && q[1]; try { if (!f) f = localStorage.getItem('blockball_field'); } catch (e) {} return FIELDS[f] ? f : 'normal'; })();
 const [GL, GW] = FIELDS[FIELD], LS = GL / 20, WS = GW / 13;   // LS/WS: how much bigger than normal          // goal lines at x=±GL, touchlines at z=±GW
@@ -329,15 +339,15 @@ renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 document.body.appendChild(renderer.domElement);
 const scene = new THREE.Scene();
-scene.background = new THREE.Color(0x86c5f4);
-scene.fog = new THREE.Fog(0x86c5f4, 80, 170);
+scene.background = new THREE.Color(THEME.sky);
+scene.fog = new THREE.Fog(THEME.sky, THEME.fog[0], THEME.fog[1]);
 const camera = new THREE.PerspectiveCamera(42, innerWidth / innerHeight, 0.1, 400);
 camera.position.set(0, 12, 20);
 addEventListener('resize', () => { camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); renderer.setSize(innerWidth, innerHeight); });
 
-scene.add(new THREE.HemisphereLight(0xdff1ff, 0x5b8a3a, 0.75));
-const sun = new THREE.DirectionalLight(0xfff4e0, 0.85);
-sun.position.set(18, 40, 26);
+scene.add(new THREE.HemisphereLight(...THEME.hemi));
+const sun = new THREE.DirectionalLight(...THEME.sun);
+sun.position.set(...THEME.sunPos);
 sun.castShadow = true;
 sun.shadow.mapSize.set(TOUCH ? 1024 : 2048, TOUCH ? 1024 : 2048);
 Object.assign(sun.shadow.camera, { left: -(GL + 8), right: GL + 8, top: GW + 7, bottom: -(GW + 7), near: 5, far: 90 + (GL - 20) * 2 });
@@ -427,20 +437,122 @@ for (const sx of [-1, 1]) for (const sz of [-1, 1]) {
   box(0.35, 0.24, 0.02, M(0xffd21f), sx * GL - sx * 0.18, 1.38, sz * GW);
 }
 const adCols = [0xe8473b, 0xf2f2f2, 0x2f74e0, 0xffcc33];
-for (let i = 0, x = -(GL + 2); x < GL + 2; x += 4, i++) box(3.96, 0.9, 0.2, M(adCols[i % 4]), x + 2, 0.45, -(GW + 1.6));
-// stands (far side, -z)
-const stone = pixelMat(['#9a9a9a', '#8c8c8c', '#a6a6a6', '#828282'], 12, 2);
-const SB = GW + 9.6;                      // back of the stand
-for (let k = 0; k < 6; k++) { const z0 = GW + 3 + k; box(2 * GL + 8, 0.6 * (k + 1), SB - z0, stone, 0, 0.3 * (k + 1), -(z0 + SB) / 2); }
-box(2 * GL + 8, 5.2, 0.6, stone, 0, 2.6, -(SB + 0.3));
-for (const sx of [-1, 1]) box(0.6, 5.2, 7, stone, sx * (GL + 4.3), 2.6, -(GW + 6.4));
+const crowdSeats = [];                   // [x, y, z] for every fan
+function adRowX(zPos) { for (let i = 0, x = -(GL + 2); x < GL + 2; x += 4, i++) box(3.96, 0.9, 0.2, M(adCols[i % 4]), x + 2, 0.45, zPos); }
+function adRowZ(xPos) { for (let i = 0, z = -(GW + 1); z < GW + 1; z += 4, i++) box(0.2, 0.9, 3.96, M(adCols[(i + 1) % 4]), xPos, 0.45, z + 2); }
+// stepped stand along a long side (zs = -1 far, +1 near): rows of terraces from distance z0 outwards
+function standX(zs, rows, z0, xHalf, mat, rowH = 0.6) {
+  for (let k = 0; k < rows; k++) { const depth = rows - k; box(2 * xHalf, rowH * (k + 1), depth, mat, 0, rowH * (k + 1) / 2, zs * (z0 + k + depth / 2));
+    for (let x = -xHalf + 0.4; x < xHalf - 0.2; x += 0.8) if (Math.random() > 0.12) crowdSeats.push([x, rowH * (k + 1), zs * (z0 + k + 0.5)]); }
+}
+function standZ(xs, rows, x0, zHalf, mat, rowH = 0.6) {   // the same along an end (behind a goal)
+  for (let k = 0; k < rows; k++) { const depth = rows - k; box(depth, rowH * (k + 1), 2 * zHalf, mat, xs * (x0 + k + depth / 2), rowH * (k + 1) / 2, 0);
+    for (let z = -zHalf + 0.4; z < zHalf - 0.2; z += 0.8) if (Math.random() > 0.12) crowdSeats.push([xs * (x0 + k + 0.5), rowH * (k + 1), z]); }
+}
+const STAND_MAT = {
+  park: ['#9a9a9a', '#8c8c8c', '#a6a6a6', '#828282'], arena: ['#7d8794', '#727c89', '#88919d', '#6a7380'],
+  snow: ['#e9eef3', '#dfe6ee', '#f2f5f8', '#d6dee8'], beach: ['#b88a5a', '#a87c4f', '#c49462', '#9c7146'] }[MAP];
+const stone = pixelMat(STAND_MAT, 12, 2);
+if (MAP === 'arena') {
+  // ---- SHELL ARENA: a closed bowl with crowds on all four sides under a curved shell roof
+  adRowX(-(GW + 1.6)); adRowX(GW + 1.6); adRowZ(-(GL + 2.4)); adRowZ(GL + 2.4);
+  const FR = 10, ER = 8, NR = 4, xFar = GL + 3.5 + ER;
+  standX(-1, FR, GW + 3, xFar, stone); standX(1, NR, GW + 3, xFar, stone);
+  for (const s of [-1, 1]) standZ(s, ER, GL + 3.5, GW + 3, stone);
+  const wallM = pixelMat(['#3b4350', '#353c48', '#424a58'], 8, 2), YB = 11;
+  box(2 * xFar, YB, 0.8, wallM, 0, YB / 2, -(GW + 3 + FR + 0.4));                 // outer walls close the bowl
+  box(2 * xFar, YB, 0.8, wallM, 0, YB / 2, GW + 3 + NR + 6.4);
+  for (const s of [-1, 1]) box(0.8, YB, 2 * (GW + 3 + NR + 6.4), wallM, s * (xFar + 0.4), YB / 2, 0);
+  box(2 * xFar, 2.4, 6, wallM, 0, 1.2, GW + 3 + NR + 3);                           // concourse behind the low TV-side stand
+  // the shell: curved panels rising from the back of each stand and reaching in over the crowd
+  const shellM = new THREE.MeshLambertMaterial({ color: 0xeef1f6, transparent: true, opacity: 0.93, side: THREE.DoubleSide });
+  const ribM = M(0x9aa3ae), lampM = new THREE.MeshBasicMaterial({ color: 0xfff6d2 });
+  function shell(axis, s, back, front, half, yBack, rise) {
+    const N = 6, pts = [];
+    for (let i = 0; i <= N; i++) { const u = i / N; pts.push([back + (front - back) * u, yBack + rise * Math.sin(u * Math.PI / 2)]); }
+    for (let i = 0; i < N; i++) {
+      const [d0, y0] = pts[i], [d1, y1] = pts[i + 1], len = hyp(d1 - d0, y1 - y0) + 0.05, ang = Math.atan2(y1 - y0, Math.abs(d1 - d0));
+      const m = axis === 'z' ? box(2 * half, 0.18, len, shellM, 0, (y0 + y1) / 2, s * (d0 + d1) / 2) : box(len, 0.18, 2 * half, shellM, s * (d0 + d1) / 2, (y0 + y1) / 2, 0);
+      if (axis === 'z') m.rotation.x = s * ang; else m.rotation.z = -s * ang;
+    }
+    for (let r = -half + 2; r <= half - 2; r += 6) {                                  // ribs over the top of the shell
+      for (let i = 0; i < N; i++) { const [d0, y0] = pts[i], [d1, y1] = pts[i + 1], len = hyp(d1 - d0, y1 - y0) + 0.05, ang = Math.atan2(y1 - y0, Math.abs(d1 - d0));
+        const m = axis === 'z' ? box(0.25, 0.35, len, ribM, r, (y0 + y1) / 2 + 0.2, s * (d0 + d1) / 2) : box(len, 0.35, 0.25, ribM, s * (d0 + d1) / 2, (y0 + y1) / 2 + 0.2, r);
+        if (axis === 'z') m.rotation.x = s * ang; else m.rotation.z = -s * ang; }
+    }
+    const [fd, fy] = pts[N];                                                           // floodlight strip along the front edge
+    if (axis === 'z') box(2 * half, 0.22, 0.5, lampM, 0, fy - 0.25, s * fd); else box(0.5, 0.22, 2 * half, lampM, s * fd, fy - 0.25, 0);
+  }
+  shell('z', -1, GW + 3 + FR + 0.4, GW + 2, xFar + 0.4, YB, 3.2);
+  shell('z', 1, GW + 3 + NR + 6.4, GW + 3, xFar + 0.4, 19.5, 1.5);                    // TV side sits high, above the cameras
+  for (const s of [-1, 1]) shell('x', s, xFar + 0.4, GL + 3, GW + 3, YB, 3.2);
+  for (const sx of [-1, 1]) for (const sz of [-1, 1]) box(0.6, 19.5, 0.6, ribM, sx * xFar, 9.75, sz * (GW + 3 + (sz > 0 ? NR + 6.4 : FR + 0.4)));   // corner pylons
+  const ground = new THREE.Mesh(new THREE.PlaneGeometry(400, 400), M(0x2d3830)); ground.rotation.x = -Math.PI / 2; ground.position.y = -0.03; scene.add(ground);
+} else {
+  // ---- PARK / SNOW VALLEY / BEACH: one main stand, open countryside around
+  adRowX(-(GW + 1.6));
+  const rows = MAP === 'beach' ? 4 : 6, SB = GW + 3 + rows + 0.6;
+  standX(-1, rows, GW + 3, GL + 4, stone);
+  box(2 * GL + 8, 0.6 * rows + 1.6, 0.6, stone, 0, (0.6 * rows + 1.6) / 2, -(SB + 0.3));
+  for (const sx of [-1, 1]) box(0.6, 0.6 * rows + 1.6, rows + 1, stone, sx * (GL + 4.3), (0.6 * rows + 1.6) / 2, -(GW + 3 + (rows + 1) / 2));
+  const TERR = {
+    park: { top: ['#5fb33f', '#68bd46', '#57a838', '#6cc24b'], side: ['#8a5a32', '#7b4e2a', '#946339', '#6f4425'] },
+    snow: { top: ['#f4f8fb', '#e8f0f6', '#ffffff', '#dfe9f1'], side: ['#c9d6e0', '#b9c8d4', '#d6e1ea', '#8a5a32'] },
+    beach: { top: ['#f1d8a0', '#ead092', '#f6e0ae', '#e3c584'], side: ['#d9bb7c', '#cfae6c', '#e0c48a', '#c4a262'] } }[MAP];
+  const dirt = pixelMat(TERR.side, 1, 1), grass = pixelMat(TERR.top, 1, 1);
+  dirt.map.repeat.set(0.5, 0.5); grass.map.repeat.set(0.5, 0.5);
+  const blocks = [], trees = [];
+  const XE = 2 * Math.ceil((GL + 17) / 2) - 1, ZE = 2 * Math.ceil((GW + 16) / 2) - 1;
+  for (let x = -XE; x <= XE; x += 2) for (let z = -ZE; z <= ZE; z += 2) {
+    if (Math.abs(x) <= GL + 3 && Math.abs(z) <= GW + 2) continue;
+    if (Math.abs(x) <= GL + 5 && z < -(GW + 2) && z >= -(SB + 1)) continue;
+    const r = Math.max(Math.abs(x) - (GL + 5), -z - (SB + 0.4), z - (GW + 4));
+    let ht = 0;
+    if (MAP !== 'beach' && r > 3 && (z < GW + 2 || Math.abs(x) > GL + 11)) ht = pick([0, 0, 1, 1, 1, 2, 2, 3]);
+    if (MAP === 'beach' && z > GW + 9) continue;                                   // the sea starts here
+    blocks.push([x, z, ht]);
+    if (r > 1 && (z < GW + 1 || Math.abs(x) > GL + 11) && Math.random() < (MAP === 'beach' ? 0.05 : 0.09)) trees.push([x, z, ht]);
+  }
+  const im = new THREE.InstancedMesh(new THREE.BoxGeometry(2, 1, 2), [dirt, dirt, grass, dirt, dirt, dirt], blocks.length);
+  const o = new THREE.Object3D();
+  blocks.forEach((bk, i) => { o.position.set(bk[0], (bk[2] - 2) / 2, bk[1]); o.scale.set(1, bk[2] + 2, 1); o.updateMatrix(); im.setMatrixAt(i, o.matrix); });
+  im.receiveShadow = true; scene.add(im);
+  const wood = pixelMat(MAP === 'beach' ? ['#b08955', '#9e7a48', '#c09a62'] : ['#7a5230', '#6d4828', '#85593a'], 1, 1);
+  const leaf = pixelMat(MAP === 'snow' ? ['#f4f8fb', '#e2ebf2', '#3a6e33', '#f0f5f9', '#2f5f2a'] : MAP === 'beach' ? ['#4caf3a', '#3f9a30', '#5cc046'] : ['#3f8f2c', '#357d25', '#4a9e34', '#2f7020'], 1, 1);
+  const leaves = [];
+  const trunk = new THREE.InstancedMesh(new THREE.BoxGeometry(0.6, 1, 0.6), wood, trees.length);
+  trees.forEach((t, i) => {
+    const th = MAP === 'beach' ? pick([5, 6, 6, 7]) : pick([3, 4, 4, 5]);
+    o.position.set(t[0], t[2] + th / 2, t[1]); o.scale.set(1, th, 1); o.updateMatrix(); trunk.setMatrixAt(i, o.matrix);
+    const top = t[2] + th;
+    if (MAP === 'beach') {                                                         // palm fronds: a flat star that droops at the tips
+      leaves.push([t[0], top + 0.3, t[1]]);
+      for (const [dx, dz] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { leaves.push([t[0] + dx, top, t[1] + dz]); leaves.push([t[0] + dx * 2, top - 0.6, t[1] + dz * 2]); }
+      return;
+    }
+    for (let dx = -1; dx <= 1; dx++) for (let dz = -1; dz <= 1; dz++) for (let dy = 0; dy <= 1; dy++) {
+      if (dy === 1 && Math.abs(dx) + Math.abs(dz) === 2 && Math.random() < 0.6) continue;
+      leaves.push([t[0] + dx, top - 0.5 + dy, t[1] + dz]);
+    }
+    leaves.push([t[0], top + 1.5, t[1]]);
+  });
+  scene.add(trunk);
+  const lm = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), leaf, leaves.length);
+  o.scale.set(1, 1, 1);
+  leaves.forEach((p, i) => { o.position.set(p[0], p[1], p[2]); o.updateMatrix(); lm.setMatrixAt(i, o.matrix); });
+  scene.add(lm);
+  if (MAP === 'beach') {                                                           // the sea
+    const sea = new THREE.Mesh(new THREE.PlaneGeometry(600, 300), new THREE.MeshLambertMaterial({ color: 0x2f9fd6, transparent: true, opacity: 0.92 }));
+    sea.rotation.x = -Math.PI / 2; sea.position.set(0, -0.6, GW + 9 + 150); scene.add(sea); window.__sea = sea;
+  }
+}
+// the crowd (three groups that jump in turn when there's a goal)
 const crowd = [];
 {
   const shirt = [0xe8473b, 0x2f74e0, 0xf2f2f2, 0xffcc33, 0x3fbf5f, 0x9b59d6, 0xff8a2a];
   const skin = [0xf1c27d, 0xc68642, 0x8d5524, 0xffdbac, 0xe0ac69];
   const spots = [[], [], []];
-  const nSeat = Math.floor((2 * GL + 5.6) / 0.8);
-  for (let k = 0; k < 6; k++) for (let i = 0; i < nSeat; i++) if (Math.random() > 0.12) spots[i % 3].push([-(GL + 2.8) + i * 0.8, 0.6 * (k + 1), -(GW + 3.5 + k)]);
+  crowdSeats.forEach((s, i) => spots[i % 3].push(s));
   const o = new THREE.Object3D(), col = new THREE.Color();
   for (let g = 0; g < 3; g++) {
     const grp = new THREE.Group(); scene.add(grp); crowd.push(grp);
@@ -453,51 +565,28 @@ const crowd = [];
     grp.add(bodies, heads);
   }
 }
-// blocky terrain + trees around the stadium
-{
-  const dirt = pixelMat(['#8a5a32', '#7b4e2a', '#946339', '#6f4425'], 1, 1);
-  const grass = pixelMat(['#5fb33f', '#68bd46', '#57a838', '#6cc24b'], 1, 1);
-  dirt.map.repeat.set(0.5, 0.5); grass.map.repeat.set(0.5, 0.5);
-  const blocks = [], trees = [];
-  const XE = 2 * Math.ceil((GL + 17) / 2) - 1, ZE = 2 * Math.ceil((GW + 16) / 2) - 1;
-  for (let x = -XE; x <= XE; x += 2) for (let z = -ZE; z <= ZE; z += 2) {
-    if (Math.abs(x) <= GL + 3 && Math.abs(z) <= GW + 2) continue;
-    if (Math.abs(x) <= GL + 5 && z < -(GW + 2) && z >= -(GW + 10.5)) continue;
-    const r = Math.max(Math.abs(x) - (GL + 5), -z - (GW + 10), z - (GW + 4));
-    let h = 0;
-    if (r > 3 && (z < GW + 2 || Math.abs(x) > GL + 11)) h = pick([0, 0, 1, 1, 1, 2, 2, 3]);
-    blocks.push([x, z, h]);
-    if (r > 1 && (z < GW + 1 || Math.abs(x) > GL + 11) && Math.random() < 0.09) trees.push([x, z, h]);
-  }
-  const im = new THREE.InstancedMesh(new THREE.BoxGeometry(2, 1, 2), [dirt, dirt, grass, dirt, dirt, dirt], blocks.length);
-  const o = new THREE.Object3D();
-  blocks.forEach((b, i) => { o.position.set(b[0], (b[2] - 2) / 2, b[1]); o.scale.set(1, b[2] + 2, 1); o.updateMatrix(); im.setMatrixAt(i, o.matrix); });
-  im.receiveShadow = true; scene.add(im);
-  const wood = pixelMat(['#7a5230', '#6d4828', '#85593a'], 1, 1), leaf = pixelMat(['#3f8f2c', '#357d25', '#4a9e34', '#2f7020'], 1, 1);
-  const leaves = [];
-  const trunk = new THREE.InstancedMesh(new THREE.BoxGeometry(0.6, 1, 0.6), wood, trees.length);
-  trees.forEach((t, i) => {
-    const th = pick([3, 4, 4, 5]);
-    o.position.set(t[0], t[2] + th / 2, t[1]); o.scale.set(1, th, 1); o.updateMatrix(); trunk.setMatrixAt(i, o.matrix);
-    const top = t[2] + th;
-    for (let dx = -1; dx <= 1; dx++) for (let dz = -1; dz <= 1; dz++) for (let dy = 0; dy <= 1; dy++) {
-      if (dy === 1 && Math.abs(dx) + Math.abs(dz) === 2 && Math.random() < 0.6) continue;
-      leaves.push([t[0] + dx, top - 0.5 + dy, t[1] + dz]);
-    }
-    leaves.push([t[0], top + 1.5, t[1]]);
-  });
-  scene.add(trunk);
-  const lm = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), leaf, leaves.length);
-  o.scale.set(1, 1, 1);
-  leaves.forEach((p, i) => { o.position.set(p[0], p[1], p[2]); o.updateMatrix(); lm.setMatrixAt(i, o.matrix); });
-  scene.add(lm);
-}
 const clouds = [];
-for (let i = 0; i < 11; i++) {
+if (MAP !== 'arena') for (let i = 0; i < 11; i++) {
   const g = new THREE.Group();
-  for (let j = 0; j < 2 + (i % 3); j++) box(rnd(4, 8), 1, rnd(3, 5), new THREE.MeshBasicMaterial({ color: 0xffffff }), rnd(-3, 3), 0, rnd(-2, 2), g);
+  for (let j = 0; j < 2 + (i % 3); j++) box(rnd(4, 8), 1, rnd(3, 5), new THREE.MeshBasicMaterial({ color: MAP === 'beach' ? 0xffe0c8 : 0xffffff }), rnd(-3, 3), 0, rnd(-2, 2), g);
   g.position.set(rnd(-90, 70), rnd(26, 34), -rnd(5, 90));
   scene.add(g); clouds.push(g);
+}
+// falling snow on SNOW VALLEY
+let snowPts = null;
+if (MAP === 'snow') {
+  const n = TOUCH ? 500 : 1100, pos = new Float32Array(n * 3);
+  for (let i = 0; i < n; i++) { pos[i * 3] = rnd(-GL - 10, GL + 10); pos[i * 3 + 1] = rnd(0, 22); pos[i * 3 + 2] = rnd(-GW - 12, GW + 10); }
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+  snowPts = new THREE.Points(g, new THREE.PointsMaterial({ color: 0xffffff, size: 0.14 })); scene.add(snowPts);
+}
+function updateWeather(dt) {
+  if (snowPts) {
+    const a = snowPts.geometry.attributes.position, t = performance.now() / 1000;
+    for (let i = 0; i < a.count; i++) { let y = a.getY(i) - dt * (1.2 + (i % 5) * 0.15); if (y < 0) y += 22; a.setY(i, y); a.setX(i, a.getX(i) + Math.sin(t + i) * dt * 0.3); }
+    a.needsUpdate = true;
+  }
+  if (window.__sea) window.__sea.position.y = -0.6 + Math.sin(performance.now() / 1300) * 0.08;
 }
 
 // ============================================================================ ball
@@ -2366,7 +2455,7 @@ function updateCamera(dt) {
   const look = predictBall(0.25);
   if (state === 'menu') {
     menuAng += dt * 0.12;
-    P2 = new THREE.Vector3(Math.cos(menuAng) * (GL + 8), 11 + (GL - 20) * 0.3, Math.sin(menuAng) * (GW + 9) + 4); T2 = new THREE.Vector3(0, 1, 0); tau = 0.5;
+    P2 = MAP === 'arena' ? new THREE.Vector3(Math.cos(menuAng) * (GL - 1), 8.5, Math.sin(menuAng) * (GW - 1) + 1) : new THREE.Vector3(Math.cos(menuAng) * (GL + 8), 11 + (GL - 20) * 0.3, Math.sin(menuAng) * (GW + 9) + 4); T2 = new THREE.Vector3(0, 1, 0); tau = 0.5;
   } else if (state === 'goal' && goalInfo) {
     const gi = goalInfo, st = stateT;
     if (st < 1.5) { P2 = new THREE.Vector3(Math.sign(bx) * (GL - 7), 3.5, 9); T2 = new THREE.Vector3(Math.sign(bx) * GL, 1, 0); tau = 0.4; }
@@ -2386,7 +2475,8 @@ function updateCamera(dt) {
     T2 = new THREE.Vector3(clamp(look.x, -(GL - 2), GL - 2), 0.4, fz * 0.8 - 1.2);
     if (state === 'setpiece' && sp && sp.type === 'penalty') { const s = Math.sign(sp.x); P2 = new THREE.Vector3(sp.x - s * 6, 3.2, 1.5); T2 = new THREE.Vector3(s * GL, 1, 0); }
   }
-  if (camOverride) { P2 = faceCam(camOverride, false); T2 = faceTarget(camOverride, false); tau = 0.05; }   // test hook: look at one face
+  if (camOverride && camOverride.at) { P2 = new THREE.Vector3(...camOverride.at); T2 = new THREE.Vector3(...camOverride.look); tau = 0.05; }
+  else if (camOverride) { P2 = faceCam(camOverride, false); T2 = faceTarget(camOverride, false); tau = 0.05; }   // test hook: look at one face
   const a = 1 - Math.exp(-dt / tau);
   const seg = state === 'goal' ? (stateT < 1.5 ? 0 : stateT < 3.2 ? 1 : stateT < 4.3 ? 2 : 3)
     : (state === 'shootout' && so) ? 100 + (so.kicks.R.length * 20 + so.kicks.B.length) * 2 + (so.phase === 'result' && so.t > 0.7 ? 1 : 0) : -1;
@@ -2533,6 +2623,7 @@ function render(dt) {
   updateAimLine();
   updateTouchUI();
   if (!paused) updateParticles(dt);
+  updateWeather(dt);
   updateFCHud();
   if (!paused && hyp(ball.vx, ball.vy, ball.vz) > 16 && !owner && !held) FX.trail();
   if (!paused && state === 'goal' && stateT < 3.2 && goalInfo) FX.rain(goalInfo.team);
@@ -2618,7 +2709,7 @@ function broadcast(m) { for (const c of NET.conns.values()) if (c.open) { try { 
 function refreshLobby() {
   NET.lobby = humans.map(q => ({ k: q.key, n: q.name, t: q.team, host: q === LOCAL }));
   renderLobby();
-  if (NET.role === 'host') broadcast({ t: 'lobby', list: NET.lobby, diff: opts.diff, len: opts.len, code: NET.code, field: FIELD });
+  if (NET.role === 'host') broadcast({ t: 'lobby', list: NET.lobby, diff: opts.diff, len: opts.len, code: NET.code, field: FIELD, map: MAP });
 }
 function renderLobby() {
   const col = t => '<div class="col"><div class="hd" style="color:' + (t === 'R' ? '#ff5a4c' : '#55a8ff') + '">' + (t === 'R' ? 'RED' : 'BLUE') + '</div>'
@@ -2654,11 +2745,12 @@ function joinRoom(code) {
 }
 function guestData(d) {
   if (!d || typeof d !== 'object') return;
-  if (d.t === 'lobby' && d.field && d.field !== FIELD && FIELDS[d.field]) {         // host plays on another field size: rebuild and rejoin
-    onStatus('Switching to the host\'s ' + d.field.toUpperCase() + ' field…');
+  if (d.t === 'lobby' && ((d.field && d.field !== FIELD && FIELDS[d.field]) || (d.map && d.map !== MAP && MAPS[d.map]))) {   // host's field/map differ: rebuild and rejoin
+    onStatus('Switching to the host\'s field and map…');
+    try { if (d.map && MAPS[d.map]) localStorage.setItem('blockball_map', d.map); } catch (e) {}
     const nm = $('onName') ? $('onName').value : '';
-    try { localStorage.setItem('blockball_field', d.field); sessionStorage.setItem('blockball_rejoin', JSON.stringify({ code: NET.code, name: nm })); } catch (e) {}
-    setTimeout(() => { leaveOnline(); location.href = location.pathname + '?room=' + NET.code + '&field=' + d.field; }, 600);
+    try { if (d.field) localStorage.setItem('blockball_field', d.field); sessionStorage.setItem('blockball_rejoin', JSON.stringify({ code: NET.code, name: nm })); } catch (e) {}
+    setTimeout(() => { leaveOnline(); location.href = location.pathname + '?room=' + NET.code + '&field=' + (d.field || FIELD) + '&map=' + (d.map || MAP); }, 600);
     return;
   }
   if (d.t === 'lobby') { NET.lobby = d.list; opts.diff = d.diff; opts.len = d.len; NET.code = d.code || NET.code; renderLobby(); }
@@ -2811,7 +2903,7 @@ $('onCreate').onclick = () => { initAudio(); createRoom(); };
 $('onJoin').onclick = () => { initAudio(); joinRoom($('onCode').value); };
 $('onGo').onclick = () => hostStart();
 $('onCopy').onclick = () => {
-  const link = location.origin + location.pathname + '?room=' + NET.code + (FIELD !== 'normal' ? '&field=' + FIELD : '');
+  const link = location.origin + location.pathname + '?room=' + NET.code + (FIELD !== 'normal' ? '&field=' + FIELD : '') + (MAP !== 'park' ? '&map=' + MAP : '');
   (navigator.clipboard ? navigator.clipboard.writeText(link) : Promise.reject()).then(() => onStatus('Invite link copied! Send it to your friends.'), () => onStatus('Invite link: ' + link));
 };
 $('onBack').onclick = () => { leaveOnline(); $('onStart').classList.remove('hidden'); $('onLobby').classList.add('hidden'); $('online').classList.add('hidden'); $('menu').classList.remove('hidden'); onStatus(''); };
@@ -3102,7 +3194,15 @@ document.querySelectorAll('[data-field]').forEach(b => {
   b.onclick = () => {
     if (b.dataset.field === FIELD) return;
     try { localStorage.setItem('blockball_field', b.dataset.field); } catch (e) {}
-    saveOpts(); b.textContent = '…'; location.href = location.pathname + location.search.replace(/[?&]field=[a-z]+/, '').replace(/^&/, '?');
+    saveOpts(); b.textContent = '…'; location.href = location.pathname + location.search.replace(/[?&](map|field)=[a-z]+/g, '').replace(/^&/, '?');
+  };
+});
+document.querySelectorAll('[data-map]').forEach(b => {
+  b.classList.toggle('sel', b.dataset.map === MAP);
+  b.onclick = () => {
+    if (b.dataset.map === MAP) return;
+    try { localStorage.setItem('blockball_map', b.dataset.map); } catch (e) {}
+    saveOpts(); b.textContent = '…'; location.href = location.pathname + location.search.replace(/[?&](map|field)=[a-z]+/g, '').replace(/^&/, '?');
   };
 });
 try { const o = JSON.parse(localStorage.getItem('blockball_opts') || 'null'); if (o) { const d = document.querySelector('[data-diff="' + o.diff + '"]'), l = document.querySelector('[data-len="' + o.len + '"]'); if (d) d.click(); if (l) l.click(); } } catch (e) {}
@@ -3133,6 +3233,7 @@ window.__bb = {
   ut: { equipBest: () => equipBest(), slotOvr: (c, p) => slotOvr(c, p), club: () => club, load: () => loadClub(), openPack: k => openPack(k), reveal: () => revealNext(), play: i => utPlay(i), tab: t => utTab(t), reset: () => { localStorage.removeItem(UT_KEY); club = null; }, templates: () => TEMPLATES.length, open: t => openUT(t) },
   net: () => ({ role: NET.role, code: NET.code, humans: humans.map(q => [q.key, q.name, q.team, q.player && q.player.id]), lobby: NET.lobby, started: NET.started }),
   faceCam: id => { camOverride = id ? P[id] : null; },
+  camAt: (at, look) => { camOverride = at ? { at, look: look || [0, 0, 0] } : null; },
   skill: (id, name, side = 1) => doSkill(__bbP(id), [name, side]), SKILLS,
   start(o) { Object.assign(opts, o || {}); initAudio(); startMatch(); setAuto(!!(o && o.cpuRed)); autoLock = !!(o && o.cpuRed); },
   auto(on) { autoLock = false; setAuto(on); }, get autoOn() { return cpuRed; },
