@@ -124,6 +124,11 @@
   #lbl { font-size: 11px; font-weight: 800; letter-spacing: 2px; text-shadow: 1px 1px 0 #000; display: flex; justify-content: space-between; }
   #autoPlay { position: absolute; top: 16px; right: 16px; pointer-events: auto; font-size: 15px; padding: 6px 14px; }
   #autoPlay.on { background: #2fa84a; }
+  #replayTag { position: fixed; top: calc(9vh + 12px); right: 18px; z-index: 6; font-weight: 900; font-size: 26px; letter-spacing: 4px; color: #fff;
+    background: #000a; padding: 6px 14px 6px 12px; border-left: 5px solid #e23b2e; pointer-events: none; text-shadow: 2px 2px 0 #000; }
+  #replayTag small { display: block; font-size: 10px; letter-spacing: 1px; opacity: .75; font-weight: 700; }
+  #replayTag .rdot { display: inline-block; width: 12px; height: 12px; border-radius: 50%; background: #e23b2e; margin-right: 8px; animation: rblink 1s steps(2) infinite; }
+  @keyframes rblink { 50% { opacity: 0; } }
   .lb { position: fixed; left: 0; right: 0; height: 0; background: #000; transition: height .35s ease; z-index: 3; pointer-events: none; }
   #lbT { top: 0; } #lbB { bottom: 0; } body.cine .lb { height: 9vh; }
   #autoTag.watch { background: #7a3fc4cc; top: 100px; }
@@ -191,6 +196,8 @@
     <button class="btn" data-diff="easy">EASY</button><button class="btn sel" data-diff="normal">NORMAL</button><button class="btn" data-diff="hard">HARD</button></div>
   <div class="opts"><span>MATCH</span>
     <button class="btn" data-len="120">2 MIN</button><button class="btn sel" data-len="180">3 MIN</button><button class="btn" data-len="300">5 MIN</button></div>
+  <div class="opts"><span>REPLAYS</span>
+    <button class="btn sel" data-rep="1">ON</button><button class="btn" data-rep="0">OFF</button></div>
   <div class="opts"><span>MAP</span>
     <button class="btn" data-map="park">PARK</button><button class="btn" data-map="arena">SHELL ARENA</button><button class="btn" data-map="snow">SNOW</button><button class="btn" data-map="beach">BEACH</button></div>
   <div class="opts"><span>FIELD</span>
@@ -227,6 +234,7 @@
 </div>
 
 <div class="lb" id="lbT"></div><div class="lb" id="lbB"></div>
+<div id="replayTag" class="hidden"><span class="rdot"></span>REPLAY<small>tap or press any key to skip</small></div>
 <div id="ut" class="overlay hidden">
   <div class="uthead"><div class="logo" style="font-size:40px">ULTIMATE BLOCK</div><div id="utCoins" class="coins">🪙 0</div></div>
   <div class="opts uttabs"><button class="btn sel" data-ut="squad">SQUAD</button><button class="btn" data-ut="shop">SHOP</button><button class="btn" data-ut="club">MY CARDS</button><button class="btn" data-ut="play" style="background:#2fa84a">▶ PLAY MATCH</button></div>
@@ -1178,7 +1186,48 @@ function startMatch() {
   resetPositions('R');
   kickoff('R', true);
 }
+// ============================================================================ goal replays
+// Every other sim step the last ~6.5 s of play is recorded; after a goal's celebration it is played back with broadcast cameras.
+const RP_MAX = 200;
+let rpBuf = [], rpTick = 0, rp = null, rpSkip = false;
+function rpRecord() {
+  if (++rpTick % 2) return;
+  rpBuf.push({ b: [ball.x, ball.y, ball.z, ball.q.x, ball.q.y, ball.q.z, ball.q.w],
+    p: players.map(p => [p.x, p.z, p.yaw, p.vx, p.vz, p.act, p.actT, p.actDur, p.actP, p.expr, p.down, p.charge]) });
+  if (rpBuf.length > RP_MAX) { rpBuf.shift(); if (rpBuf.goalAt != null) rpBuf.goalAt--; }   // keep the goal marker pointing at the same moment
+}
+function startReplay() {
+  const gi = rpBuf.goalAt != null ? rpBuf.goalAt : rpBuf.length - 1;
+  const from = Math.max(0, gi - 135), to = Math.min(rpBuf.length - 1, gi + 24);   // 4.5 s before the goal to 0.8 s after
+  rp = { frames: rpBuf.slice(from, to + 1), i: 0, goalI: gi - from, swished: false };
+  state = 'replay'; stateT = 0; owner = null; held = null; rpSkip = false;
+  $('goalBanner').classList.remove('show'); $('replayTag').classList.remove('hidden');
+  for (const p of players) { p.lunge = null; p.blendFrom = null; }
+}
+function endReplay() {
+  rp = null; $('replayTag').classList.add('hidden');
+  for (const p of players) { p.act = null; p.down = 0; p.charge = 0; p.expr = 'neutral'; p.exprT = 0; }
+  kickoff(other(goalInfo.team), true);
+}
+function stepReplay(dt, inp) {
+  if (rpSkip || inp.passDown || inp.shootDown || inp.lobDown || inp.throughDown || inp.skillDown || inp.slideDown) { endReplay(); return; }
+  const f = rp.frames, slow = rp.i > rp.goalI - 45 && rp.i < rp.goalI + 12;          // slow motion for the finish
+  rp.i += dt * 30 * (slow ? 0.45 : 1);
+  if (rp.i >= f.length - 1) { endReplay(); return; }
+  if (!rp.swished && rp.i >= rp.goalI) { rp.swished = true; SFX.swish(); }
+  const i0 = Math.floor(rp.i), u = rp.i - i0, A = f[i0], B = f[i0 + 1];
+  ball.x = lerp(A.b[0], B.b[0], u); ball.y = lerp(A.b[1], B.b[1], u); ball.z = lerp(A.b[2], B.b[2], u);
+  ball.q.set(A.b[3], A.b[4], A.b[5], A.b[6]).slerp(new THREE.Quaternion(B.b[3], B.b[4], B.b[5], B.b[6]), u);
+  ball.vx = (B.b[0] - A.b[0]) * 30; ball.vy = (B.b[1] - A.b[1]) * 30; ball.vz = (B.b[2] - A.b[2]) * 30;
+  players.forEach((p, k) => {
+    const a = A.p[k], b = B.p[k];
+    p.x = lerp(a[0], b[0], u); p.z = lerp(a[1], b[1], u); p.yaw = a[2] + wrapA(b[2] - a[2]) * u;
+    p.vx = lerp(a[3], b[3], u) * (slow ? 0.45 : 1); p.vz = lerp(a[4], b[4], u) * (slow ? 0.45 : 1);
+    p.act = a[5]; p.actT = a[5] && b[5] === a[5] ? lerp(a[6], b[6], u) : a[6]; p.actDur = a[7]; p.actP = a[8] || {}; p.expr = a[9]; p.exprT = 1; p.down = a[10]; p.charge = a[11];
+  });
+}
 function kickoff(kt, snap) {
+  rpBuf = []; rpBuf.goalAt = null;
   if (snap) resetPositions(kt);
   placeBall(0, 0);
   state = 'kickoff'; stateT = 0;
@@ -1233,7 +1282,7 @@ function startSetPiece(type, team, x, z) {
 }
 function onGoal(team) {
   if (state !== 'play' && state !== 'setpiece') return;
-  score[team]++; updateScore(); crowdState[team] = 1;
+  score[team]++; updateScore(); crowdState[team] = 1; rpBuf.goalAt = rpBuf.length - 1;
   const scorer = lastTouch && lastTouch.team === team ? lastTouch : teamOf(team).filter(p => p.role !== 'gk').sort((a, b) => hyp(a.x - ball.x, a.z - ball.z) - hyp(b.x - ball.x, b.z - ball.z))[0];
   const own = lastTouch && lastTouch.team !== team;
   state = 'goal'; stateT = 0; owner = null; held = null; prompt(null);
@@ -1437,6 +1486,8 @@ addEventListener('keyup', e => { K[e.code] = false; });
 renderer.domElement.addEventListener('mousedown', e => { if (e.button === 0) K.Mouse0 = true; if (e.button === 2) K.Mouse2 = true; e.preventDefault(); });
 addEventListener('mouseup', e => { if (e.button === 0) K.Mouse0 = false; if (e.button === 2) K.Mouse2 = false; });
 renderer.domElement.addEventListener('contextmenu', e => e.preventDefault());
+addEventListener('pointerdown', () => { if (state === 'replay' && NET.role !== 'guest') rpSkip = true; });
+addEventListener('keydown', e => { if (state === 'replay' && NET.role !== 'guest' && !['Escape', 'KeyC', 'KeyP'].includes(e.code)) rpSkip = true; });
 addEventListener('blur', () => { for (const k in K) K[k] = false; if (!NET.role && !watchMode && state !== 'menu' && state !== 'fulltime' && !paused) togglePause(); });
 function setAuto(on) {
   if (NET.role) on = false;
@@ -1530,7 +1581,7 @@ function updateFCHud() {
     else el.classList.add('hidden');
   }
   // radar (hidden during goal celebrations so the close-ups stay clear)
-  const radarOn = show && state !== 'goal';
+  const radarOn = show && state !== 'goal' && state !== 'replay';
   rc.canvas.style.display = radarOn ? '' : 'none';
   if (!radarOn) return;
   const W = 184, H = 120, sx = W / (2 * GL + 4), sz = H / (2 * GW + 2.6), cx = W / 2, cz = H / 2;
@@ -2062,13 +2113,15 @@ function step(dt, inp) {
   LOCAL.inp = inp;
   for (const hm of humans) if (hm !== LOCAL) hm.inp = remoteInp(hm);
   if (timers.length) { const due = []; timers = timers.filter(tm => { tm.t -= dt; if (tm.t <= 0) { due.push(tm.fn); return false; } return true; }); due.forEach(f => f()); }
+  if (state === 'replay') { if (rp) stepReplay(dt, inp); return; }
   if (cpuRed && !autoLock && (inp.mx || inp.mz || inp.pass || inp.shoot || inp.lob || inp.slide || inp.swap || inp.skill)) setAuto(false);   // touch anything = take over
+  if (state === 'play' || state === 'setpiece' || state === 'kickoff' || (state === 'goal' && stateT < 1.2)) rpRecord();
   if (state === 'shootout') { assignControl(); stepShootout(dt, inp); return; }
   if (state === 'play' || state === 'setpiece' || state === 'kickoff') {
     clock -= dt;
     if (clock <= 0) { clock = 0; if (state === 'play' || state === 'setpiece') fullTime(); }
   }
-  if (state === 'goal' && stateT > 5.2) kickoff(other(goalInfo.team), true);
+  if (state === 'goal' && stateT > 5.2) { if (opts.replays !== false && !so && rpBuf.length > 40) startReplay(); else kickoff(other(goalInfo.team), true); }
   if (state === 'goal') for (const p of players) if (p.sadAt != null && stateT > p.sadAt) { setExpr(p, 'sad', 4.5, 9); p.sadAt = null; }
 
   autoSwitchT -= dt;
@@ -2642,6 +2695,10 @@ function updateCamera(dt) {
       const u = st - 4.7;
       P2 = new THREE.Vector3(sc.x - gs * 6, 2.5 + u * 11, sc.z + 7 + u * 4); T2 = new THREE.Vector3(sc.x * 0.6, 1.5, -GW - 2); tau = 0.25;
     }
+  } else if (state === 'replay') {
+    const gs = (goalInfo && goalInfo.side) || Math.sign(ball.x) || 1, near = rp ? rp.i > rp.goalI - 40 : Math.abs(ball.x) > GL - 8;
+    if (!near) { P2 = new THREE.Vector3(ball.x - gs * 7, 3.6, ball.z + 8.5); T2 = new THREE.Vector3(ball.x + gs * 2, 0.7, ball.z); tau = 0.14; }
+    else { P2 = new THREE.Vector3(gs * (GL + 5.5), 2.6, clamp(ball.z * 0.4, -3, 3) + 2.2); T2 = new THREE.Vector3(ball.x, Math.max(0.6, ball.y * 0.7), ball.z); tau = 0.1; }
   } else if (state === 'shootout' && so) {
     const tk = so.taker, s = tk.dirSign, last = so.kicks[so.turn][so.kicks[so.turn].length - 1];
     if (so.phase === 'result' && so.t > 0.7) { P2 = faceCam(tk, !last); T2 = faceTarget(tk, !last); tau = 0.06; }
@@ -2659,7 +2716,7 @@ function updateCamera(dt) {
   if (camOverride && camOverride.at) { P2 = new THREE.Vector3(...camOverride.at); T2 = new THREE.Vector3(...camOverride.look); tau = 0.05; }
   else if (camOverride) { P2 = faceCam(camOverride, false); T2 = faceTarget(camOverride, false); tau = 0.05; }   // test hook: look at one face
   const a = 1 - Math.exp(-dt / tau);
-  const seg = state === 'goal' ? (stateT < 1.3 ? 0 : stateT < 3.3 ? 1 : stateT < 4.1 ? 2 : stateT < 4.7 ? 3 : 4)
+  const seg = state === 'replay' ? 10 + (rp && rp.i > rp.goalI - 40 ? 1 : 0) : state === 'goal' ? (stateT < 1.3 ? 0 : stateT < 3.3 ? 1 : stateT < 4.1 ? 2 : stateT < 4.7 ? 3 : 4)
     : (state === 'shootout' && so) ? 100 + (so.kicks.R.length * 20 + so.kicks.B.length) * 2 + (so.phase === 'result' && so.t > 0.7 ? 1 : 0) : -1;
   const cut = seg !== cam.seg && (seg > 0 || (seg === 0 && state === 'goal'));
   cam.seg = seg;
@@ -2800,7 +2857,8 @@ function updateAimLine() {
   }
 }
 function render(dt) {
-  document.body.classList.toggle('cine', state === 'goal' && !paused);
+  document.body.classList.toggle('cine', (state === 'goal' || state === 'replay') && !paused);
+  $('replayTag').classList.toggle('hidden', state !== 'replay');
   for (const p of players) applyPose(p, computePose(p, paused ? 0 : dt));
   updateAimLine();
   updateTouchUI();
@@ -3369,7 +3427,8 @@ $('utBack').onclick = () => { $('ut').classList.add('hidden'); $('menu').classLi
 document.querySelectorAll('[data-diff]').forEach(b => b.onclick = () => { opts.diff = b.dataset.diff; document.querySelectorAll('[data-diff]').forEach(x => x.classList.toggle('sel', x === b)); saveOpts(); });
 document.querySelectorAll('[data-len]').forEach(b => b.onclick = () => { opts.len = +b.dataset.len; document.querySelectorAll('[data-len]').forEach(x => x.classList.toggle('sel', x === b)); saveOpts(); });
 // field size: the stadium is built for one size, so picking another rebuilds it (quick reload, your other choices are kept)
-function saveOpts() { try { localStorage.setItem('blockball_opts', JSON.stringify({ diff: opts.diff, len: opts.len })); } catch (e) {} }
+function saveOpts() { try { localStorage.setItem('blockball_opts', JSON.stringify({ diff: opts.diff, len: opts.len, replays: opts.replays !== false })); } catch (e) {} }
+document.querySelectorAll('[data-rep]').forEach(b => b.onclick = () => { opts.replays = b.dataset.rep === '1'; document.querySelectorAll('[data-rep]').forEach(x => x.classList.toggle('sel', x === b)); saveOpts(); });
 document.querySelectorAll('[data-field]').forEach(b => {
   b.classList.toggle('sel', b.dataset.field === FIELD);
   b.onclick = () => {
@@ -3386,7 +3445,7 @@ document.querySelectorAll('[data-map]').forEach(b => {
     saveOpts(); b.textContent = '…'; location.href = location.pathname + location.search.replace(/[?&](map|field)=[a-z]+/g, '').replace(/^&/, '?');
   };
 });
-try { const o = JSON.parse(localStorage.getItem('blockball_opts') || 'null'); if (o) { const d = document.querySelector('[data-diff="' + o.diff + '"]'), l = document.querySelector('[data-len="' + o.len + '"]'); if (d) d.click(); if (l) l.click(); } } catch (e) {}
+try { const o = JSON.parse(localStorage.getItem('blockball_opts') || 'null'); if (o) { const d = document.querySelector('[data-diff="' + o.diff + '"]'), l = document.querySelector('[data-len="' + o.len + '"]'); if (d) d.click(); if (l) l.click(); if (o.replays === false) document.querySelector('[data-rep="0"]').click(); } } catch (e) {}
 function goFull() { if (!TOUCH) return; try { const d = document.documentElement; const r = (d.requestFullscreen || d.webkitRequestFullscreen || (() => {})).call(d); if (r && r.catch) r.catch(() => {}); if (screen.orientation && screen.orientation.lock) screen.orientation.lock('landscape').catch(() => {}); } catch (e) {} }
 $('playBtn').onclick = () => { initAudio(); goFull(); startMatch(); };
 $('againBtn').onclick = () => { if (watchMode) { nextWatch(); return; } if (utMode) { toMenu(); openUT('play'); return; } initAudio(); goFull(); if (NET.role === 'host') { $('end').classList.add('hidden'); hostStart(); } else startMatch(); };
@@ -3414,6 +3473,7 @@ window.__bb = {
   ut: { equipBest: () => equipBest(), slotOvr: (c, p) => slotOvr(c, p), club: () => club, load: () => loadClub(), openPack: k => openPack(k), reveal: () => revealNext(), play: i => utPlay(i), tab: t => utTab(t), reset: () => { localStorage.removeItem(UT_KEY); club = null; }, templates: () => TEMPLATES.length, open: t => openUT(t) },
   net: () => ({ role: NET.role, code: NET.code, humans: humans.map(q => [q.key, q.name, q.team, q.player && q.player.id]), lobby: NET.lobby, started: NET.started }),
   faceCam: id => { camOverride = id ? P[id] : null; },
+  get replay() { return rp ? { i: +rp.i.toFixed(1), n: rp.frames.length, goalI: rp.goalI } : null; }, rpLen: () => rpBuf.length,
   camAt: (at, look) => { camOverride = at ? { at, look: look || [0, 0, 0] } : null; },
   skill: (id, name, side = 1) => doSkill(__bbP(id), [name, side]), SKILLS,
   start(o) { Object.assign(opts, o || {}); initAudio(); startMatch(); setAuto(!!(o && o.cpuRed)); autoLock = !!(o && o.cpuRed); },
