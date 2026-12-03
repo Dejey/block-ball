@@ -883,7 +883,7 @@ function shoot(p, charge, aimZ, opt = {}) {
 function tryAerial(p, wantShot) {
   if (owner || held || p.down > 0) return false;
   const dx = ball.x - p.x, dz = ball.z - p.z, dh = hyp(dx, dz);
-  if (dh > 1.45 || ball.y < 0.55 || ball.y > 2.95) return false;
+  if (ball.y < 0.55 || ball.y > 2.95 || dh > (ball.y > 1.45 ? 0.95 : 1.15)) return false;   // head reach vs leg reach
   const gx = atkGoalX(p.team), toG = hyp(gx - p.x, p.z);
   const dot = (p.fx * (gx - p.x) + p.fz * (-p.z)) / (toG || 1);
   if (wantShot && toG < 24) {
@@ -1374,7 +1374,10 @@ function userControl(inp, dt) {
       if (!tryAerial(p, true)) {
         const opp = owner && owner.team !== p.team ? owner : null, db = opp ? hyp(ball.x - p.x, ball.z - p.z) : 99;
         if (opp && db < 2.1) {                                  // close: lunge in and poke it away
-          if (p.tackleCd <= 0) { p.vx = (ball.x - p.x) / db * 6.5; p.vz = (ball.z - p.z) / db * 6.5; p.yaw = Math.atan2(ball.z - p.z, ball.x - p.x); standTackle(p, opp, 0.75); }
+          if (p.tackleCd <= 0) {                                 // the lunge resolves when your foot reaches the ball (or misses)
+            p.vx = (ball.x - p.x) / db * 6.5; p.vz = (ball.z - p.z) / db * 6.5; p.yaw = Math.atan2(ball.z - p.z, ball.x - p.x);
+            if (db < 1.0) standTackle(p, opp, 0.75); else { p.lunge = { opp, t: 0.24 }; p.tackleCd = 0.55; setAct(p, 'poke', 0.35); }
+          }
         } else if (p.speed > 1 || m > 0) doSlide();
       }
     } else if (inp.passDown) {
@@ -1513,11 +1516,18 @@ function skillBeat(p) {         // the moment of the trick: defenders close by m
   SFX.voices(10, 240, 520, 0.12, 1.1, 1.08);
   if (p === user && !cpuRed) { toast(pick(['ANKLES BROKEN! 🔥', 'SKILLED HIM!', 'TOO SMOOTH!', 'COOKED! 🍳', 'SEE YOU LATER! 👋']), 1.2); shake = Math.max(shake, 0.05); }
 }
+// distance from point (x,y,z) to the segment a-b (capsule hitboxes for legs, slides and diving keepers)
+function segDist(x, y, z, ax, ay, az, bx, by, bz) {
+  const abx = bx - ax, aby = by - ay, abz = bz - az, L2 = abx * abx + aby * aby + abz * abz || 1e-6;
+  const u = clamp(((x - ax) * abx + (y - ay) * aby + (z - az) * abz) / L2, 0, 1);
+  return hyp(x - (ax + abx * u), y - (ay + aby * u), z - (az + abz * u));
+}
 function standTackle(t, o, base) {
   const isUser = humanCtrl.has(t);
   t.tackleCd = isUser ? 0.55 : 0.75;
   setAct(t, 'poke', 0.35);
-  const chance = o.act === 'rainbow' ? 0 : (o.immune > 0 ? base * 0.35 : base) * (o.speed > 6.5 ? 0.85 : 1) * (1 + (t.st.def - 75) * 0.015) * (1 - (o.st.phy - 75) * 0.01);
+  const reach = hyp(ball.x - t.x, ball.z - t.z), rf = clamp((1.5 - reach) / 0.6, 0.15, 1);     // full chance only when the foot gets there
+  const chance = o.act === 'rainbow' ? 0 : rf * (o.immune > 0 ? base * 0.35 : base) * (o.speed > 6.5 ? 0.85 : 1) * (1 + (t.st.def - 75) * 0.015) * (1 - (o.st.phy - 75) * 0.01);
   if (Math.random() < chance) {
     release(o); o.ctrlCd = 0.8; lastTouch = t; SFX.tap(0.7);
     setExpr(o, 'shock', 1.0, 6); setExpr(t, 'happy', 1.0, 5);
@@ -1706,8 +1716,15 @@ function keeperAI(k, dt, t) {
   // ---- catch / parry / block: anything that hits him is stopped; within reach he saves if he read it
   if (!owner && !held && k.ctrlCd <= 0 && lastTouch !== k && inOwnBox(k, ball.x, ball.z)) {
     const diving = k.act === 'dive';
-    const body = Math.abs(ball.x - k.x) < 0.55 && Math.abs(ball.z - k.z) < 0.5 && ball.y < 2.25;
-    const inReach = hyp(ball.x - k.x, ball.z - k.z) < (diving ? 1.55 : 1.0) && ball.y < (diving ? 2.45 : 2.6);
+    let body, inReach;
+    if (diving) {                                                       // stretched out sideways: feet to fingertips
+      const sd = Math.sign(k.vz) || Math.sign(ball.z - k.z) || 1, hy = k.actP.high ? 1.75 : 0.85, lift = clamp(k.actT / 0.3, 0, 1);
+      const dd = segDist(ball.x, ball.y, ball.z, k.x, 0.3, k.z - sd * 0.55, k.x, lerp(1.6, hy, lift), k.z + sd * 1.3);
+      body = dd < 0.32 + R; inReach = dd < 0.5 + R;
+    } else {                                                            // upright: body column, arms reach out and up
+      const dd = segDist(ball.x, ball.y, ball.z, k.x, 0.2, k.z, k.x, 1.9, k.z);
+      body = dd < 0.34 + R && ball.y < 2.1; inReach = dd < 0.85 + R && ball.y < 2.55;
+    }
     if (body || (inReach && (!k.shotPlan || k.shotPlan.save || hyp(ball.vx, ball.vy, ball.vz) < 10))) keeperTouch(k);
   }
   if (k.act === 'dive') return { vx: k.vx, vz: k.vz };
@@ -1871,6 +1888,13 @@ function stepMove(dt, want) {
     const w = want[p.id];
     if (SKILLS[p.act] && owner !== p) p.act = null;                                       // lost the ball: the trick is over
     if (p.act === 'dragback' && !p.actP.flip && p.actT >= 0.24) { p.actP.flip = true; p.yaw += Math.PI; }
+    if (p.lunge) {                                                      // lunging in: keep driving at the ball until the foot is there
+      p.lunge.t -= dt; const lo = p.lunge.opp, dd = hyp(ball.x - p.x, ball.z - p.z);
+      if (owner !== lo || p.down > 0) p.lunge = null;
+      else if (dd < 1.0) { p.lunge = null; p.tackleCd = 0; standTackle(p, lo, 0.75); }
+      else if (p.lunge.t <= 0) p.lunge = null;                         // whiffed
+      else { p.vx = (ball.x - p.x) / dd * 6.8; p.vz = (ball.z - p.z) / dd * 6.8; }
+    }
     if (p.down > 0) { p.down -= dt; p.vx *= Math.exp(-5 * dt); p.vz *= Math.exp(-5 * dt); }
     else if (p.act === 'slide') { p.vx *= Math.exp(-1.6 * dt); p.vz *= Math.exp(-1.6 * dt); slideCheck(p); if (Math.random() < 0.6) FX.dust(p.x + p.fx * 0.6, p.z + p.fz * 0.6, 1); }
     else if (p.act === 'dive') { const f = Math.exp((p.actT < 0.45 ? -0.8 : -4) * dt); p.vz *= f; p.vx *= f; }
@@ -1942,10 +1966,11 @@ function stepMove(dt, want) {
 }
 function slideCheck(p) {
   if (p.actT > 0.5) return;
-  const fx = p.x + p.fx * 0.85, fz = p.z + p.fz * 0.85, mx2 = p.x + p.fx * 0.35, mz2 = p.z + p.fz * 0.35;
-  if (!held && !p.slideHit && Math.min(hyp(ball.x - fx, ball.z - fz), hyp(ball.x - mx2, ball.z - mz2)) < 0.95 && ball.y < 0.8) {
+  const fx = p.x + p.fx * 1.15, fz = p.z + p.fz * 1.15, hx = p.x + p.fx * 0.15, hz = p.z + p.fz * 0.15;   // hip to boot tip
+  const legD = (x, y, z) => segDist(x, y, z, hx, 0.2, hz, fx, 0.2, fz);
+  if (!held && !p.slideHit && legD(ball.x, ball.y, ball.z) < 0.48 && ball.y < 0.7) {
     const prevOwner = owner;
-    release(p); if (prevOwner && prevOwner !== p) { prevOwner.ctrlCd = 0.8; setExpr(prevOwner, 'shock', 1.2, 6); }
+    release(p); if (prevOwner && prevOwner !== p) { owner = null; prevOwner.ctrlCd = 0.8; setExpr(prevOwner, 'shock', 1.2, 6); }   // knock it off the dribbler
     ball.vx = p.fx * rnd(5, 8) + rnd(-1.5, 1.5); ball.vz = p.fz * rnd(5, 8) + rnd(-1.5, 1.5); ball.vy = 0.8;
     p.slideHit = true; p.ctrlCd = 0.4; SFX.tap(0.7);
     if (prevOwner && prevOwner.team !== p.team) stats[p.team].tackles++;
@@ -1955,7 +1980,7 @@ function slideCheck(p) {
   if (p.slideHit || state !== 'play') return;
   for (const o of players) {
     if (o.team === p.team || o.down > 0 || o.role === 'gk') continue;
-    if ((hyp(o.x - fx, o.z - fz) < 0.7 || hyp(o.x - p.x, o.z - p.z) < 0.6) && hyp(ball.x - fx, ball.z - fz) > 1.25) {   // got the man, not the ball
+    if (legD(o.x, 0.2, o.z) < 0.42 && legD(ball.x, ball.y, ball.z) > 0.9) {   // the legs took the man, not the ball
       // foul!
       stats[p.team].fouls++;
       p.slideHit = true; o.down = 1.6; setAct(o, 'trip', 1.6); o.vx = p.vx * 0.4; o.vz = p.vz * 0.4;
@@ -1971,7 +1996,7 @@ function slideCheck(p) {
   }
 }
 function stepBall(dt) {
-  const px = ball.x;
+  const px = ball.x, pzz = ball.z;
   if (held) {
     const k = held; ball.x = k.x + k.fx * 0.45; ball.z = k.z + k.fz * 0.45; ball.y = 1.15; ball.vx = k.vx; ball.vz = k.vz; ball.vy = 0;
   } else if (owner) {
@@ -1997,8 +2022,12 @@ function stepBall(dt) {
     }
     p.prevYaw = p.yaw;
   } else {
-    ball.vy -= G * dt;
-    ball.x += ball.vx * dt; ball.y += ball.vy * dt; ball.z += ball.vz * dt;
+    const subN = Math.min(6, Math.max(1, Math.ceil(hyp(ball.vx, ball.vy, ball.vz) * dt / 0.12)));
+    for (let si = 0; si < subN; si++) {
+    const sdt = dt / subN;
+    ball.vy -= G * sdt;
+    ball.x += ball.vx * sdt; ball.y += ball.vy * sdt; ball.z += ball.vz * sdt;
+    if (si < subN - 1) { if (ball.y < R) { ball.y = R; if (ball.vy < -1.4) { ball.vy = -ball.vy * 0.55; ball.vx *= 0.88; ball.vz *= 0.88; } else if (ball.vy < 0) ball.vy = 0; } frameCollide(); bodyCollide(); if (owner || held) break; continue; }
     if (ball.y < R) {
       ball.y = R;
       if (ball.vy < -1.4) { if (ball.vy < -3) SFX.bounce(clamp(-ball.vy / 8, 0.2, 0.7)); ball.vy = -ball.vy * 0.55; ball.vx *= 0.88; ball.vz *= 0.88; }
@@ -2013,6 +2042,7 @@ function stepBall(dt) {
     ball.spin *= Math.exp(-(ball.y > R + 0.02 ? 0.4 : 3) * dt);
     frameCollide();
     bodyCollide();
+    }
   }
   // goal / out of play
   if (state === 'play' || state === 'setpiece') {
@@ -2038,12 +2068,12 @@ function stepBall(dt) {
   }
   // possession pickup
   if (!owner && !held && (state === 'play' || state === 'kickoff' || state === 'setpiece') && ball.y < 0.85) {
-    let best = null, bd = 0.8;
+    let best = null, bd = 0.62;
     for (const p of players) {
       if (p.ctrlCd > 0 || p.down > 0 || p.role === 'gk' || ['slide', 'dive', 'bike', 'trip'].includes(p.act)) continue;
       if (hyp(ball.vx, ball.vy, ball.vz) >= 17 && !(p.receiving > 0)) continue;            // a rocket bounces off you, it doesn't stick
       if ((state === 'kickoff' || state === 'setpiece')) continue;
-      const fx = p.x + p.fx * 0.35, fz = p.z + p.fz * 0.35, d = hyp(ball.x - fx, ball.z - fz);
+      const fx = p.x + p.fx * 0.35, fz = p.z + p.fz * 0.35, d = segDist(fx, 0, fz, px, 0, pzz, ball.x, 0, ball.z);   // closest the ball came to the boot this step
       if (d < bd) { bd = d; best = p; }
     }
     if (best) {
@@ -2066,7 +2096,7 @@ function bodyCollide() {
   for (const p of players) {
     if (p.down > 0 || p.role === 'gk' || p.act === 'dive' || p.act === 'slide') continue;
     if (p === lastTouch && p.ctrlCd > 0) continue;                       // not off your own boot
-    const dx = ball.x - p.x, dz = ball.z - p.z, d = hyp(dx, dz), rr = (ball.y > 1.5 ? 0.2 : 0.3) + R;
+    const dx = ball.x - p.x, dz = ball.z - p.z, d = hyp(dx, dz), rr = (ball.y < 0.75 ? 0.24 : ball.y < 1.45 ? 0.32 : 0.26) + R;   // legs / chest / head
     if (d > rr || d < 1e-4) continue;
     const canTrap = ball.y < 0.85 && p.ctrlCd <= 0 && (sp < 17 || p.receiving > 0) && (state === 'play' || state === 'kickoff' || state === 'setpiece');
     if (canTrap) continue;                                               // normal control takes it
