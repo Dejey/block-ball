@@ -380,8 +380,50 @@ function box(w, h, d, mat, x, y, z, parent, shadow) {
 }
 
 // ============================================================================ stadium
-const pitchMat = pixelMat(['#4fae3c', '#56b742', '#4aa637'], 48 / 8, 32 / 4, ['#5cbd47', '#63c44d', '#57b641']);
-pitchMat.map.repeat.set((2 * GL + 8) / 8, (2 * GW + 6) / 4);
+// the pitch: one painted texture for the whole surface — mowing stripes, blade grain, soft patches, worn goalmouths, run-off
+function makePitchTex() {
+  const PPM = TOUCH ? 14 : 22, W = (2 * GL + 8) * PPM, H = (2 * GW + 6) * PPM;
+  const cv = document.createElement('canvas'); cv.width = W; cv.height = H;
+  const g = cv.getContext('2d'), img = g.createImageData(W, H), d = img.data;
+  const PAL = {
+    park: { a: [68, 152, 56], b: [82, 170, 66], run: [60, 136, 50] }, arena: { a: [54, 138, 50], b: [68, 156, 60], run: [46, 118, 42] },
+    snow: { a: [80, 148, 76], b: [94, 164, 88], run: [74, 136, 70] }, beach: { a: [84, 162, 62], b: [100, 178, 74], run: [78, 148, 58] } }[MAP];
+  const dirt = [128, 112, 70], sand = [236, 214, 160], snowC = [240, 246, 250];
+  const stripeW = (2 * GL) / 10;
+  const vn = (x, z) => Math.sin(x * 0.37 + Math.sin(z * 0.21) * 2) * Math.sin(z * 0.29 + Math.sin(x * 0.17) * 2) + 0.5 * Math.sin(x * 1.3 + z * 0.9);   // soft patches
+  for (let y = 0; y < H; y++) {
+    const wz = -(GW + 3) + y / PPM;
+    for (let x = 0; x < W; x++) {
+      const wx = -(GL + 4) + x / PPM, inP = Math.abs(wx) <= GL && Math.abs(wz) <= GW;
+      let c = inP ? (Math.floor((wx + GL) / stripeW) % 2 ? PAL.a : PAL.b) : PAL.run;
+      let r = c[0], gg = c[1], bb = c[2];
+      const k = 1 + vn(wx, wz) * 0.045 + (Math.random() - 0.5) * 0.07;            // patches + fine grain
+      r *= k; gg *= k; bb *= k;
+      if (inP) {                                                                    // worn turf in the goalmouths and on the centre spot
+        let wear = 0;
+        for (const s of [-1, 1]) { const dx = wx - s * (GL - 1.6), dz = wz; wear = Math.max(wear, Math.exp(-(dx * dx * 1.4 + dz * dz * 0.6) / 4) * 0.5); }
+        wear = Math.max(wear, Math.exp(-(wx * wx + wz * wz) / 1.6) * 0.3);
+        wear *= 0.7 + 0.6 * Math.random();
+        r += (dirt[0] - r) * wear; gg += (dirt[1] - gg) * wear; bb += (dirt[2] - bb) * wear;
+      }
+      if (MAP === 'snow') { const e = clamp((Math.max(Math.abs(wx) - GL, Math.abs(wz) - GW) + 1.2) / 2.5, 0, 1) * 0.85 + (Math.random() < 0.012 ? 0.6 : 0);
+        r += (snowC[0] - r) * e; gg += (snowC[1] - gg) * e; bb += (snowC[2] - bb) * e; }
+      if (MAP === 'beach') { const e = clamp((Math.max(Math.abs(wx) - GL - 1.5, Math.abs(wz) - GW - 1)) / 2, 0, 1) * 0.9;
+        r += (sand[0] - r) * e; gg += (sand[1] - gg) * e; bb += (sand[2] - bb) * e; }
+      const i = (y * W + x) * 4; d[i] = r; d[i + 1] = gg; d[i + 2] = bb; d[i + 3] = 255;
+    }
+  }
+  // blades: short strokes along the mowing direction, a shade lighter or darker
+  for (let n = 0, N = W * H * 0.05; n < N; n++) {
+    const x = (Math.random() * W) | 0, y = (Math.random() * (H - 3)) | 0, f = Math.random() < 0.5 ? 0.86 : 1.13;
+    for (let j = 0; j < 3; j++) { const i = ((y + j) * W + x) * 4; d[i] = Math.min(255, d[i] * f); d[i + 1] = Math.min(255, d[i + 1] * f); d[i + 2] = Math.min(255, d[i + 2] * f); }
+  }
+  g.putImageData(img, 0, 0);
+  const t = new THREE.CanvasTexture(cv);
+  t.anisotropy = renderer.capabilities.getMaxAnisotropy(); t.minFilter = THREE.LinearMipmapLinearFilter; t.magFilter = THREE.LinearFilter;
+  return t;
+}
+const pitchMat = new THREE.MeshLambertMaterial({ map: makePitchTex() });
 const pitch = new THREE.Mesh(new THREE.PlaneGeometry(2 * GL + 8, 2 * GW + 6), pitchMat);
 pitch.rotation.x = -Math.PI / 2; pitch.receiveShadow = true; scene.add(pitch);
 const white = M(0xf4f4f4);
