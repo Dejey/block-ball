@@ -2034,9 +2034,12 @@ function keeperAI(k, dt, t) {
     const diving = k.act === 'dive';
     let body, inReach;
     if (diving) {                                                       // stretched out sideways: feet to fingertips
-      const sd = Math.sign(k.vz) || Math.sign(ball.z - k.z) || 1, hy = k.actP.high ? 1.75 : 0.85, lift = clamp(k.actT / 0.3, 0, 1);
-      const dd = segDist(ball.x, ball.y, ball.z, k.x, 0.3, k.z - sd * 0.55, k.x, lerp(1.6, hy, lift), k.z + sd * 1.3);
-      body = dd < 0.32 + R; inReach = dd < 0.5 + R;
+      const sd = Math.sign(k.vz) || Math.sign(ball.z - k.z) || 1, hy = k.actP.h != null ? k.actP.h : (k.actP.high ? 1.75 : 0.85), lift = clamp(k.actT / 0.3, 0, 1);
+      const air = k.actT < 0.55, footY = air ? lerp(0.3, Math.max(0.3, hy - 0.35), lift) : 0.3, handY = air ? lerp(1.6, hy + 0.1, lift) : Math.min(hy, 0.6);   // airborne: flat at the ball's height; landed: lying low
+      const midY = lerp(footY, handY, 0.57);
+      const dBody = segDist(ball.x, ball.y, ball.z, k.x, footY, k.z - sd * 0.55, k.x, midY, k.z + sd * 0.5);      // feet to shoulders: anything that hits him is stopped
+      const dArms = segDist(ball.x, ball.y, ball.z, k.x, midY, k.z + sd * 0.5, k.x, handY, k.z + sd * 1.3);      // arms: a save only if he read it (skill)
+      body = dBody < 0.32 + R; inReach = Math.min(dBody, dArms) < 0.45 + R;
     } else {                                                            // upright: body column, arms reach out and up
       const dd = segDist(ball.x, ball.y, ball.z, k.x, 0.2, k.z, k.x, 1.9, k.z);
       body = dd < 0.34 + R && ball.y < 2.1; inReach = dd < 0.85 + R && ball.y < 2.55;
@@ -2071,7 +2074,7 @@ function keeperAI(k, dt, t) {
   const dx = tx - k.x, dz = tz - k.z, d = hyp(dx, dz);
   return d > 0.05 ? { vx: dx / d * Math.min(spd, d * 4), vz: dz / d * Math.min(spd, d * 4) } : { vx: 0, vz: 0 };
 }
-function keeperSkill(k) { return clamp((utMode && k.team === 'R' ? 0.62 : D.keeper) + ((k.st && k.st.gk) || 75) * 0.012 - 0.9, 0.15, 0.97); }
+function keeperSkill(k) { return clamp((k.team === 'R' ? (utMode ? 0.66 : Math.max(D.keeper, 0.72)) : D.keeper)   /* your keeper stays solid on every difficulty */ + ((k.st && k.st.gk) || 75) * 0.012 - 0.9, 0.15, 0.97); }
 function planSave(k, tt, cz, cy) {
   const s = k.dirSign, gx = ownGoalX(k.team);
   const reach = Math.abs(cz - k.z), sp2 = hyp(ball.vx, ball.vz);
@@ -2087,10 +2090,10 @@ function planSave(k, tt, cz, cy) {
   let tz = cz;
   if (pen) { const g = k.penGuess || 0; pSave = (Math.sign(cz) === g && Math.abs(cz) < 2.2) ? 0.75 : (g === 0 && Math.abs(cz) < 0.8 ? 0.8 : 0.03); tz = g ? g * 1.6 : 0; }
   const save = Math.random() < clamp(pSave, 0, 0.98);
-  if (!pen && !save && pSave > 0) tz = cz - Math.sign(cz - k.z || 1) * rnd(0.45, 0.8);       // right way… just not quite far enough
+  if (!pen && !save && pSave > 0) tz = cz - Math.sign(cz - k.z || 1) * rnd(0.8, 1.15);       // right way… just not quite far enough (a real miss now that his dive covers its height)
   k.shotPlan = { save, t: tt, cz, cy };
   if (Math.abs(tz - k.z) > 0.5 || cy > 1.95) {
-    setAct(k, 'dive', 1.3, { dir: Math.sign(tz - k.z) || 1, high: cy > 1.4 });
+    setAct(k, 'dive', 1.3, { dir: Math.sign(tz - k.z) || 1, high: cy > 1.0, h: clamp(cy, 0.45, 2.2) });   // dive to the height the ball is coming in at
     k.vz = clamp((tz - k.z) / Math.max(tt - 0.05, 0.22), -diveSpd * 1.4, diveSpd * 1.4);
     k.vx = (gx + s * 0.45 - k.x) * 2;
     k.yaw = s > 0 ? 0 : Math.PI;
@@ -2521,7 +2524,7 @@ function computePose(p, dt) {
       const dir = p.actP.dir || 1, side = (p.team === 'R' ? 1 : -1) * dir;
       const tl = Math.max(0.55, p.actDur - 0.6), up = p.actDur;
       Q.roll = kf([[0, 0], [0.12, 13], [0.45, 85], [tl, 85], [up, 0]], t) * side;
-      Q.y = kf([[0, 0], [0.12, -0.08], [0.3, p.actP.high ? 0.6 : 0.35], [0.5, -0.5], [tl, -0.5], [tl + (up - tl) * 0.55, -0.2], [up, 0]], t);
+      Q.y = kf([[0, 0], [0.12, -0.08], [0.3, p.actP.h != null ? clamp(p.actP.h - 0.75, 0.2, 1.1) : p.actP.high ? 0.6 : 0.35], [0.5, -0.5], [tl, -0.5], [tl + (up - tl) * 0.55, -0.2], [up, 0]], t);
       Q.armL = Q.armR = kf([[0, 25], [0.25, 170], [tl, 170], [up, 10]], t); Q.armLs = Q.armRs = 8; Q.legL = Q.legR = 0; Q.lean = 0;
     }
     else if (a === 'trip') { const d1 = p.actDur - 0.9; Q.pitch = kf([[0, 0], [0.15, 25], [0.5, 86], [d1, 86], [p.actDur, 0]], t); Q.y = kf([[0, 0], [0.5, -0.5], [d1, -0.5], [p.actDur, 0]], t); Q.armL = Q.armR = kf([[0, 0], [0.3, 150], [d1, 165], [p.actDur, 0]], t); Q.legL = -10; Q.legR = 10; }
@@ -3500,6 +3503,7 @@ window.__bb = {
   net: () => ({ role: NET.role, code: NET.code, humans: humans.map(q => [q.key, q.name, q.team, q.player && q.player.id]), lobby: NET.lobby, started: NET.started }),
   faceCam: id => { camOverride = id ? P[id] : null; },
   get replay() { return rp ? { i: +rp.i.toFixed(1), n: rp.frames.length, goalI: rp.goalI } : null; }, rpLen: () => rpBuf.length,
+  setLast: id => { lastTouch = id ? P[id] : null; shotWatch = id ? { team: P[id].team, t: 0, shooter: P[id] } : null; }, get lastTouch() { return lastTouch && lastTouch.id; },
   camAt: (at, look) => { camOverride = at ? { at, look: look || [0, 0, 0] } : null; },
   skill: (id, name, side = 1) => doSkill(__bbP(id), [name, side]), SKILLS,
   start(o) { Object.assign(opts, o || {}); initAudio(); startMatch(); setAuto(!!(o && o.cpuRed)); autoLock = !!(o && o.cpuRed); },
