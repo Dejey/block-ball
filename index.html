@@ -1566,8 +1566,9 @@ const rc = $('radar').getContext('2d');
 const v3 = new THREE.Vector3();
 let lastCarrier = '';
 function updateFCHud() {
-  const show = !['menu', 'fulltime'].includes(state);
+  const show = !['menu', 'fulltime', 'replay'].includes(state);          // replays are clean: no rings, tags or banners
   ring.visible = show && !cpuRed && state !== 'goal';
+  $('bars').style.visibility = state === 'replay' ? 'hidden' : '';
   if (ring.visible) ring.position.set(user.x, 0.025, user.z);
   // name tag over the player you control
   const tag = $('ptag');
@@ -2614,9 +2615,17 @@ function blendPose(p, Q, dt) {
       Q[k] = a + d * w;
     }
   }
+  // body limits: raised arms swing wide and straighten so they clear the head, hands can't fold into the face, legs can't cross through each other
+  for (const s of ['L', 'R']) {
+    const a = Q['arm' + s], up = clamp((Math.abs(a) - 95) / 45, 0, 1);
+    if (up > 0) { Q['arm' + s + 's'] = Math.min(Q['arm' + s + 's'], -38 * up); Q['elb' + s] = Math.min(Q['elb' + s], 100 - 75 * up); }   // (once an arm is up, a negative spread is what swings it outward)
+    if (a > 0) Q['elb' + s] = Math.min(Q['elb' + s], Math.max(10, 125 - a));
+    Q['leg' + s + 's'] = Math.max(Q['leg' + s + 's'], 0);
+  }
   p.lastQ = Q;
   return Q;
 }
+const GV = new THREE.Vector3();
 function applyPose(p, Q) {
   const spread = Math.min(Math.abs(Q.legLs), Math.abs(Q.legRs));
   p.root.position.set(p.x, Q.y - 0.75 * (1 - Math.cos(rad(spread))), p.z);
@@ -2630,6 +2639,16 @@ function applyPose(p, Q) {
   p.leg.R.rotation.set(rad(Q.legRs), 0, rad(Q.legR));
   p.knee.L.rotation.z = -rad(Q.kneeL); p.knee.R.rotation.z = -rad(Q.kneeR);          // shins fold back
   p.elbow.L.rotation.z = rad(Q.elbL); p.elbow.R.rotation.z = rad(Q.elbR);            // forearms fold forward
+  // never sink into the pitch: lift the whole body until its lowest point (feet, hands, body, head) sits on the grass
+  if (!p.groundParts) p.groundParts = [...p.knee.L.children, ...p.knee.R.children, p.elbow.L.children[1], p.elbow.R.children[1], p.spine.children[0], p.head.children[0]].map(m => {
+    const g = m.geometry; g.computeBoundingBox(); const b = g.boundingBox, cs = [];
+    for (const x of [b.min.x, b.max.x]) for (const y of [b.min.y, b.max.y]) for (const z of [b.min.z, b.max.z]) cs.push(new THREE.Vector3(x, y, z));
+    return [m, cs];
+  });
+  p.root.updateMatrixWorld(true);
+  let minY = Infinity;
+  for (const [m, cs] of p.groundParts) for (const c of cs) { GV.copy(c).applyMatrix4(m.matrixWorld); if (GV.y < minY) minY = GV.y; }
+  if (minY < 0) p.root.position.y -= minY;
   // face (with blinking)
   p.blinkT -= 1 / 60;
   let e = p.expr;
@@ -2877,7 +2896,7 @@ function render(dt) {
   if (!paused) for (const p of players) if (p.runk > 0.6 && Math.random() < 0.04) FX.dust(p.x, p.z, 1);
   ballMesh.position.set(ball.x, ball.y, ball.z); ballMesh.quaternion.copy(ball.q);
   ballShadow.position.set(ball.x, 0.012, ball.z); ballShadow.scale.setScalar(clamp(1 - ball.y * 0.15, 0.4, 1));
-  const showMarker = !cpuRed && state !== 'menu' && state !== 'goal' && state !== 'fulltime';
+  const showMarker = !cpuRed && state !== 'menu' && state !== 'goal' && state !== 'fulltime' && state !== 'replay';
   marker.visible = showMarker;
   if (showMarker) marker.position.set(user.x, 2.75 + Math.sin(performance.now() / 180) * 0.08 + user.root.position.y, user.z);
   for (const s of [-1, 1]) { const n = nets[s]; n.userData.wob *= Math.exp(-dt * 3); n.position.x = s * n.userData.wob * 0.25 * Math.abs(Math.sin(performance.now() / 60)); }
@@ -3111,6 +3130,7 @@ function guestFrame(dt) {
 // tags over friends' players + your prompt
 const friendTagEls = [];
 function drawFriendTags(show) {
+  if (state === 'replay') show = false;
   let n = 0;
   if (NET.role && show && state !== 'goal') {
     const list = NET.role === 'host' ? humans.map(q => [q.key, q.player ? q.player.id : 0]) : (NET.ctrl || []);
