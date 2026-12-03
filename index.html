@@ -4,6 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
 <meta name="theme-color" content="#2fa84a">
+<link rel="manifest" href="block-ball.webmanifest">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="BLOCK BALL">
@@ -149,6 +150,8 @@
     <button class="btn" data-len="120">2 MIN</button><button class="btn sel" data-len="180">3 MIN</button><button class="btn" data-len="300">5 MIN</button></div>
   <button class="btn big" id="playBtn">KICK OFF</button>
   <button class="btn" id="onlineBtn" style="margin-top:12px;background:#2f74e0">PLAY ONLINE WITH FRIENDS</button>
+  <button class="btn hidden" id="installBtn" style="margin-top:10px;background:#e8a321">📲 INSTALL APP</button>
+  <div class="sub hidden" id="installHelp" style="margin:8px 0 0;max-width:520px;line-height:1.5;color:#ffcf2e"></div>
   <div class="touchkeys">
     <b>LEFT THUMB</b><span>drag anywhere on the left to run (push far = sprint)</span>
     <b>SHOOT</b><span>hold for power, release to shoot · no ball: TACKLE</span>
@@ -2387,6 +2390,24 @@ $('onBack').onclick = () => { leaveOnline(); $('onStart').classList.remove('hidd
 { // opened from an invite link?
   const m = /[?&]room=([A-Za-z]{4})/.exec(location.search);
   if (m) setTimeout(() => { $('menu').classList.add('hidden'); $('online').classList.remove('hidden'); $('onCode').value = m[1].toUpperCase(); onStatus('You were invited to room ' + m[1].toUpperCase() + ' — type your name, pick a team, then press JOIN'); }, 0);
+}
+
+// ============================================================================ install as an app
+// Chrome/Edge/Android offer a real "Install" prompt; iPhone/iPad need Share → Add to Home Screen.
+{
+  const standalone = (window.matchMedia && (matchMedia('(display-mode: standalone)').matches || matchMedia('(display-mode: fullscreen)').matches)) || navigator.standalone;
+  if ('serviceWorker' in navigator && (location.protocol === 'https:' || /[?&]sw/.test(location.search))) navigator.serviceWorker.register('block-ball-sw.js').catch(() => {});
+  let deferred = null;
+  const isIOS = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+  addEventListener('beforeinstallprompt', e => { e.preventDefault(); deferred = e; if (!standalone) $('installBtn').classList.remove('hidden'); });
+  addEventListener('appinstalled', () => { $('installBtn').classList.add('hidden'); $('installHelp').classList.add('hidden'); deferred = null; });
+  if (isIOS && !standalone && location.protocol === 'https:') { $('installBtn').textContent = '📲 ADD TO HOME SCREEN'; $('installBtn').classList.remove('hidden'); }
+  $('installBtn').onclick = () => {
+    if (deferred) { deferred.prompt(); deferred.userChoice.then(c => { if (c.outcome === 'accepted') $('installBtn').classList.add('hidden'); deferred = null; }); return; }
+    const help = $('installHelp'); help.classList.remove('hidden');
+    help.textContent = isIOS ? 'In Safari tap the Share button (square with an arrow), then "Add to Home Screen". BLOCK BALL will appear on your home screen like an app.'
+      : 'Open the browser menu (⋮) and choose "Install app" or "Add to Home screen".';
+  };
 }
 
 // ============================================================================ menus

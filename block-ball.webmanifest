@@ -1,0 +1,18 @@
+{
+  "name": "BLOCK BALL",
+  "short_name": "BLOCK BALL",
+  "description": "5-a-side blocky football — play the computer or your friends online.",
+  "start_url": "./",
+  "scope": "./",
+  "display": "fullscreen",
+  "display_override": ["fullscreen", "standalone"],
+  "orientation": "landscape",
+  "background_color": "#0b1119",
+  "theme_color": "#2fa84a",
+  "categories": ["games", "sports"],
+  "icons": [
+    { "src": "block-ball-icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "block-ball-icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "block-ball-icon-maskable.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}
