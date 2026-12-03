@@ -2542,6 +2542,28 @@ function cardGameStats(c, slotPos) {        // what the card's numbers do on the
   const s = t.st;
   return { pac: Math.round(s.pac * f), sho: Math.round(s.sho * f), pas: Math.round(s.pas * f), def: Math.round(s.def * f), phy: Math.round(s.phy * f), gk: slotPos === 'GK' ? Math.round(t.ovr * 0.55) : 40 };
 }
+// best 5 for a formation: tries the top few cards for every spot and keeps the highest total rating
+function bestLineup(formation) {
+  const sl = FORMATIONS[formation];
+  const cands = sl.map(([pos]) => club.cards.slice().sort((a, b) => slotOvr(b, pos) - slotOvr(a, pos)).slice(0, 7));
+  let best = null, bestSum = -1;
+  const pickSlot = (i, used, sum, ids) => {
+    if (i === sl.length) { if (sum > bestSum) { bestSum = sum; best = ids.slice(); } return; }
+    let any = false;
+    for (const c of cands[i]) if (!used.has(c.id)) { any = true; used.add(c.id); ids.push(c.id); pickSlot(i + 1, used, sum + slotOvr(c, sl[i][0]), ids); ids.pop(); used.delete(c.id); }
+    if (!any) { ids.push(null); pickSlot(i + 1, used, sum, ids); ids.pop(); }
+  };
+  pickSlot(0, new Set(), 0, []);
+  return { slots: best, rating: Math.round(bestSum / 5) };
+}
+function equipBest() {      // the best formation for your cards, then the best player in every spot
+  let top = null;
+  for (const f of [club.squad.formation, ...Object.keys(FORMATIONS)]) { const l = bestLineup(f); if (!top || l.rating > top.rating) top = Object.assign(l, { f }); }
+  const before = teamOvr(squadCards(), club.squad.formation);
+  club.squad.formation = top.f; club.squad.slots = top.slots; saveClub(); SFX.tap(0.7);
+  utTab('squad');
+  toast(top.rating > before ? 'BEST TEAM EQUIPPED · RATING ' + before + ' → ' + top.rating : 'ALREADY YOUR BEST TEAM · ' + top.rating, 1.8);
+}
 function squadCards() { return club.squad.slots.map(id => id ? cardById(id) : null); }
 function teamOvr(cards, formation) { const sl = FORMATIONS[formation]; let s = 0, n = 0; cards.forEach((c, i) => { if (c) { s += slotOvr(c, sl[i][0]); n++; } }); return n ? Math.round(s / 5) : 0; }
 // ---- dress the in-game players as the cards
@@ -2616,6 +2638,7 @@ function utTab(tab) {
   if (tab === 'squad') {
     const f = club.squad.formation, sl = FORMATIONS[f], cards = squadCards();
     let html = '<div class="opts">' + Object.keys(FORMATIONS).map(k => '<button class="btn' + (k === f ? ' sel' : '') + '" data-form="' + k + '">' + k + '</button>').join('') + '</div>';
+    html += '<button class="btn" id="equipBest" style="background:#2fa84a;margin:2px 0 4px">⚡ EQUIP BEST</button>';
     html += '<div class="sub" style="margin:4px 0">' + FORM_DESC[f] + ' · TEAM RATING <b style="color:#ffcf2e;font-size:20px">' + teamOvr(cards, f) + '</b></div><div class="pitchbox">';
     sl.forEach(([pos, side, depth], i) => {
       const c = cards[i], left = 50 + side * 30, top = 86 - depth * 70;
@@ -2623,6 +2646,7 @@ function utTab(tab) {
     });
     body.innerHTML = html + '</div><div class="sub" style="margin:4px 0">TAP A PLAYER TO SWAP HIM · RED POSITION = PLAYING OUT OF POSITION</div>';
     body.querySelectorAll('[data-form]').forEach(b => b.onclick = () => { club.squad.formation = b.dataset.form; saveClub(); utTab('squad'); });
+    $('equipBest').onclick = equipBest;
     body.querySelectorAll('[data-slot]').forEach(el => el.onclick = () => openPicker(+el.dataset.slot));
   } else if (tab === 'shop') {
     body.innerHTML = '<div class="tiles">' + Object.entries(PACKS).map(([k, pk]) => '<div class="tile"><h3>' + pk.name + '</h3><div class="packart card ' + pk.art + '" style="width:90px;height:120px;padding:0;margin:4px auto 8px">🎁</div><p>' + pk.txt
@@ -2740,7 +2764,7 @@ requestAnimationFrame(frame);
 
 // ============================================================================ test hooks
 window.__bb = {
-  ut: { club: () => club, load: () => loadClub(), openPack: k => openPack(k), reveal: () => revealNext(), play: i => utPlay(i), tab: t => utTab(t), reset: () => { localStorage.removeItem(UT_KEY); club = null; }, templates: () => TEMPLATES.length, open: t => openUT(t) },
+  ut: { equipBest: () => equipBest(), slotOvr: (c, p) => slotOvr(c, p), club: () => club, load: () => loadClub(), openPack: k => openPack(k), reveal: () => revealNext(), play: i => utPlay(i), tab: t => utTab(t), reset: () => { localStorage.removeItem(UT_KEY); club = null; }, templates: () => TEMPLATES.length, open: t => openUT(t) },
   net: () => ({ role: NET.role, code: NET.code, humans: humans.map(q => [q.key, q.name, q.team, q.player && q.player.id]), lobby: NET.lobby, started: NET.started }),
   start(o) { Object.assign(opts, o || {}); initAudio(); startMatch(); setAuto(!!(o && o.cpuRed)); autoLock = !!(o && o.cpuRed); },
   auto(on) { autoLock = false; setAuto(on); }, get autoOn() { return cpuRed; },
