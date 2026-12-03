@@ -124,6 +124,7 @@
   #lbl { font-size: 11px; font-weight: 800; letter-spacing: 2px; text-shadow: 1px 1px 0 #000; display: flex; justify-content: space-between; }
   #autoPlay { position: absolute; top: 16px; right: 16px; pointer-events: auto; font-size: 15px; padding: 6px 14px; }
   #autoPlay.on { background: #2fa84a; }
+  #autoTag.watch { background: #7a3fc4cc; }
   #autoTag { position: absolute; top: 64px; right: 16px; font-size: 13px; font-weight: 800; background: #2fa84acc; padding: 4px 10px; letter-spacing: 1px; }
   #help { position: absolute; bottom: 8px; left: 12px; font-size: 12px; color: #fffd; text-shadow: 1px 1px 0 #000; line-height: 1.5; }
   .overlay { position: fixed; inset: 0; z-index: 20; display: flex; flex-direction: column; align-items: center; justify-content: center;
@@ -189,7 +190,8 @@
   <div class="opts"><span>MATCH</span>
     <button class="btn" data-len="120">2 MIN</button><button class="btn sel" data-len="180">3 MIN</button><button class="btn" data-len="300">5 MIN</button></div>
   <button class="btn big" id="playBtn">KICK OFF</button>
-  <button class="btn" id="utBtn" style="margin-top:12px;background:#c9971c">🃏 ULTIMATE TEAM — CARDS, PACKS, SQUAD</button>
+  <button class="btn" id="watchBtn" style="margin-top:12px;background:#7a3fc4">📺 WATCH MODE — THE GAME PLAYS ITSELF, NONSTOP</button>
+  <button class="btn" id="utBtn" style="margin-top:10px;background:#c9971c">🃏 ULTIMATE TEAM — CARDS, PACKS, SQUAD</button>
   <button class="btn" id="onlineBtn" style="margin-top:10px;background:#2f74e0">PLAY ONLINE WITH FRIENDS</button>
   <button class="btn hidden" id="installBtn" style="margin-top:10px;background:#e8a321">📲 INSTALL APP</button>
   <div class="sub hidden" id="installHelp" style="margin:8px 0 0;max-width:520px;line-height:1.5;color:#ffcf2e"></div>
@@ -712,6 +714,7 @@ function resetStats() { stats = { R: { poss: 0, shots: 0, on: 0, tackles: 0, fou
 resetStats();        // {team, t, post} watcher for "off the post"/"saved" toasts
 
 let autoLock = false;  // test matches started with cpuRed ignore take-over input
+let watchMode = false, watchT = null, watchN = 0, watchTally = { R: 0, B: 0, D: 0 };   // WATCH MODE: computer vs computer, match after match
 let cpuRed = false;   // AUTO PLAY: the computer plays Red for you (any key / click takes back control)
 let timers = [];     // game-clock timers (pause-safe, and they run during test ticks)
 function later(sec, fn) { timers.push({ t: sec, fn }); }
@@ -993,8 +996,29 @@ function finishMatch(w, pens) {
     $('endMsg').textContent += '  ·  +' + coins + ' COINS 🪙';
     $('againBtn').textContent = 'BACK TO CLUB';
   }
+  if (watchMode) {
+    watchTally[w || 'D']++;
+    $('endMsg').textContent = (w === 'R' ? 'RED WIN' : w === 'B' ? 'BLUE WIN' : 'A DRAW') + pens;
+    $('againBtn').textContent = 'NEXT MATCH NOW';
+    watchTag();
+    let n = 9; const tick = () => { if (!watchMode || state !== 'fulltime') return; if (n <= 6) $('againBtn').textContent = 'NEXT MATCH IN ' + n + '…  (TAP = NOW)'; if (n-- <= 0) nextWatch(); else watchT = setTimeout(tick, 1000); };
+    clearTimeout(watchT); watchT = setTimeout(tick, 1000);
+  }
   setTimeout(() => { if (state === 'fulltime') $('end').classList.remove('hidden'); }, 3200);
 }
+function watchTag() {
+  $('autoTag').textContent = '📺 WATCH MODE · MATCH ' + watchN + ' · RED ' + watchTally.R + ' – ' + watchTally.B + ' BLUE' + (watchTally.D ? ' · ' + watchTally.D + ' DRAWN' : '') + ' · ESC = MENU';
+}
+function nextWatch() {
+  clearTimeout(watchT); watchN++;
+  $('end').classList.add('hidden'); $('menu').classList.add('hidden');
+  utMode = false; startMatch();
+  setAuto(true); autoLock = true;
+  if (watchN > 1) camMode = (camMode + 1) % 3;            // a different camera each match
+  $('autoPlay').classList.add('hidden'); $('autoTag').classList.add('watch'); watchTag();
+}
+function startWatch() { watchMode = true; watchN = 0; watchTally = { R: 0, B: 0, D: 0 }; initAudio(); nextWatch(); toast('WATCH MODE — sit back, the computer plays both teams', 2.4); }
+function stopWatch() { watchMode = false; clearTimeout(watchT); autoLock = false; $('autoPlay').classList.remove('hidden'); $('autoTag').classList.remove('watch'); $('autoTag').textContent = 'AUTO PLAY — press any key to take over'; }
 
 // ============================================================================ penalty shootout (tie breaker)
 let so = null;
@@ -1120,14 +1144,14 @@ addEventListener('keydown', e => {
   if (e.code === 'Escape' && state !== 'menu' && state !== 'fulltime') togglePause();
   if (e.code === 'Enter' && !$('online').classList.contains('hidden') && document.activeElement === $('onCode')) $('onJoin').click();
   if (e.code === 'KeyC') camMode = (camMode + 1) % 3;
-  if (e.code === 'KeyP' && !['menu', 'fulltime'].includes(state)) setAuto(!cpuRed);
+  if (e.code === 'KeyP' && !watchMode && !['menu', 'fulltime'].includes(state)) setAuto(!cpuRed);
 });
 addEventListener('keyup', e => { K[e.code] = false; });
 // mouse: left click = shoot (hold for power), right click = pass
 renderer.domElement.addEventListener('mousedown', e => { if (e.button === 0) K.Mouse0 = true; if (e.button === 2) K.Mouse2 = true; e.preventDefault(); });
 addEventListener('mouseup', e => { if (e.button === 0) K.Mouse0 = false; if (e.button === 2) K.Mouse2 = false; });
 renderer.domElement.addEventListener('contextmenu', e => e.preventDefault());
-addEventListener('blur', () => { for (const k in K) K[k] = false; if (!NET.role && state !== 'menu' && state !== 'fulltime' && !paused) togglePause(); });
+addEventListener('blur', () => { for (const k in K) K[k] = false; if (!NET.role && !watchMode && state !== 'menu' && state !== 'fulltime' && !paused) togglePause(); });
 function setAuto(on) {
   if (NET.role) on = false;
   cpuRed = on;
@@ -2719,6 +2743,7 @@ function revealNext() {
 $('packOpen').addEventListener('click', e => { if (e.target.id !== 'packDone') revealNext(); });
 $('packDone').onclick = () => { $('packOpen').classList.add('hidden'); $('ut').classList.remove('hidden'); utTab('club'); };
 document.querySelectorAll('[data-ut]').forEach(b => b.onclick = () => utTab(b.dataset.ut));
+$('watchBtn').onclick = () => startWatch();
 $('utBtn').onclick = () => { initAudio(); openUT('squad'); };
 $('utBack').onclick = () => { $('ut').classList.add('hidden'); $('menu').classList.remove('hidden'); };
 
@@ -2745,12 +2770,13 @@ document.querySelectorAll('[data-diff]').forEach(b => b.onclick = () => { opts.d
 document.querySelectorAll('[data-len]').forEach(b => b.onclick = () => { opts.len = +b.dataset.len; document.querySelectorAll('[data-len]').forEach(x => x.classList.toggle('sel', x === b)); });
 function goFull() { if (!TOUCH) return; try { const d = document.documentElement; const r = (d.requestFullscreen || d.webkitRequestFullscreen || (() => {})).call(d); if (r && r.catch) r.catch(() => {}); if (screen.orientation && screen.orientation.lock) screen.orientation.lock('landscape').catch(() => {}); } catch (e) {} }
 $('playBtn').onclick = () => { initAudio(); goFull(); startMatch(); };
-$('againBtn').onclick = () => { if (utMode) { toMenu(); openUT('play'); return; } initAudio(); goFull(); if (NET.role === 'host') { $('end').classList.add('hidden'); hostStart(); } else startMatch(); };
+$('againBtn').onclick = () => { if (watchMode) { nextWatch(); return; } if (utMode) { toMenu(); openUT('play'); return; } initAudio(); goFull(); if (NET.role === 'host') { $('end').classList.add('hidden'); hostStart(); } else startMatch(); };
 $('resumeBtn').onclick = () => togglePause();
-$('autoPlay').onclick = e => { e.currentTarget.blur(); setAuto(!cpuRed); };
+$('autoPlay').onclick = e => { e.currentTarget.blur(); if (!watchMode) setAuto(!cpuRed); };
 $('quitBtn').onclick = () => { paused = false; $('pause').classList.add('hidden'); if (NET.role) leaveOnline(); toMenu(); };
 $('menuBtn').onclick = () => { if (NET.role) leaveOnline(); toMenu(); $('againBtn').classList.remove('hidden'); $('menuBtn').textContent = 'MENU'; };
 function toMenu() {
+  if (watchMode) stopWatch();
   utMode = false; $('againBtn').textContent = 'PLAY AGAIN';
   timers = []; so = null; $('shootout').classList.add('hidden');
   state = 'menu'; prompt(null);
@@ -2764,6 +2790,7 @@ requestAnimationFrame(frame);
 
 // ============================================================================ test hooks
 window.__bb = {
+  watch: () => startWatch(), get watchInfo() { return { on: watchMode, n: watchN, tally: watchTally, cam: camMode }; },
   ut: { equipBest: () => equipBest(), slotOvr: (c, p) => slotOvr(c, p), club: () => club, load: () => loadClub(), openPack: k => openPack(k), reveal: () => revealNext(), play: i => utPlay(i), tab: t => utTab(t), reset: () => { localStorage.removeItem(UT_KEY); club = null; }, templates: () => TEMPLATES.length, open: t => openUT(t) },
   net: () => ({ role: NET.role, code: NET.code, humans: humans.map(q => [q.key, q.name, q.team, q.player && q.player.id]), lobby: NET.lobby, started: NET.started }),
   start(o) { Object.assign(opts, o || {}); initAudio(); startMatch(); setAuto(!!(o && o.cpuRed)); autoLock = !!(o && o.cpuRed); },
