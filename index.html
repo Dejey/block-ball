@@ -124,7 +124,7 @@
   #lbl { font-size: 11px; font-weight: 800; letter-spacing: 2px; text-shadow: 1px 1px 0 #000; display: flex; justify-content: space-between; }
   #autoPlay { position: absolute; top: 16px; right: 16px; pointer-events: auto; font-size: 15px; padding: 6px 14px; }
   #autoPlay.on { background: #2fa84a; }
-  #autoTag.watch { background: #7a3fc4cc; }
+  #autoTag.watch { background: #7a3fc4cc; top: 100px; }
   #autoTag { position: absolute; top: 64px; right: 16px; font-size: 13px; font-weight: 800; background: #2fa84acc; padding: 4px 10px; letter-spacing: 1px; }
   #help { position: absolute; bottom: 8px; left: 12px; font-size: 12px; color: #fffd; text-shadow: 1px 1px 0 #000; line-height: 1.5; }
   .overlay { position: fixed; inset: 0; z-index: 20; display: flex; flex-direction: column; align-items: center; justify-content: center;
@@ -1017,7 +1017,7 @@ function nextWatch() {
   if (watchN > 1) camMode = (camMode + 1) % 3;            // a different camera each match
   $('autoPlay').classList.add('hidden'); $('autoTag').classList.add('watch'); watchTag();
 }
-function startWatch() { watchMode = true; watchN = 0; watchTally = { R: 0, B: 0, D: 0 }; initAudio(); nextWatch(); toast('WATCH MODE — sit back, the computer plays both teams', 2.4); }
+function startWatch() { watchMode = true; watchN = 0; watchTally = { R: 0, B: 0, D: 0 }; initAudio(); nextWatch(); toast('SIT BACK AND WATCH 🍿', 2.2); }
 function stopWatch() { watchMode = false; clearTimeout(watchT); autoLock = false; $('autoPlay').classList.remove('hidden'); $('autoTag').classList.remove('watch'); $('autoTag').textContent = 'AUTO PLAY — press any key to take over'; }
 
 // ============================================================================ penalty shootout (tie breaker)
@@ -1455,9 +1455,9 @@ function smartSkill(p) {        // picks the trick that fits: away from the near
   const rs = () => Math.random() < 0.5 ? 1 : -1;
   if (near && nd < 3.5) {
     const rx = (near.x - p.x) / nd, rz = (near.z - p.z) / nd, ahead = rx * p.fx + rz * p.fz, lat = -rx * p.fz + rz * p.fx, away = lat > 0 ? -1 : 1;
-    if (ahead > 0.6 && nd < 1.8) return pick([['dragback', 1], ['spin', away]]);
+    if (ahead > 0.6 && nd < 1.8) return pick([['dragback', 1], ['spin', away], ['stepover', away]]);
     if (ahead > 0.2) return pick([['stepover', away], ['elastico', away], ['stepover', away]]);
-    return ['spin', away];
+    return pick([['spin', away], ['stepover', away], ['elastico', away], ['dragback', 1]]);
   }
   return pick([['stepover', rs()], ['elastico', rs()], ['spin', rs()]]);
 }
@@ -1593,7 +1593,14 @@ function aiCarrier(p, dt) {
       const m = bestMate(p, s, 0, false) || bestMate(p, 0, 0, false);
       if (m && openness(p, m.x, m.z) > 1.4) { passTo(p, m, hyp(m.x - p.x, m.z - p.z) > 16); return { vx: p.vx * 0.5, vz: p.vz * 0.5 }; }
     }
-    if (press < 1.6 && Math.random() < 0.05 && !SKILLS[p.act] && (p.skillCd || 0) <= 0) doSkill(p, p.speed > 5.5 && Math.random() < 0.15 ? ['rainbow', 1] : smartSkill(p));
+  }
+  // tricks: take on a defender who is closing in (much more often in Watch Mode, it's a show)
+  if (presser && press < 2.8 && press > 0.8 && !SKILLS[p.act] && (p.skillCd || 0) <= 0 && state === 'play') {
+    p.trickT = (p.trickT || 0) - dt;
+    if (p.trickT <= 0) {
+      p.trickT = 0.3;
+      if (Math.random() < (watchMode ? 0.5 : 0.06)) { doSkill(p, p.speed > 5 && press > 1.8 && Math.random() < 0.3 ? ['rainbow', 1] : smartSkill(p)); p.skillCd += watchMode ? 0.4 : 2.2; }
+    }
   }
   let dx = gx - s * 3 - p.x, dz = clamp(p.z * 0.55, -4, 4) - p.z;
   const d = hyp(dx, dz) || 1; dx /= d; dz /= d;
@@ -2042,7 +2049,7 @@ function outGoalLine(s) {
 
 // ============================================================================ posing
 function computePose(p, dt) {
-  const sp2 = p.speed;
+  const sp2 = p.speed; p.gkCrouch = false;
   if (sp2 > 0.15) p.runPh += Math.PI * (1.6 + 0.55 * Math.min(sp2, 7.5)) * dt;
   p.amp += (clamp(sp2 / 3.2, 0, 1) - p.amp) * Math.min(1, 8 * dt);
   p.runk += (clamp((sp2 - 3) / 3.5, 0, 1) - p.runk) * Math.min(1, 6 * dt);
@@ -2064,7 +2071,7 @@ function computePose(p, dt) {
   }
   // keeper crouch (bouncing on his toes) when the ball is in his half
   if (p.role === 'gk' && !p.act && held !== p && Math.sign(ball.x) === Math.sign(ownGoalX(p.team)) && (state === 'play' || state === 'shootout')) {
-    Object.assign(Q, { legLs: 12, legRs: 12, lean: 11, armL: 32, armR: 32, armLs: 26, armRs: 26 }); Q.hp -= 14; Q.y += 0.045 * Math.abs(Math.sin(tt * 6));
+    p.gkCrouch = true; Object.assign(Q, { legLs: 12, legRs: 12, lean: 11, armL: 32, armR: 32, armLs: 26, armRs: 26 }); Q.hp -= 14; Q.y += 0.045 * Math.abs(Math.sin(tt * 6));
   }
   if (held === p) Object.assign(Q, { armL: 55, armR: 55, armLs: -10, armRs: -10 });
   if (p.charge > 0) { Q.legR = -50 * Math.min(1, p.charge); Q.armL = 30; Q.lean = 4; }
@@ -2128,6 +2135,31 @@ function computePose(p, dt) {
   }
   if (p.expr === 'sad' && !a) { Q.hp = 32; Q.lean = 12; Q.armL = Q.armR = 0; Q.armLs = Q.armRs = 2; }
   if (state === 'fulltime' && p.expr === 'joy' && !a && Math.random() < 0.01) setAct(p, 'jump', 0.9);
+  return blendPose(p, Q, dt);
+}
+// Smooth hand-offs: whenever a player switches animation (starts or ends a move, winds up a shot, picks the ball up...)
+// the body eases from the pose it was in to the new one instead of snapping.
+const POSE_ANG = { yaw: 1, roll: 1, pitch: 1 }, FAST_ACTS = { kick: 1, poke: 1, volley: 1, header: 1, throw: 1 };
+function blendPose(p, Q, dt) {
+  const live = p.act && p.actT >= (p.actP.delay || 0) ? p.act : '';
+  const key = live + (p.charge > 0 ? '|c' : '') + (held === p ? '|h' : '') + (p.expr === 'sad' && !p.act ? '|s' : '') + (p.gkCrouch ? '|k' : '');
+  const restarted = live && live === p.poseAct && p.actT < (p.poseActT || 0) - 1e-6;      // same move started again
+  if ((key !== p.poseKey || restarted) && p.lastQ) {
+    p.blendFrom = p.lastQ; p.blendT = 0;
+    p.blendDur = FAST_ACTS[live] ? 0.06 : live ? 0.13 : 0.18;                                 // quick for kicks, softer coming out of a move
+  }
+  p.poseKey = key; p.poseAct = live; p.poseActT = p.actT;
+  if (p.blendFrom) {
+    p.blendT += dt;
+    const w = smooth(p.blendT / p.blendDur);
+    if (w >= 1) p.blendFrom = null;
+    else for (const k in Q) {
+      const a = p.blendFrom[k]; if (a == null) continue;
+      let d = Q[k] - a; if (POSE_ANG[k]) d = ((d % 360) + 540) % 360 - 180;                  // turn the short way round
+      Q[k] = a + d * w;
+    }
+  }
+  p.lastQ = Q;
   return Q;
 }
 function applyPose(p, Q) {
