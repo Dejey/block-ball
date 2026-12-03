@@ -5,6 +5,8 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
 <meta name="theme-color" content="#2fa84a">
 <link rel="manifest" href="block-ball.webmanifest">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Silkscreen:wght@400;700&family=Press+Start+2P&display=swap" rel="stylesheet">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="BLOCK BALL">
@@ -13,7 +15,8 @@
 <title>BLOCK BALL</title>
 <style>
   * { margin: 0; padding: 0; box-sizing: border-box; }
-  html, body { width: 100%; height: 100%; overflow: hidden; background: #6fb4e8; font-family: 'Trebuchet MS', 'Segoe UI', Arial, sans-serif; user-select: none; }
+  html, body { width: 100%; height: 100%; overflow: hidden; background: #6fb4e8; font-family: 'Silkscreen', 'Trebuchet MS', monospace; user-select: none; }
+  .logo, #goalBanner, #replayTag, #scorebox .row, #clock, .card .ovr, .coins { font-family: 'Press Start 2P', 'Silkscreen', monospace; font-weight: 400; font-synthesis: none; }
   canvas { display: block; touch-action: none; }
   /* ---------- touch controls (phones / tablets) ---------- */
   #touchUI { position: fixed; inset: 0; z-index: 12; pointer-events: none; }
@@ -68,12 +71,12 @@
   .card.rare { background: linear-gradient(120deg, #c98a10, #fff3b0 40%, #e0a91d 50%, #fff3b0 60%, #c98a10); background-size: 300% 300%; animation: shine 2.6s linear infinite; }
   .card.icon { background: linear-gradient(160deg, #432267, #12081f); color: #ffd86b; box-shadow: 0 5px 0 #0007, inset 0 0 0 2px #ffd86b; }
   @keyframes shine { 0% { background-position: 0% 50%; } 100% { background-position: 300% 50%; } }
-  .card .ovr { position: absolute; left: 9px; top: 6px; font-size: 27px; line-height: 1; }
-  .card .pos { position: absolute; left: 10px; top: 33px; font-size: 12px; } .card .pos.oop { color: #d0201c; }
-  .card .tier { position: absolute; right: 8px; top: 8px; font-size: 9px; letter-spacing: 1px; opacity: .8; }
-  .card img { width: 62px; height: 62px; image-rendering: pixelated; margin: 6px 0 0 22px; display: block; }
-  .card .nm { font-size: 12px; letter-spacing: 1px; margin-top: 3px; border-top: 2px solid #0002; border-bottom: 2px solid #0002; padding: 1px 0; white-space: nowrap; overflow: hidden; }
-  .card .sts { display: grid; grid-template-columns: 1fr 1fr; font-size: 10px; gap: 0 8px; margin-top: 3px; text-align: left; }
+  .card .ovr { position: absolute; left: 8px; top: 9px; font-size: 18px; line-height: 1; }
+  .card .pos { position: absolute; left: 9px; top: 31px; font-size: 10px; } .card .pos.oop { color: #d0201c; }
+  .card .tier { position: absolute; right: 7px; top: 9px; font-size: 7px; letter-spacing: 0; opacity: .8; }
+  .card img { width: 56px; height: 56px; image-rendering: pixelated; margin: 12px 0 0 36px; display: block; }
+  .card .nm { font-size: 10px; letter-spacing: 0; margin-top: 3px; border-top: 2px solid #0002; border-bottom: 2px solid #0002; padding: 1px 0; white-space: nowrap; overflow: hidden; }
+  .card .sts { display: grid; grid-template-columns: 1fr 1fr; font-size: 8px; gap: 1px 6px; margin-top: 3px; text-align: left; }
   .card .sts b { float: right; }
   .card.back { background: repeating-linear-gradient(45deg, #2c3442, #2c3442 8px, #222936 8px, #222936 16px); box-shadow: 0 5px 0 #0007, inset 0 0 0 3px #ffcf2e; }
   .card.back > * { visibility: hidden; }
@@ -95,7 +98,7 @@
   .packart { width: 90px; height: 120px; margin: 4px auto 8px; border-radius: 8px; box-shadow: 0 5px 0 #0007; display: flex; align-items: center; justify-content: center; font-size: 34px; }
   .card .sellbtn { position: absolute; left: 8px; right: 8px; bottom: 10px; font-size: 10px; padding: 3px 2px; margin: 0; min-width: 0; letter-spacing: 0; line-height: 1.2; box-shadow: 0 2px 0 #0008; border-width: 2px; }
   #packCards { display: flex; gap: 24px; justify-content: center; flex-wrap: wrap; margin: 24px 0 10px; min-height: 180px; perspective: 800px; }
-  @media (max-height: 520px), (max-width: 620px) { .pitchbox { width: 380px; height: 250px; margin: 4px auto; } .pslot { transform: translate(-50%, -50%) scale(.4); } #ut .logo { font-size: 24px !important; } #ut .coins { font-size: 18px; } #ut .btn, #picker .btn { padding: 4px 10px; font-size: 13px; } #ut .opts { margin: 4px 0; } #ut .sub { font-size: 11px; } .tile { width: 150px; padding: 8px; } .packart { display: none !important; } .card { zoom: .85; } }
+  @media (max-height: 520px), (max-width: 620px) { .pitchbox { width: 380px; height: 250px; margin: 4px auto; } .pslot { transform: translate(-50%, -50%) scale(.4); } #ut .logo { font-size: 20px !important; } #ut .coins { font-size: 18px; } #ut .btn, #picker .btn { padding: 4px 10px; font-size: 13px; } #ut .opts { margin: 4px 0; } #ut .sub { font-size: 11px; } .tile { width: 150px; padding: 8px; } .packart { display: none !important; } .card { zoom: .85; } }
   .tin { pointer-events: auto; font: inherit; font-weight: 900; font-size: 16px; letter-spacing: 2px; padding: 7px 10px; width: 170px; text-transform: uppercase;
     background: #0d1118; color: #fff; border: 3px solid #0d0f14; box-shadow: 0 4px 0 #0d0f14; }
   #onPlayers { display: grid; grid-template-columns: 1fr 1fr; gap: 4px 30px; margin: 10px 0; min-width: 320px; font-weight: 900; letter-spacing: 1px; }
@@ -110,9 +113,9 @@
   #shootout { font-size: 15px; text-align: left; margin-top: 3px; letter-spacing: 3px; }
   #shootout span { display: inline-block; width: 52px; font-size: 12px; }
   #shootout i { font-style: normal; color: #9aa3b2; } #shootout i.g { color: #5ce65c; } #shootout i.x { color: #ff4b3e; }
-  #toast { position: absolute; top: 42%; left: 50%; transform: translateX(-50%); font-size: 40px; font-weight: 900; letter-spacing: 3px;
+  #toast { position: absolute; top: 42%; left: 50%; transform: translateX(-50%); font-size: 34px; font-weight: 900; letter-spacing: 1px;
     color: #fff; text-shadow: 3px 3px 0 #1a1208, 0 0 18px #000a; opacity: 0; transition: opacity .25s; white-space: nowrap; }
-  #goalBanner { position: absolute; top: 18%; left: 50%; transform: translate(-50%, 0) scale(0); font-size: 120px; font-weight: 900;
+  #goalBanner { position: absolute; top: 18%; left: 50%; transform: translate(-50%, 0) scale(0); font-size: min(104px, 9.5vw); white-space: nowrap; font-weight: 900;
     color: #ffcf2e; text-shadow: 6px 6px 0 #1a1208, 0 0 30px #ffb300aa; letter-spacing: 6px; transition: transform .25s cubic-bezier(.2,1.6,.4,1); }
   #goalBanner.show { transform: translate(-50%, 0) scale(1); }
   #prompt { position: absolute; bottom: 92px; left: 50%; transform: translateX(-50%); font-size: 20px; font-weight: 800; color: #fff;
@@ -134,32 +137,32 @@
   #autoTag.watch { background: #7a3fc4cc; top: 100px; }
   #autoTag { position: absolute; top: 64px; right: 16px; font-size: 13px; font-weight: 800; background: #2fa84acc; padding: 4px 10px; letter-spacing: 1px; }
   #help { position: absolute; bottom: 8px; left: 12px; font-size: 12px; color: #fffd; text-shadow: 1px 1px 0 #000; line-height: 1.5; }
-  .overlay { position: fixed; inset: 0; z-index: 20; display: flex; flex-direction: column; align-items: center; justify-content: center;
+  .overlay { position: fixed; inset: 0; z-index: 20; display: flex; flex-direction: column; align-items: center; justify-content: safe center; overflow-y: auto;
     text-align: center; color: #fff; background: radial-gradient(ellipse at center, #1a2a3acc, #0b1119f2); }
-  .logo { font-size: 92px; font-weight: 900; color: #ffcf2e; text-shadow: 7px 7px 0 #1a1208; letter-spacing: 6px; line-height: 1; }
-  .sub { font-size: 18px; letter-spacing: 4px; color: #bfe3ff; margin: 12px 0 26px; }
+  .logo { font-size: min(74px, 7.6vw); font-weight: 900; color: #ffcf2e; text-shadow: 6px 6px 0 #1a1208; letter-spacing: 3px; line-height: 1.1; }
+  .sub { font-size: 15px; letter-spacing: 1px; color: #bfe3ff; margin: 12px 0 20px; }
   .opts { display: flex; gap: 10px; margin: 6px 0; align-items: center; }
-  .opts span { width: 110px; text-align: right; font-weight: 800; letter-spacing: 2px; font-size: 14px; color: #9fc7e8; }
+  .opts span { width: 110px; text-align: right; font-weight: 800; letter-spacing: 0; font-size: 13px; color: #9fc7e8; }
   .btn { pointer-events: auto; cursor: pointer; background: #2c3442; color: #fff; border: 3px solid #0d0f14; padding: 8px 18px; font: inherit;
-    font-weight: 900; font-size: 16px; letter-spacing: 2px; box-shadow: 0 5px 0 #0d0f14; }
+    font-weight: 900; font-size: 15px; letter-spacing: 1px; box-shadow: 0 5px 0 #0d0f14; }
   .btn:hover { background: #3d4860; }
   .btn.sel { background: #e23b2e; }
   .btn.big { font-size: 28px; padding: 12px 46px; margin-top: 24px; background: #2fa84a; }
   .btn.big:hover { background: #38c457; }
-  .keys { margin-top: 26px; display: grid; grid-template-columns: auto auto; gap: 4px 18px; font-size: 14px; text-align: left; color: #dfefff; }
+  .keys { margin-top: 16px; display: grid; grid-template-columns: auto auto; gap: 3px 16px; font-size: 11px; text-align: left; color: #dfefff; }
   .keys b { color: #ffcf2e; text-align: right; }
   .endscore { font-size: 54px; font-weight: 900; margin: 10px 0; letter-spacing: 3px; }
   .endscore .r { color: #ff5a4c; } .endscore .b { color: #55a8ff; }
   #loading { position: fixed; inset: 0; z-index: 30; display: flex; align-items: center; justify-content: center; color: #fff; font-size: 26px;
     font-weight: 900; letter-spacing: 3px; background: #0b1119; }
   @media (max-height: 520px) {
-    .logo { font-size: 54px; } .sub { font-size: 13px; margin: 6px 0 12px; } .opts { margin: 3px 0; } .opts span { font-size: 12px; width: 96px; }
+    .logo { font-size: 44px; } .sub { font-size: 13px; margin: 6px 0 12px; } .opts { margin: 3px 0; } .opts span { font-size: 12px; width: 96px; }
     .btn { font-size: 13px; padding: 6px 12px; } .btn.big { font-size: 22px; padding: 8px 34px; margin-top: 12px; }
-    .overlay { justify-content: flex-start; padding-top: 14px; overflow-y: auto; } #goalBanner { font-size: 76px; } #toast { font-size: 28px; }
+    .overlay { justify-content: flex-start; padding-top: 14px; overflow-y: auto; } #goalBanner { font-size: 60px; } #toast { font-size: 28px; }
     #scorebox .row { font-size: 20px; }
   }
   @media (max-height: 430px) {
-    .logo { font-size: 40px; text-shadow: 4px 4px 0 #1a1208; } .sub { font-size: 11px; margin: 4px 0 8px; letter-spacing: 2px; }
+    .logo { font-size: 32px; text-shadow: 4px 4px 0 #1a1208; } .sub { font-size: 11px; margin: 4px 0 8px; letter-spacing: 2px; }
     .btn { font-size: 12px; padding: 5px 10px; } .btn.big { font-size: 20px; padding: 7px 30px; margin-top: 8px; }
     body.touch .touchkeys { font-size: 11px; margin-top: 10px; gap: 1px 10px; }
     #scorebox { padding: 3px 12px 2px; } #scorebox .row { font-size: 17px; } #clock { font-size: 12px; }
@@ -199,7 +202,7 @@
   <div class="opts"><span>REPLAYS</span>
     <button class="btn sel" data-rep="1">ON</button><button class="btn" data-rep="0">OFF</button></div>
   <div class="opts"><span>MAP</span>
-    <button class="btn" data-map="park">PARK</button><button class="btn" data-map="arena">SHELL ARENA</button><button class="btn" data-map="snow">SNOW</button><button class="btn" data-map="beach">BEACH</button></div>
+    <button class="btn" data-map="park">PARK</button><button class="btn" data-map="arena">ARENA</button><button class="btn" data-map="snow">SNOW</button><button class="btn" data-map="beach">BEACH</button></div>
   <div class="opts"><span>FIELD</span>
     <button class="btn" data-field="small">SMALL</button><button class="btn" data-field="normal">NORMAL</button><button class="btn" data-field="big">BIG</button><button class="btn" data-field="huge">HUGE</button></div>
   <button class="btn big" id="playBtn">KICK OFF</button>
@@ -309,7 +312,7 @@ window.addEventListener('load', function () {
 function startGame() {
 'use strict';
 // ============================================================================ constants + helpers
-const MAPS = { park: 'PARK', arena: 'SHELL ARENA', snow: 'SNOW VALLEY', beach: 'BEACH' };
+const MAPS = { park: 'PARK', arena: 'ARENA', snow: 'SNOW VALLEY', beach: 'BEACH' };
 const MAP = (() => { const q = /[?&]map=(park|arena|snow|beach)/.exec(location.search); let m = q && q[1]; try { if (!m) m = localStorage.getItem('blockball_map'); } catch (e) {} return MAPS[m] ? m : 'park'; })();
 const THEME = {
   park: { sky: 0x86c5f4, fog: [90, 260], hemi: [0xdff1ff, 0x5b8a3a, 0.75], sun: [0xfff4e0, 0.85], sunPos: [18, 40, 26] },
@@ -507,7 +510,7 @@ const STAND_MAT = {
   snow: ['#e9eef3', '#dfe6ee', '#f2f5f8', '#d6dee8'], beach: ['#b88a5a', '#a87c4f', '#c49462', '#9c7146'] }[MAP];
 const stone = pixelMat(STAND_MAT, 12, 2);
 if (MAP === 'arena') {
-  // ---- SHELL ARENA: a closed bowl with crowds on all four sides under a curved shell roof
+  // ---- ARENA: a closed bowl with crowds on all four sides under a curved shell roof
   adRowX(-(GW + 1.6)); adRowX(GW + 1.6); adRowZ(-(GL + 2.4)); adRowZ(GL + 2.4);
   const FR = 10, ER = 8, NR = 4, xFar = GL + 3.5 + ER;
   standX(-1, FR, GW + 3, xFar, stone); standX(1, NR, GW + 3, xFar, stone);
@@ -696,9 +699,12 @@ function crowdMat(kind, opts = {}) {
   const sc = document.createElement('canvas'); sc.width = 512; sc.height = 256; const sg = sc.getContext('2d');
   const SIGNS = [['GOAL!', '#ffffff', '#e23b2e'], ['BLOCK BALL', '#ffcf2e', '#1d1d1d'], ['RED ♥', '#e23b2e', '#ffffff'], ['GO BLUE!', '#2d6fe0', '#ffffff'],
                  ['WOW', '#3fbf5f', '#ffffff'], ['10/10', '#ffffff', '#2d6fe0'], ['HI MOM', '#ff8ac6', '#1d1d1d'], ['OLÉ!', '#ff8a2a', '#1d1d1d']];
-  SIGNS.forEach(([txt, bg, fgc], i) => { const x = (i % 4) * 128, y = Math.floor(i / 4) * 128; sg.fillStyle = bg; sg.fillRect(x + 2, y + 2, 124, 124); sg.fillStyle = fgc;
-    sg.font = 'bold ' + (txt.length > 6 ? 22 : 34) + 'px sans-serif'; sg.textAlign = 'center'; sg.textBaseline = 'middle'; sg.fillText(txt, x + 64, y + 64); });
-  const signT = new THREE.CanvasTexture(sc);
+  const drawSigns = () => SIGNS.forEach(([txt, bg, fgc], i) => { const x = (i % 4) * 128, y = Math.floor(i / 4) * 128; sg.fillStyle = bg; sg.fillRect(x + 2, y + 2, 124, 124); sg.fillStyle = fgc;
+    const words = txt.split(' '), fs2 = Math.min(26, Math.floor(112 / Math.max(...words.map(w => w.length)))); sg.font = fs2 + 'px "Press Start 2P", monospace'; sg.textAlign = 'center'; sg.textBaseline = 'middle';
+    words.forEach((w, k) => sg.fillText(w, x + 64, y + 64 + (k - (words.length - 1) / 2) * fs2 * 1.5)); });
+  drawSigns();
+  const signT = new THREE.CanvasTexture(sc); signT.magFilter = THREE.NearestFilter;
+  if (document.fonts) document.fonts.load('20px "Press Start 2P"').then(() => { sg.clearRect(0, 0, 512, 256); drawSigns(); signT.needsUpdate = true; }).catch(() => {});
   const mk = (geo, mat, count) => { const im = new THREE.InstancedMesh(geo, mat, count); im.frustumCulled = false; scene.add(im); crowd.push(im); return im; };
   const armGeo = new THREE.BoxGeometry(0.12, 0.52, 0.12); armGeo.translate(0, -0.26, 0);
   const torso = mk(new THREE.BoxGeometry(0.42, 0.55, 0.3), crowdMat('body'), n);
