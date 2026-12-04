@@ -1256,7 +1256,7 @@ function kickoff(kt, snap) {
   placeBall(0, 0);
   state = 'kickoff'; stateT = 0;
   sp = { type: 'kickoff', team: kt, x: 0, z: 0, taker: kickTaker(kt), spots: koSpots(kt), t: 0 };
-  if (kt === 'R') user = sp.taker;
+  if (kt === 'R' && !NET.role) user = sp.taker;
   if (kt === 'R' && user === sp.taker) { prompt('KICK OFF — right click (or J) to pass'); } else prompt(null);
   SFX.whistle(0.6);
   goalInfo = null; ballInGoal = 0; $('goalBanner').classList.remove('show');
@@ -2439,7 +2439,7 @@ function stepBall(dt) {
     }
     if (best) {
       owner = best; lastTouch = best; best.dribPh = 0; best.receiving = 0; best.attackBall = 0; SFX.tap(0.4);
-      if (best.team === 'R') { user = best; autoSwitchT = 0.8; }
+      if (best.team === 'R' && !NET.role) { user = best; autoSwitchT = 0.8; }
       if (shotWatch && shotWatch.team !== best.team) shotWatch = null;
     }
   }
@@ -2790,10 +2790,12 @@ function updateCamera(dt) {
     menuAng += dt * 0.1;
     P2 = new THREE.Vector3(Math.cos(menuAng) * 16, 6, Math.sin(menuAng) * 12 + 6); T2 = new THREE.Vector3(0, 1, 0); tau = 0.6;
   } else {
-    const fx = clamp(look.x, -(GL - 5), GL - 5), fz = look.z;
+    let lk = look;                                                           // online: keep YOUR player in shot, not just the ball (Blue players too)
+    if (NET.role && user && !cpuRed) { const d = hyp(user.x - look.x, user.z - look.z); if (d > 4) { const w = clamp((d - 4) / 14, 0, 0.55); lk = { x: lerp(look.x, user.x, w), z: lerp(look.z, user.z, w) }; } }
+    const fx = clamp(lk.x, -(GL - 5), GL - 5), fz = lk.z;
     const cfg = [[10.5, 17.5, 0.35], [6.5, 11.5, 0.4], [18, 23, 0.3]][camMode];
     P2 = new THREE.Vector3(fx, cfg[0], fz * cfg[2] + cfg[1]);
-    T2 = new THREE.Vector3(clamp(look.x, -(GL - 2), GL - 2), 0.4, fz * 0.8 - 1.2);
+    T2 = new THREE.Vector3(clamp(lk.x, -(GL - 2), GL - 2), 0.4, fz * 0.8 - 1.2);
     if (state === 'setpiece' && sp && sp.type === 'penalty') { const s = Math.sign(sp.x); P2 = new THREE.Vector3(sp.x - s * 6, 3.2, 1.5); T2 = new THREE.Vector3(s * GL, 1, 0); }
   }
   if (camOverride && camOverride.at) { P2 = new THREE.Vector3(...camOverride.at); T2 = new THREE.Vector3(...camOverride.look); tau = 0.05; }
