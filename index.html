@@ -153,6 +153,11 @@
   #scTop { font-size: 12px; color: #ffcf2e; letter-spacing: 2px; } #scName { font-family: 'Press Start 2P', monospace; font-size: 22px; color: #fff; margin: 6px 0; }
   #scSub { font-size: 12px; color: #bfe3ff; }
   @media (max-height: 520px), (max-width: 620px) { #scorerCard { zoom: .62; } }
+  #trainUI { position: fixed; top: 70px; right: 14px; z-index: 6; background: #0d1117e6; padding: 10px 12px; border-left: 5px solid #e8732a; width: 270px; pointer-events: none; }
+  #trainUI.hidden { display: none; }
+  .trH { font-family: 'Press Start 2P', monospace; font-size: 13px; color: #ffcf2e; margin-bottom: 8px; } .trF { font-size: 10px; color: #9fc7e8; margin-top: 8px; }
+  .trI { font-size: 11px; margin: 3px 0; color: #dfefff; } .trI.done { color: #5ce65c; } .trI b { color: #ffcf2e; }
+  body.training #clock, body.training #autoPlay, body.training #radar { display: none !important; }
   .lb { position: fixed; left: 0; right: 0; height: 0; background: #000; transition: height .35s ease; z-index: 3; pointer-events: none; }
   #lbT { top: 0; } #lbB { bottom: 0; } body.cine .lb { height: 9vh; }
   body.watching #autoTag, body.watching #help, body.watching #bars, body.watching #carrier, body.watching #ptag, body.watching .htag,
@@ -224,6 +229,8 @@
     <button class="btn" data-diff="easy">EASY</button><button class="btn sel" data-diff="normal">NORMAL</button><button class="btn" data-diff="hard">HARD</button></div>
   <div class="opts"><span>MATCH</span>
     <button class="btn" data-len="120">2 MIN</button><button class="btn sel" data-len="180">3 MIN</button><button class="btn" data-len="300">5 MIN</button></div>
+  <div class="opts"><span>MODE</span>
+    <button class="btn sel" data-mode="5v5">5 V 5</button><button class="btn" data-mode="1v1">1 V 1</button></div>
   <div class="opts"><span>REPLAYS</span>
     <button class="btn sel" data-rep="1">ON</button><button class="btn" data-rep="0">OFF</button></div>
   <div class="opts"><span>MAP</span>
@@ -232,6 +239,7 @@
     <button class="btn" data-field="small">SMALL</button><button class="btn" data-field="normal">NORMAL</button><button class="btn" data-field="big">BIG</button><button class="btn" data-field="huge">HUGE</button></div>
   <button class="btn big" id="playBtn">KICK OFF</button>
   <button class="btn" id="watchBtn" style="margin-top:12px;background:#7a3fc4">📺 WATCH MODE — THE GAME PLAYS ITSELF, NONSTOP</button>
+  <button class="btn" id="trainBtn" style="margin-top:10px;background:#e8732a">🎯 TRAINING ARENA — PRACTISE YOUR SKILL MOVES</button>
   <button class="btn" id="skillsBtn" style="margin-top:10px;background:#a07ae8">🌀 SKILLS &amp; CONTROLS — SHOP, EQUIP, KEYBINDS</button>
   <button class="btn" id="utBtn" style="margin-top:10px;background:#c9971c">🃏 ULTIMATE TEAM — CARDS, PACKS, SQUAD</button>
   <button class="btn" id="onlineBtn" style="margin-top:10px;background:#2f74e0">PLAY ONLINE WITH FRIENDS</button>
@@ -274,6 +282,7 @@
   <div class="sub" style="margin:10px 0 2px">WIN MATCHES TO EARN COINS (ULTIMATE TEAM PAYS MOST) · SPRINT + AUTO KEY = RAINBOW FLICK ONCE YOU OWN IT</div>
   <div class="opts"><button class="btn" id="skReset">RESET KEYS</button><button class="btn" id="skBack">BACK</button></div>
 </div>
+<div id="trainUI" class="hidden"><div class="trH">🎯 TRAINING</div><div id="trList"></div><div class="trF">R reset ball · ESC menu</div></div>
 <div id="ut" class="overlay hidden">
   <div class="uthead"><div class="logo" style="font-size:40px">ULTIMATE BLOCK</div><div id="utCoins" class="coins">🪙 0</div></div>
   <div class="opts uttabs"><button class="btn sel" data-ut="squad">SQUAD</button><button class="btn" data-ut="shop">SHOP</button><button class="btn" data-ut="club">MY CARDS</button><button class="btn" data-ut="play" style="background:#2fa84a">▶ PLAY MATCH</button></div>
@@ -1223,9 +1232,19 @@ function resetPositions(kt) {
     p.yaw = p.team === 'R' ? 0 : Math.PI; p.down = 0; p.act = null; p.receiving = 0; p.charge = 0;
   }
 }
+let trainingMode = false;
+function applyMode(mode) {          // takes players off the pitch for 1v1 / training (everyone back for 5v5)
+  const ids = mode === '1v1' ? ['R7', 'RGK', 'B6', 'BGK'] : mode === 'training' ? ['R7', 'B3', 'BGK'] : ROSTER.map(s => s.id);
+  players.length = 0;
+  for (const s of ROSTER) { const p = P[s.id], on = ids.includes(s.id); p.root.visible = on; p.act = null; if (on) players.push(p); else { p.x = 0; p.z = 80; p.vx = p.vz = 0; } }
+  if (mode !== '5v5') { P.R7.side = 0; P.B6.side = 0; P.B3.side = 0; }
+  document.body.classList.toggle('training', mode === 'training');
+}
+function curMode() { return trainingMode ? 'training' : utMode ? '5v5' : opts.mode || '5v5'; }
 function startMatch() {
   setTimeout(() => refreshSigns(), 0);
   if (!utMode) resetDefaultTeams();
+  applyMode(curMode());
   resetStats(); parts.length = 0;
   user = P.R7; cpuRed = false; autoLock = false; $('autoPlay').classList.remove('on'); $('autoPlay').textContent = 'AUTO'; $('autoTag').classList.add('hidden');
   timers = []; so = null; $('shootout').classList.add('hidden');
@@ -1332,6 +1351,7 @@ function startSetPiece(type, team, x, z) {
 }
 function onGoal(team) {
   if (state !== 'play' && state !== 'setpiece') return;
+  if (trainingMode) { if (team === 'R') trainEvent('goal'); toast(team === 'R' ? 'GOAL! 🎯' : 'OOPS', 1.0); SFX.swish(); state = 'stoppage'; later(0.9, resetTraining); return; }
   score[team]++; updateScore(); crowdState[team] = 1; rpBuf.goalAt = rpBuf.length - 1;
   const deflected = lastTouch && lastTouch.team !== team && lastTouch === deflectP && deflectBy && deflectBy.team === team;   // a shot that clipped a defender is still the shooter's goal
   const ogBy = lastTouch && lastTouch.team !== team && !deflected ? lastTouch : null;
@@ -1929,6 +1949,7 @@ function skillBeat(p) {         // the moment of the trick: defenders close by m
   }
   if (!n) return;
   p.immune = Math.max(p.immune, 0.6); setExpr(p, 'cheeky', 1.4, 6);
+  if (p === user) trainEvent('skill', p.act);
   emit(ball.x, 0.4, ball.z, 14, { cols: [0xffffff, 0xc9a2ff, 0xffe14d], speed: 3, up: 1, life: 0.5, size: 0.07 });
   SFX.voices(10, 240, 520, 0.12, 1.1, 1.08);
   if (p.act === 'nutmeg' && p === user && !cpuRed) { toast('NUTMEGGED! 🥜', 1.2); shake = Math.max(shake, 0.05); }
@@ -2231,6 +2252,7 @@ function step(dt, inp) {
   if (cpuRed && !autoLock && (inp.mx || inp.mz || inp.pass || inp.shoot || inp.lob || inp.slide || inp.swap || inp.skill)) setAuto(false);   // touch anything = take over
   if (state === 'play' || state === 'setpiece' || state === 'kickoff' || (state === 'goal' && stateT < 1.2)) rpRecord();
   if (state === 'shootout') { assignControl(); stepShootout(dt, inp); return; }
+  if (trainingMode) { clock = 9999; if (state === 'setpiece' || state === 'kickoff') resetTraining(); if (owner === P.B3 || held === P.BGK) { if (!step.trT) step.trT = 0.9; step.trT -= dt; if (step.trT <= 0) { step.trT = 0; resetTraining(); } } }
   if (state === 'play' || state === 'setpiece' || state === 'kickoff') {
     clock -= dt;
     if (clock <= 0) { clock = 0; if (state === 'play' || state === 'setpiece') fullTime(); }
@@ -3112,7 +3134,7 @@ function broadcast(m) { for (const c of NET.conns.values()) if (c.open) { try { 
 function refreshLobby() {
   NET.lobby = humans.map(q => ({ k: q.key, n: q.name, t: q.team, host: q === LOCAL }));
   renderLobby();
-  if (NET.role === 'host') broadcast({ t: 'lobby', list: NET.lobby, diff: opts.diff, len: opts.len, code: NET.code, field: FIELD, map: MAP });
+  if (NET.role === 'host') broadcast({ t: 'lobby', list: NET.lobby, diff: opts.diff, len: opts.len, code: NET.code, field: FIELD, map: MAP, mode: opts.mode || '5v5' });
 }
 function renderLobby() {
   const col = t => '<div class="col"><div class="hd" style="color:' + (t === 'R' ? '#ff5a4c' : '#55a8ff') + '">' + (t === 'R' ? 'RED' : 'BLUE') + '</div>'
@@ -3156,7 +3178,7 @@ function guestData(d) {
     setTimeout(() => { leaveOnline(); location.href = location.pathname + '?room=' + NET.code + '&field=' + (d.field || FIELD) + '&map=' + (d.map || MAP); }, 600);
     return;
   }
-  if (d.t === 'lobby') { NET.lobby = d.list; opts.diff = d.diff; opts.len = d.len; NET.code = d.code || NET.code; renderLobby(); }
+  if (d.t === 'lobby') { NET.lobby = d.list; opts.diff = d.diff; opts.len = d.len; opts.mode = d.mode || '5v5'; NET.code = d.code || NET.code; renderLobby(); }
   else if (d.t === 'start') { opts.len = d.len; startGuestMatch(); }
   else if (d.t === 's') applySnap(d);
   else if (d.t === 'full') { onStatus(d.started ? 'That match has already started.' : 'That room is full.'); leaveOnline(); $('onStart').classList.remove('hidden'); $('onLobby').classList.add('hidden'); }
@@ -3177,7 +3199,7 @@ function hostStart() {
   $('autoPlay').classList.add('hidden');
 }
 function startGuestMatch() {
-  initAudio(); utMode = false; resetDefaultTeams();
+  initAudio(); utMode = false; trainingMode = false; resetDefaultTeams(); applyMode(opts.mode || '5v5');
   ['online', 'menu', 'end', 'pause'].forEach(id => $(id).classList.add('hidden'));
   $('hud').classList.remove('hidden'); $('autoPlay').classList.add('hidden'); $('againBtn').classList.add('hidden');
   so = null; $('shootout').classList.add('hidden'); parts.length = 0;
@@ -3586,6 +3608,41 @@ function updateScorerCard() {
   $('scSub').textContent = '#' + who.num + ' · ' + (who.team === 'R' ? 'RED' : 'BLUE') + (goalInfo.own || !n ? '' : ' · ' + ord + ' GOAL OF THE MATCH');
 }
 
+// ============================================================================ TRAINING ARENA
+// Just you, a practice defender and a keeper (plus slalom cones). Beat the defender with each of your moves to tick them off.
+const TKEY = 'blockball_training_v1';
+let trainDone = (() => { try { return new Set(JSON.parse(localStorage.getItem(TKEY)) || []); } catch (e) { return new Set(); } })(), trainSaved = null;
+const cones = [];
+for (let i = 0; i < 6; i++) { const c = new THREE.Group(); box(0.32, 0.06, 0.32, M(0xff7a1a), 0, 0.03, 0, c); box(0.2, 0.32, 0.2, M(0xff7a1a), 0, 0.2, 0, c); box(0.1, 0.12, 0.1, M(0xffffff), 0, 0.42, 0, c); c.position.set(-12 + i * 2.4, 0, (i % 2 ? 1.2 : -1.2) - 7); c.visible = false; scene.add(c); cones.push(c); }
+function trainList() { return SKILL_DEFS.filter(d => skills.owned.includes(d.id)); }
+function drawTrainUI() {
+  $('trList').innerHTML = trainList().map(d => { const slot = skills.slots.indexOf(d.id), key = slot >= 0 ? keyName(skills.keys['s' + (slot + 1)]) : null;
+    return '<div class="trI' + (trainDone.has(d.id) ? ' done' : '') + '">' + (trainDone.has(d.id) ? '✅ ' : '⬜ ') + 'Beat him with a ' + d.name + (key ? ' <b>[' + key + ']</b>' : ' <i>(equip it)</i>') + '</div>'; }).join('')
+    + '<div class="trI' + (trainDone.has('goal') ? ' done' : '') + '">' + (trainDone.has('goal') ? '✅ ' : '⬜ ') + 'Score past the keeper</div>';
+}
+function resetTraining() {
+  const P_ = P; owner = null; held = null; ballInGoal = 0; shotWatch = null;
+  P_.R7.x = -6; P_.R7.z = 0; P_.R7.vx = P_.R7.vz = 0; P_.R7.act = null; P_.R7.yaw = 0;
+  P_.B3.x = 1; P_.B3.z = 0; P_.B3.vx = P_.B3.vz = 0; P_.B3.act = null; P_.B3.down = 0; P_.B3.tackleCd = 1.2; P_.B3.yaw = Math.PI;
+  P_.BGK.x = GL - 0.8; P_.BGK.z = 0; P_.BGK.act = null; P_.BGK.shotPlan = null;
+  placeBall(-5.5, 0); owner = P_.R7; lastTouch = P_.R7; user = P_.R7; state = 'play'; stateT = 0; sp = null; prompt(null);
+}
+function trainEvent(kind, id) {    // called when you beat the defender with a move, or score
+  if (!trainingMode) return;
+  const key = kind === 'goal' ? 'goal' : id; if (!key || trainDone.has(key)) return;
+  trainDone.add(key); try { localStorage.setItem(TKEY, JSON.stringify([...trainDone])); } catch (e) {}
+  loadClub(); club.coins += 50; saveClub(); SFX.roar(); toast('CHALLENGE DONE! +50 🪙', 1.6); drawTrainUI();
+  if (trainList().every(d => trainDone.has(d.id)) && trainDone.has('goal')) later(1.6, () => toast('ALL SKILLS MASTERED! 🏆', 2.4));
+}
+function startTraining() {
+  trainingMode = true; trainSaved = { len: opts.len, diff: opts.diff }; opts.len = 9999; opts.diff = 'easy';
+  initAudio(); startMatch(); cones.forEach(c => c.visible = true); $('trainUI').classList.remove('hidden'); drawTrainUI(); resetTraining();
+  toast('TRAINING ARENA — TRY YOUR MOVES ON THE DEFENDER', 2.4);
+}
+function stopTraining() { trainingMode = false; if (trainSaved) { opts.len = trainSaved.len; opts.diff = trainSaved.diff; } cones.forEach(c => c.visible = false); $('trainUI').classList.add('hidden'); applyMode(opts.mode || '5v5'); document.body.classList.remove('training'); }
+$('trainBtn').onclick = () => startTraining();
+addEventListener('keydown', e => { if (trainingMode && e.code === 'KeyR' && !paused) resetTraining(); });
+
 // ============================================================================ SKILLS & CONTROLS screen
 let skSel = 0, skWait = null;
 function openSkills() { loadClub(); $('menu').classList.add('hidden'); $('skillsUI').classList.remove('hidden'); drawSkills(); }
@@ -3645,7 +3702,8 @@ updateHelpKeys();
 document.querySelectorAll('[data-diff]').forEach(b => b.onclick = () => { opts.diff = b.dataset.diff; document.querySelectorAll('[data-diff]').forEach(x => x.classList.toggle('sel', x === b)); saveOpts(); });
 document.querySelectorAll('[data-len]').forEach(b => b.onclick = () => { opts.len = +b.dataset.len; document.querySelectorAll('[data-len]').forEach(x => x.classList.toggle('sel', x === b)); saveOpts(); });
 // field size: the stadium is built for one size, so picking another rebuilds it (quick reload, your other choices are kept)
-function saveOpts() { try { localStorage.setItem('blockball_opts', JSON.stringify({ diff: opts.diff, len: opts.len, replays: opts.replays !== false })); } catch (e) {} }
+function saveOpts() { try { localStorage.setItem('blockball_opts', JSON.stringify({ diff: opts.diff, len: opts.len, replays: opts.replays !== false, mode: opts.mode || '5v5' })); } catch (e) {} }
+document.querySelectorAll('[data-mode]').forEach(b => b.onclick = () => { opts.mode = b.dataset.mode; document.querySelectorAll('[data-mode]').forEach(x => x.classList.toggle('sel', x === b)); saveOpts(); });
 document.querySelectorAll('[data-rep]').forEach(b => b.onclick = () => { opts.replays = b.dataset.rep === '1'; document.querySelectorAll('[data-rep]').forEach(x => x.classList.toggle('sel', x === b)); saveOpts(); });
 document.querySelectorAll('[data-field]').forEach(b => {
   b.classList.toggle('sel', b.dataset.field === FIELD);
@@ -3663,7 +3721,7 @@ document.querySelectorAll('[data-map]').forEach(b => {
     saveOpts(); b.textContent = '…'; location.href = location.pathname + location.search.replace(/[?&](map|field)=[a-z]+/g, '').replace(/^&/, '?');
   };
 });
-try { const o = JSON.parse(localStorage.getItem('blockball_opts') || 'null'); if (o) { const d = document.querySelector('[data-diff="' + o.diff + '"]'), l = document.querySelector('[data-len="' + o.len + '"]'); if (d) d.click(); if (l) l.click(); if (o.replays === false) document.querySelector('[data-rep="0"]').click(); } } catch (e) {}
+try { const o = JSON.parse(localStorage.getItem('blockball_opts') || 'null'); if (o) { const d = document.querySelector('[data-diff="' + o.diff + '"]'), l = document.querySelector('[data-len="' + o.len + '"]'); if (d) d.click(); if (l) l.click(); if (o.replays === false) document.querySelector('[data-rep="0"]').click(); if (o.mode === '1v1') document.querySelector('[data-mode="1v1"]').click(); } } catch (e) {}
 function goFull() { if (!TOUCH) return; try { const d = document.documentElement; const r = (d.requestFullscreen || d.webkitRequestFullscreen || (() => {})).call(d); if (r && r.catch) r.catch(() => {}); if (screen.orientation && screen.orientation.lock) screen.orientation.lock('landscape').catch(() => {}); } catch (e) {} }
 $('playBtn').onclick = () => { initAudio(); goFull(); startMatch(); };
 $('againBtn').onclick = () => { if (watchMode) { nextWatch(); return; } if (utMode) { toMenu(); openUT('play'); return; } initAudio(); goFull(); if (NET.role === 'host') { $('end').classList.add('hidden'); hostStart(); } else startMatch(); };
@@ -3673,6 +3731,7 @@ $('quitBtn').onclick = () => { paused = false; $('pause').classList.add('hidden'
 $('menuBtn').onclick = () => { if (NET.role) leaveOnline(); toMenu(); $('againBtn').classList.remove('hidden'); $('menuBtn').textContent = 'MENU'; };
 function toMenu() {
   if (watchMode) stopWatch();
+  if (trainingMode) stopTraining();
   utMode = false; $('againBtn').textContent = 'PLAY AGAIN';
   timers = []; so = null; $('shootout').classList.add('hidden');
   state = 'menu'; prompt(null);
@@ -3693,7 +3752,7 @@ window.__bb = {
   faceCam: id => { camOverride = id ? P[id] : null; },
   get replay() { return rp ? { i: +rp.i.toFixed(1), n: rp.frames.length, goalI: rp.goalI } : null; }, rpLen: () => rpBuf.length,
   setLast: id => { lastTouch = id ? P[id] : null; shotWatch = id ? { team: P[id].team, t: 0, shooter: P[id] } : null; }, get lastTouch() { return lastTouch && lastTouch.id; },
-  skills: () => skills, openSkills: () => openSkills(), get lastInp() { return lastInp; },
+  skills: () => skills, openSkills: () => openSkills(), training: () => startTraining(), get trainDone() { return [...trainDone]; }, get playersOn() { return players.map(p => p.id); }, get lastInp() { return lastInp; },
   camAt: (at, look) => { camOverride = at ? { at, look: look || [0, 0, 0] } : null; },
   skill: (id, name, side = 1) => doSkill(__bbP(id), [name, side]), SKILLS,
   start(o) { Object.assign(opts, o || {}); initAudio(); startMatch(); setAuto(!!(o && o.cpuRed)); autoLock = !!(o && o.cpuRed); },
