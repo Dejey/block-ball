@@ -145,6 +145,14 @@
   .sks .n { font-size: 12px; } .sks .ic { font-size: 22px; display: block; }
   .skt { width: 168px; } .skt .ic { font-size: 30px; } .skt .price { color: #ffcf2e; font-size: 12px; margin-bottom: 6px; }
   .skt.locked { opacity: .85; } .skt .btn { font-size: 12px; padding: 5px 10px; }
+  #scorerCard { position: fixed; left: 24px; bottom: calc(9vh + 22px); z-index: 6; display: flex; align-items: center; gap: 12px; background: #0d1117ee; padding: 10px 18px 10px 10px;
+    border-left: 6px solid #e23b2e; box-shadow: 0 6px 0 #0008; pointer-events: none; animation: scIn .35s cubic-bezier(.2,1.4,.4,1); }
+  #scorerCard.hidden { display: none; }
+  @keyframes scIn { from { transform: translateX(-120%); } to { transform: none; } }
+  #scFace { width: 84px; height: 84px; image-rendering: pixelated; border: 3px solid #fff; background: #000; }
+  #scTop { font-size: 12px; color: #ffcf2e; letter-spacing: 2px; } #scName { font-family: 'Press Start 2P', monospace; font-size: 22px; color: #fff; margin: 6px 0; }
+  #scSub { font-size: 12px; color: #bfe3ff; }
+  @media (max-height: 520px), (max-width: 620px) { #scorerCard { zoom: .62; } }
   .lb { position: fixed; left: 0; right: 0; height: 0; background: #000; transition: height .35s ease; z-index: 3; pointer-events: none; }
   #lbT { top: 0; } #lbB { bottom: 0; } body.cine .lb { height: 9vh; }
   body.watching #autoTag, body.watching #help, body.watching #bars, body.watching #carrier, body.watching #ptag, body.watching .htag,
@@ -256,6 +264,7 @@
 </div>
 
 <div class="lb" id="lbT"></div><div class="lb" id="lbB"></div>
+<div id="scorerCard" class="hidden"><canvas id="scFace" width="10" height="10"></canvas><div class="scTxt"><div id="scTop">⚽ GOAL</div><div id="scName"></div><div id="scSub"></div></div></div>
 <div id="replayTag" class="hidden"><span class="rdot"></span>REPLAY<small>tap or press any key to skip</small></div>
 <div id="skillsUI" class="overlay hidden">
   <div class="uthead"><div class="logo" style="font-size:30px">SKILLS</div><div id="skCoins" class="coins">🪙 0</div></div>
@@ -1031,12 +1040,12 @@ const DIFF = {
 let opts = { diff: 'normal', len: 180, autoSwitch: true };
 let D = DIFF.normal;
 let state = 'menu', stateT = 0, clock = 180, score = { R: 0, B: 0 };
-let owner = null, held = null, lastTouch = null, user = P.R7, ballInGoal = 0;
+let owner = null, held = null, lastTouch = null, user = P.R7, ballInGoal = 0, deflectBy = null, deflectP = null;
 let sp = null;               // current set piece
 let goalInfo = null, camMode = 0, paused = false, autoSwitchT = 0;
 let shotWatch = null;
 let stats = null;
-function resetStats() { stats = { R: { poss: 0, shots: 0, on: 0, tackles: 0, fouls: 0 }, B: { poss: 0, shots: 0, on: 0, tackles: 0, fouls: 0 } }; }
+function resetStats() { for (const p of players) p.goals = 0; stats = { R: { poss: 0, shots: 0, on: 0, tackles: 0, fouls: 0 }, B: { poss: 0, shots: 0, on: 0, tackles: 0, fouls: 0 } }; }
 resetStats();        // {team, t, post} watcher for "off the post"/"saved" toasts
 
 let autoLock = false;  // test matches started with cpuRed ignore take-over input
@@ -1324,11 +1333,14 @@ function startSetPiece(type, team, x, z) {
 function onGoal(team) {
   if (state !== 'play' && state !== 'setpiece') return;
   score[team]++; updateScore(); crowdState[team] = 1; rpBuf.goalAt = rpBuf.length - 1;
-  const scorer = lastTouch && lastTouch.team === team ? lastTouch : teamOf(team).filter(p => p.role !== 'gk').sort((a, b) => hyp(a.x - ball.x, a.z - ball.z) - hyp(b.x - ball.x, b.z - ball.z))[0];
-  const own = lastTouch && lastTouch.team !== team;
+  const deflected = lastTouch && lastTouch.team !== team && lastTouch === deflectP && deflectBy && deflectBy.team === team;   // a shot that clipped a defender is still the shooter's goal
+  const ogBy = lastTouch && lastTouch.team !== team && !deflected ? lastTouch : null;
+  const scorer = deflected ? deflectBy : lastTouch && lastTouch.team === team ? lastTouch : teamOf(team).filter(p => p.role !== 'gk').sort((a, b) => hyp(a.x - ball.x, a.z - ball.z) - hyp(b.x - ball.x, b.z - ball.z))[0];
+  const own = !!ogBy;
+  if (!own) scorer.goals = (scorer.goals || 0) + 1;
   state = 'goal'; stateT = 0; owner = null; held = null; prompt(null);
   const losers = teamOf(other(team)).filter(p => p.role !== 'gk');
-  goalInfo = { team, scorer, own, loser: losers[Math.floor(Math.random() * losers.length)], side: Math.sign(ball.x) || 1, orbit0: scorer.yaw + rnd(-0.5, 0.5), orbitDir: Math.random() < 0.5 ? 1 : -1 };
+  goalInfo = { team, scorer, own, ogBy, deflected, loser: losers[Math.floor(Math.random() * losers.length)], side: Math.sign(ball.x) || 1, orbit0: scorer.yaw + rnd(-0.5, 0.5), orbitDir: Math.random() < 0.5 ? 1 : -1 };
   $('goalBanner').textContent = own ? 'OWN GOAL!' : 'GOAL!';
   if (NET.role === 'host') NET.events.push(['g', $('goalBanner').textContent, Math.sign(ball.x)]);
   $('goalBanner').classList.add('show'); later(2.4, () => $('goalBanner').classList.remove('show'));
@@ -1940,7 +1952,8 @@ function standTackle(t, o, base) {
     stats[t.team].tackles++; FX.dust(o.x, o.z, 6); if (isUser) shake = Math.max(shake, 0.06);
     if (Math.random() < (isUser ? 0.7 : 0.5)) { owner = t; t.dribPh = 0; t.ctrlCd = 0; ball.vy = 0; }   // you come away with it
     else {
-      const ang = Math.atan2(o.z - t.z, o.x - t.x) + rnd(-0.8, 0.8);
+      let ang = Math.atan2(o.z - t.z, o.x - t.x) + rnd(-0.8, 0.8);
+      const og = ownGoalX(t.team); if (Math.cos(ang) * Math.sign(og) > 0.2 && Math.abs(t.x - og) < 16) ang = Math.PI - ang;   // spill it upfield, not at your own net
       ball.vx = Math.cos(ang) * rnd(2.5, 4.5) + t.vx * 0.3; ball.vz = Math.sin(ang) * rnd(2.5, 4.5) + t.vz * 0.3; ball.vy = 0.5; t.ctrlCd = 0.1;
     }
     if (isUser) toast('TACKLE!', 0.8);
@@ -2114,8 +2127,9 @@ function keeperAI(k, dt, t) {
     if (tt > 0 && tt < 1.5) {
       const cz = ball.z + ball.vz * tt - 0.5 * 0.01 * ball.spin * ball.vx * tt * tt * 0.85; let cy = ball.y + ball.vy * tt - 0.5 * G * tt * tt; if (cy < R) cy = R + Math.abs(cy - R) * 0.4;
       const onFrame = Math.abs(cz) < GOAL_HW + 0.5 && cy < GOAL_H + 0.4;
-      const changed = k.shotPlan && Math.abs(k.shotPlan.cz - cz) > 0.6;
-      if (onFrame && (!k.shotPlan || changed)) planSave(k, tt, cz, cy);
+      const realShot = (shotWatch && shotWatch.team !== k.team) || hyp(ball.vx, ball.vy, ball.vz) > 11;   // passes, back-passes and rolling balls: no dive, he just collects
+      const changed = k.shotPlan && Math.abs(k.shotPlan.cz - cz) > 0.6 && (k.replans || 0) < 1 && k.shotPlan.t > 0.2;
+      if (onFrame && realShot && (!k.shotPlan || changed)) { k.replans = k.shotPlan ? (k.replans || 0) + 1 : 0; planSave(k, tt, cz, cy); }
     }
   }
   if (k.shotPlan) { k.shotPlan.t -= dt; if (k.shotPlan.t < -0.6) k.shotPlan = null; }
@@ -2164,7 +2178,7 @@ function keeperAI(k, dt, t) {
   const dx = tx - k.x, dz = tz - k.z, d = hyp(dx, dz);
   return d > 0.05 ? { vx: dx / d * Math.min(spd, d * 4), vz: dz / d * Math.min(spd, d * 4) } : { vx: 0, vz: 0 };
 }
-function keeperSkill(k) { return clamp((k.team === 'R' ? (utMode ? 0.66 : Math.max(D.keeper, 0.72)) : D.keeper)   /* your keeper stays solid on every difficulty */ + ((k.st && k.st.gk) || 75) * 0.012 - 0.9, 0.15, 0.97); }
+function keeperSkill(k) { return clamp((utMode ? 0.66 : Math.max(D.keeper, 0.72))   /* both keepers equally solid on every difficulty (card ratings still differ in Ultimate Team) */ + ((k.st && k.st.gk) || 75) * 0.012 - 0.9, 0.15, 0.97); }
 function planSave(k, tt, cz, cy) {
   const s = k.dirSign, gx = ownGoalX(k.team);
   const reach = Math.abs(cz - k.z), sp2 = hyp(ball.vx, ball.vz);
@@ -2383,6 +2397,7 @@ function slideCheck(p) {
     const prevOwner = owner;
     release(p); if (prevOwner && prevOwner !== p) { owner = null; prevOwner.ctrlCd = 0.8; setExpr(prevOwner, 'shock', 1.2, 6); }   // knock it off the dribbler
     ball.vx = p.fx * rnd(5, 8) + rnd(-1.5, 1.5); ball.vz = p.fz * rnd(5, 8) + rnd(-1.5, 1.5); ball.vy = 0.8;
+    { const og = ownGoalX(p.team); if (ball.vx * Math.sign(og) > 0 && Math.abs(p.x - og) < 16) { ball.vx = -ball.vx * 0.6; ball.vz += (Math.sign(p.z) || 1) * 3; } }   // slide it out wide, not into your own goal
     p.slideHit = true; p.ctrlCd = 0.4; SFX.tap(0.7);
     if (prevOwner && prevOwner.team !== p.team) stats[p.team].tackles++;
     if (prevOwner && prevOwner.team !== p.team) { toast('GREAT TACKLE!', 1.0); setExpr(p, 'happy', 1.2, 5); }
@@ -2518,6 +2533,9 @@ function bodyCollide() {
     ball.vx -= (1 + e) * vn * nx; ball.vz -= (1 + e) * vn * nz;
     ball.vx += rnd(-0.6, 0.6); ball.vz += rnd(-0.6, 0.6);
     ball.vy = ball.y > 1.5 ? Math.abs(ball.vy) * 0.3 + -vn * 0.25 : Math.max(ball.vy * 0.4, -vn * rnd(0.04, 0.2));
+    const og = ownGoalX(p.team), gs = Math.sign(og);                   // heading back at his own goal? most of the time it squirts away instead
+    if (ball.vx * gs > 0 && Math.abs(ball.x - og) < 14 && Math.random() < 0.8) { ball.vx *= -0.4; ball.vz += (Math.sign(ball.z) || 1) * 2.2; }
+    deflectBy = lastTouch; deflectP = p;
     ball.spin = 0; lastTouch = p; p.ctrlCd = Math.max(p.ctrlCd, 0.15);
     const hit = -vn;
     if (hit > 3) SFX.tap(clamp(hit / 14, 0.3, 0.8));
@@ -3000,6 +3018,7 @@ function render(dt) {
   document.body.classList.toggle('cine', (state === 'goal' || state === 'replay') && !paused);
   document.body.classList.toggle('watching', watchMode && !paused && state !== 'fulltime');
   $('replayTag').classList.toggle('hidden', state !== 'replay');
+  updateScorerCard();
   for (const p of players) applyPose(p, computePose(p, paused ? 0 : dt));
   updateAimLine();
   updateTouchUI();
@@ -3014,7 +3033,11 @@ function render(dt) {
   ballShadow.position.set(ball.x, 0.012, ball.z); ballShadow.scale.setScalar(clamp(1 - ball.y * 0.15, 0.4, 1));
   const showMarker = !cpuRed && state !== 'menu' && state !== 'goal' && state !== 'fulltime' && state !== 'replay';
   marker.visible = showMarker;
-  if (showMarker) marker.position.set(user.x, 2.75 + Math.sin(performance.now() / 180) * 0.08 + user.root.position.y, user.z);
+  if (showMarker) {
+    marker.position.set(user.x, (NET.role ? 3.0 : 2.75) + Math.sin(performance.now() / 180) * (NET.role ? 0.16 : 0.08) + user.root.position.y, user.z);
+    marker.scale.setScalar(NET.role ? 1.7 : 1); marker.rotation.y += NET.role ? 0.05 : 0;
+    const mc = NET.role ? (user.team === 'R' ? 0xff4b3e : 0x4aa3ff) : 0xffe14d; marker.material.color.setHex(mc); ring.material.color.setHex(mc);
+  }
   for (const s of [-1, 1]) { const n = nets[s]; n.userData.wob *= Math.exp(-dt * 3); n.position.x = s * n.userData.wob * 0.25 * Math.abs(Math.sin(performance.now() / 60)); }
   updateCrowd(dt);
   clouds.forEach(c => { c.position.x += dt * 0.15; if (c.position.x > 90) c.position.x = -90; });
@@ -3546,6 +3569,22 @@ document.querySelectorAll('[data-ut]').forEach(b => b.onclick = () => utTab(b.da
 $('watchBtn').onclick = () => startWatch();
 $('utBtn').onclick = () => { initAudio(); openUT('squad'); };
 $('utBack').onclick = () => { $('ut').classList.add('hidden'); $('menu').classList.remove('hidden'); };
+
+// ============================================================================ scorer photo on goals
+let scKey = '';
+function updateScorerCard() {
+  const show = state === 'goal' && goalInfo && stateT > 1.0 && stateT < 4.9 && !paused;
+  $('scorerCard').classList.toggle('hidden', !show);
+  if (!show) { scKey = ''; return; }
+  const who = goalInfo.own && goalInfo.ogBy ? goalInfo.ogBy : goalInfo.scorer, key = who.id + score.R + '-' + score.B;
+  if (key === scKey) return; scKey = key;
+  const img = new Image(); img.onload = () => { const g = $('scFace').getContext('2d'); g.imageSmoothingEnabled = false; g.clearRect(0, 0, 10, 10); g.drawImage(img, 0, 0); }; img.src = faceURL({ skin: who.skin, hair: who.hair });
+  const col = who.team === 'R' ? '#e23b2e' : '#2d6fe0', n = who.goals || 0, ord = ['', '1ST', '2ND', '3RD'][n] || n + 'TH';
+  $('scorerCard').style.borderLeftColor = col;
+  $('scTop').textContent = goalInfo.own ? '😬 OWN GOAL' : goalInfo.deflected ? '⚽ GOAL · DEFLECTED' : '⚽ GOAL';
+  $('scName').textContent = who.name;
+  $('scSub').textContent = '#' + who.num + ' · ' + (who.team === 'R' ? 'RED' : 'BLUE') + (goalInfo.own || !n ? '' : ' · ' + ord + ' GOAL OF THE MATCH');
+}
 
 // ============================================================================ SKILLS & CONTROLS screen
 let skSel = 0, skWait = null;
