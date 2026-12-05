@@ -2122,12 +2122,12 @@ const SKILL_DEFS = [
   { id: 'spin', name: 'ROULETTE', price: 0, icon: '🌀', desc: 'A 360° spin with the ball rolling round you' },
   { id: 'elastico', name: 'ELASTICO', price: 0, icon: '〰️', desc: 'Flick it out and snap it back the other way' },
   { id: 'fakeshot', name: 'FAKE SHOT', price: 0, icon: '🦵', desc: 'Wind up a huge shot… then don\'t' },
-  { id: 'rainbow', name: 'RAINBOW FLICK', price: 1000, icon: '🌈', desc: 'Flick it over your head and the defender\'s' },
-  { id: 'nutmeg', name: 'NUTMEG', price: 2000, icon: '🥜', desc: 'Poke it through his legs and run round him' },
+  { id: 'rainbow', name: 'RAINBOW FLICK', price: 0, icon: '🌈', desc: 'Flick it over your head and the defender\'s' },
+  { id: 'nutmeg', name: 'NUTMEG', price: 0, icon: '🥜', desc: 'Poke it through his legs and run round him' },
 ];
 const SKEY = 'blockball_skills_v1', DEF_KEYS = { s1: 'Digit1', s2: 'Digit2', s3: 'Digit3', s4: 'Digit4', auto: 'KeyE' };
 let skills = (() => { let s = null; try { s = JSON.parse(localStorage.getItem(SKEY)); } catch (e) {} s = s || {};
-  return { owned: s.owned || SKILL_DEFS.filter(d => !d.price).map(d => d.id), slots: s.slots || ['stepover', 'dragback', 'cruyff', 'roll'], keys: Object.assign({}, DEF_KEYS, s.keys || {}) }; })();
+  return { owned: [...new Set([...(s.owned || []), ...SKILL_DEFS.filter(d => !d.price).map(d => d.id)])] /* every skill move is free */, slots: s.slots || ['stepover', 'dragback', 'cruyff', 'roll'], keys: Object.assign({}, DEF_KEYS, s.keys || {}) }; })();
 function saveSkills() { try { localStorage.setItem(SKEY, JSON.stringify(skills)); } catch (e) {} }
 const keyName = code => !code ? '—' : code.replace(/^Key/, '').replace(/^Digit/, '').replace(/^Numpad/, 'NUM ').replace('Arrow', '').toUpperCase();
 function pickSkill(p, n) {          // the move in slot n, cut away from the nearest defender
