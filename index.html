@@ -167,6 +167,10 @@
   .ctc .cn { font-size: 13px; margin: 6px 0 2px; } .ctc .stars { color: #ffcf2e; font-size: 14px; letter-spacing: 1px; } .ctc .stars span { color: #3a4150; }
   .ctc .bt { position: absolute; top: 4px; right: 4px; background: #2fa84a; font-size: 9px; padding: 2px 5px; }
   @media (max-width: 760px), (max-height: 520px) { #ctGrid { grid-template-columns: repeat(4, minmax(0, 118px)); gap: 6px; } .ctc .flag { height: 34px; } .ctc .cn { font-size: 10px; } }
+  #commBox { position: absolute; top: 58px; left: 50%; transform: translate(-50%, -8px); background: #0d1117e6; border-left: 4px solid #ffcf2e; padding: 6px 12px; font-size: 13px; font-weight: 800;
+    letter-spacing: 1px; opacity: 0; transition: opacity .25s, transform .25s; pointer-events: none; white-space: nowrap; max-width: 90vw; overflow: hidden; text-overflow: ellipsis; z-index: 4; }
+  #commBox.show { opacity: 1; transform: translate(-50%, 0); } #commBox.big { border-left-color: #ff4b3e; color: #ffe14d; }
+  @media (max-height: 520px), (max-width: 760px) { #commBox { top: 44px; font-size: 10px; padding: 4px 9px; } }
   .mv.kick { background: #8a2020; } .mv.kick:hover { background: #b02a2a; }
   .mv { font: inherit; font-size: 9px; background: #2c3442; color: #fff; border: 2px solid #0d0f14; padding: 2px 6px; margin-left: 6px; cursor: pointer; pointer-events: auto; }
   .topBack { position: fixed; top: 14px; left: 14px; z-index: 30; background: #2c3442; pointer-events: auto; }
@@ -239,6 +243,7 @@
   <button id="autoPlay" class="btn">AUTO</button>
   <div id="autoTag" class="hidden">AUTO PLAY — press any key to take over</div>
   <div id="goalBanner">GOAL!</div>
+  <div id="commBox"></div>
   <div id="prompt" class="hidden"></div>
   <div id="bars"><div id="lbl"><span>POWER</span><span id="pname">#7</span></div><div class="bar pow"><i id="pow"></i></div></div>
   <div id="help">WASD move · SHIFT sprint · RIGHT CLICK or J pass / press · LEFT CLICK or K shoot (hold) / tackle · L lob · I through · Q slide · E skill · 1–4 your moves · C camera · ESC pause</div>
@@ -282,6 +287,8 @@
     <button class="btn sel" data-rep="1">ON</button><button class="btn" data-rep="0">OFF</button></div>
   <div class="opts"><span>OFFSIDES</span>
     <button class="btn sel" data-off="1">ON</button><button class="btn" data-off="0">OFF</button></div>
+  <div class="opts"><span>COMMENTARY</span>
+    <button class="btn sel" data-comm="voice">VOICE</button><button class="btn" data-comm="text">TEXT</button><button class="btn" data-comm="off">OFF</button></div>
   <div class="opts"><span>MAP</span>
     <button class="btn" data-map="park">PARK</button><button class="btn" data-map="arena">ARENA</button><button class="btn" data-map="snow">SNOW</button><button class="btn" data-map="beach">BEACH</button></div>
   <div class="opts"><span>FIELD</span>
@@ -1212,12 +1219,65 @@ function offsideTouch(t) {          // someone touched the ball after the kick: 
 function callOffside(m, at, o) {
   state = 'stoppage'; stateT = 0; owner = null; held = null; shotWatch = null;
   ball.vx *= 0.25; ball.vz *= 0.25; ball.vy = Math.min(ball.vy, 0);
-  SFX.whistle(0.55); toast('OFFSIDE! 🚩', 1.8); setExpr(m, 'shock', 1.6, 7);
+  SFX.whistle(0.55); toast('OFFSIDE! 🚩', 1.8); setExpr(m, 'shock', 1.6, 7); comm('offside', m);
   later(0.5, () => { if (state === 'stoppage') setAct(m, 'protest', 1.2); });
   offFx.t = 2.6; offFx.x = o.lineX; if (NET.role === 'host') NET.events.push(['o', o.lineX]);
   const team = other(m.team), x = clamp(at.x, -(GL - 1), GL - 1), z = clamp(at.z, -(GW - 0.5), GW - 0.5);
   later(1.3, () => { if (state === 'stoppage') startSetPiece('freekick', team, x, z); });
 }
+// ============================================================================ commentary
+// A commentator calls the big moments: caption at the top, spoken with the browser's own voice (setting: VOICE / TEXT / OFF).
+const COMM = {
+  start: ['And we are underway! {R} against {B}.', 'Kick off! {R} take on {B}.', 'Here we go! {R} versus {B}.'],
+  restart: ['{T} get us going again.', 'Back underway.', '{T} restart the game.'],
+  goal: ['GOAL! {n} scores for {T}!', 'What a finish from {n}!', '{n} buries it! GOAL!', 'It is in! {n} with the goal!', 'Get in! {n} finds the net!', 'Unstoppable! {n}!'],
+  og: ['Oh no! An own goal by {n}!', 'Disaster for {n}! Into his own net!'],
+  save: ['What a save by {n}!', 'Denied by {n}!', '{n} keeps it out!', 'Brilliant stop from {n}!', 'Great hands from {n}!'],
+  post: ['Off the woodwork!', 'So close! It hits the frame!', 'Inches away!'],
+  wide: ['Just wide!', '{n} drags it wide.', 'Off target from {n}.', 'That one goes begging.'],
+  shot: ['{n} shoots!', '{n} lets fly!', 'Here is {n}…', '{n} tries his luck!'],
+  skill: ['{n} skins him!', 'Lovely skill from {n}!', '{n} leaves him for dead!', 'Too much for the defender, {n}!'],
+  tackle: ['Great tackle by {n}!', '{n} wins it back!', 'Strong challenge from {n}.'],
+  offside: ['The flag is up, {n} is offside.', 'Offside against {n}.', '{n} went too early. Offside.'],
+  foul: ['Foul! {n} goes down.', 'That is a foul on {n}.', 'Free kick, {n} was clipped.'],
+  pen: ['PENALTY! {n} is brought down!', 'The referee points to the spot!'],
+  ft: ['That is full time! {R} {sr}, {B} {sb}.', 'The whistle goes! It ends {R} {sr}, {B} {sb}.'],
+  replay: ['Let us see that again.', 'Take another look at that.'],
+};
+const COMM_PRI = { goal: 3, og: 3, ft: 3, pen: 3, start: 2, save: 2, post: 2, offside: 2, foul: 2, skill: 1, tackle: 1, wide: 1, replay: 1, shot: 0, restart: 0 };
+const COMM_CHANCE = { shot: 0.5, tackle: 0.45, skill: 0.7, restart: 0.35, wide: 0.8 };
+let commLast = 0, commPri = 0;
+function comm(kind, p, team) {
+  if (reel || trainingMode || (opts.comm || 'voice') === 'off' || NET.role === 'guest') return;
+  if (Math.random() > (COMM_CHANCE[kind] != null ? COMM_CHANCE[kind] : 1)) return;
+  const now = performance.now(), pri = COMM_PRI[kind] || 0;
+  if (now - commLast < 2600 && pri <= commPri && pri < 3) return;         // never talk over a bigger moment
+  const lines = COMM[kind]; if (!lines) return;
+  const T = team || (p && p.team) || 'R';
+  const text = pick(lines).replace(/\{n\}/g, p && p.name ? p.name : 'the keeper').replace(/\{T\}/g, T === 'R' ? redName() : oppName()).replace(/\{R\}/g, redName()).replace(/\{B\}/g, oppName()).replace(/\{sr\}/g, score.R).replace(/\{sb\}/g, score.B);
+  commLast = now; commPri = pri;
+  showComm(text, pri >= 3);
+  if (NET.role === 'host') NET.events.push(['c', text, pri >= 3 ? 1 : 0]);
+}
+function showComm(text, big) {
+  const mode = opts.comm || 'voice'; if (mode === 'off') return;
+  const el = $('commBox'); el.textContent = '🎙 ' + text.toUpperCase(); el.classList.toggle('big', !!big); el.classList.add('show');
+  clearTimeout(showComm.h); showComm.h = setTimeout(() => el.classList.remove('show'), big ? 4200 : 3000);
+  if (mode === 'voice' && 'speechSynthesis' in window) {
+    try {
+      if (speechSynthesis.speaking || speechSynthesis.pending) speechSynthesis.cancel();
+      const u = new SpeechSynthesisUtterance(text.toLowerCase()); u.rate = big ? 1.15 : 1.07; u.pitch = big ? 1.25 : 1.0; u.volume = 0.95;
+      const v = commVoice(); if (v) u.voice = v;
+      speechSynthesis.speak(u);
+    } catch (e) {}
+  }
+}
+function commVoice() {
+  if (commVoice.v) return commVoice.v;
+  try { const vs = speechSynthesis.getVoices(); commVoice.v = vs.find(v => /en-GB/i.test(v.lang) && /male|daniel|george|arthur|ryan/i.test(v.name)) || vs.find(v => /en-GB/i.test(v.lang)) || vs.find(v => /^en/i.test(v.lang)) || null; } catch (e) { commVoice.v = null; }
+  return commVoice.v;
+}
+function commHush() { try { speechSynthesis.cancel(); } catch (e) {} const el = $('commBox'); if (el) el.classList.remove('show'); }
 function release(p) { if (owner === p) owner = null; if (held === p) held = null; lastTouch = p; p.ctrlCd = 0.3; }
 function kickBall(p, vx, vy, vz, power, anim = 'kick') {
   if (offsideSnap(p)) { release(p); return; }      // he was offside: whistle before the kick
@@ -1316,7 +1376,7 @@ function shoot(p, charge, aimZ, opt = {}) {
   kickBall(p, v[0], v[1], v[2], clamp(v[3] / 22, 0.6, 1.25), opt.anim === undefined ? 'kick' : opt.anim);
   ball.spin = v[4] || 0;
   shotWatch = { team: p.team, t: 0, shooter: p };
-  if (state !== 'shootout') stats[p.team].shots++;
+  if (state !== 'shootout') { stats[p.team].shots++; if (Math.abs(atkGoalX(p.team) - p.x) < 22) comm('shot', p); }
 }
 function tryAerial(p, wantShot) {
   if (owner || held || p.down > 0) return false;
@@ -1387,7 +1447,7 @@ function startReplay() {
   const gi = rpBuf.goalAt != null ? rpBuf.goalAt : rpBuf.length - 1;
   const from = Math.max(0, gi - 135), to = Math.min(rpBuf.length - 1, gi + 24);   // 4.5 s before the goal to 0.8 s after
   rp = { frames: rpBuf.slice(from, to + 1), i: 0, goalI: gi - from, swished: false };
-  state = 'replay'; stateT = 0; owner = null; held = null; rpSkip = false;
+  state = 'replay'; stateT = 0; owner = null; held = null; rpSkip = false; comm('replay');
   $('goalBanner').classList.remove('show'); $('replayTag').classList.remove('hidden');
   for (const p of players) { p.lunge = null; p.blendFrom = null; }
 }
@@ -1424,6 +1484,7 @@ function kickoff(kt, snap) {
   if (kt === 'R' && user === sp.taker) { prompt('KICK OFF — right click (or J) to pass'); } else prompt(null);
   SFX.whistle(0.6);
   goalInfo = null; ballInGoal = 0; $('goalBanner').classList.remove('show');
+  comm(score.R + score.B === 0 && clock >= opts.len - 1 ? 'start' : 'restart', sp.taker, kt);
 }
 function startSetPiece(type, team, x, z) {
   offs = null;
@@ -1482,6 +1543,7 @@ function onGoal(team) {
   const losers = teamOf(other(team)).filter(p => p.role !== 'gk');
   goalInfo = { team, scorer, own, ogBy, deflected, loser: losers[Math.floor(Math.random() * losers.length)], side: Math.sign(ball.x) || 1, orbit0: scorer.yaw + rnd(-0.5, 0.5), orbitDir: Math.random() < 0.5 ? 1 : -1 };
   $('goalBanner').textContent = own ? 'OWN GOAL!' : 'GOAL!';
+  comm(own ? 'og' : 'goal', own ? ogBy : scorer, team);
   if (NET.role === 'host') NET.events.push(['g', $('goalBanner').textContent, Math.sign(ball.x)]);
   $('goalBanner').classList.add('show'); later(2.4, () => $('goalBanner').classList.remove('show'));
   SFX.swish(); SFX.roar(); setTimeout(() => SFX.whistle(0.45), 1300);
@@ -1508,6 +1570,7 @@ function fullTime() {
 function finishMatch(w, pens) {
   state = 'fulltime'; stateT = 0; prompt(null); owner = null; held = null;
   if (reel) { setTimeout(() => { if (reel && state === 'fulltime') startReel(); }, 2500); return; }   // menu reel: straight into the next one
+  comm('ft');
   SFX.whistle(0.22); setTimeout(() => SFX.whistle(0.22), 350); setTimeout(() => SFX.whistle(1.1), 700); setTimeout(() => { SFX.roar(); SFX.applause(); }, 900);
   for (const p of players) {
     if (!w) setExpr(p, 'happy', 99, 9);
@@ -2168,6 +2231,7 @@ function skillBeat(p) {         // the moment of the trick: defenders close by m
     }
   }
   if (!n) return;
+  comm('skill', p);
   p.immune = Math.max(p.immune, 0.6); setExpr(p, 'cheeky', 1.4, 6);
   if (p === user) trainEvent('skill', p.act);
   emit(ball.x, 0.4, ball.z, 14, { cols: [0xffffff, 0xc9a2ff, 0xffe14d], speed: 3, up: 1, life: 0.5, size: 0.07 });
@@ -2197,6 +2261,7 @@ function standTackle(t, o, base, walk) {
       const og = ownGoalX(t.team); if (Math.cos(ang) * Math.sign(og) > 0.2 && Math.abs(t.x - og) < 16) ang = Math.PI - ang;   // spill it upfield, not at your own net
       ball.vx = Math.cos(ang) * rnd(2.5, 4.5) + t.vx * 0.3; ball.vz = Math.sin(ang) * rnd(2.5, 4.5) + t.vz * 0.3; ball.vy = 0.5; t.ctrlCd = 0.1;
     }
+    comm('tackle', t);
     if (isUser) toast(walk ? 'STOLEN!' : 'TACKLE!', 0.8);
   } else { t.tackleCd = walk ? 0.35 : isUser ? 0.8 : 1.1; if (isUser && !walk) SFX.thud(0.25); }
 }
@@ -2468,7 +2533,7 @@ function startDive(k, tz, tt, cy, diveSpd) {
 }
 function keeperTouch(k) {
   const s = k.dirSign, bs = hyp(ball.vx, ball.vy, ball.vz), wasShot = bs > 9 && shotWatch && shotWatch.team !== k.team;
-  if (wasShot) stats[shotWatch.team].on++;
+  if (wasShot) { stats[shotWatch.team].on++; comm('save', k); }
   if (bs < 19 || Math.random() < 0.45 + keeperSkill(k) * 0.4) {                      // holds on to it
     held = k; owner = null; lastTouch = k; k.holdT = 0; SFX.thud(0.6); ballInGoal = 0;
 
@@ -2685,7 +2750,7 @@ function slideCheck(p) {
       setExpr(o, 'angry', 2.4, 7); setExpr(p, 'shock', 2.0, 7); later(0.9, () => { if (p.down <= 0) setAct(p, 'protest', 1.4); });
       const pen = inOwnBox(p, o.x, o.z);
       const fx2 = clamp(o.x, -(GL - 1), GL - 1), fz2 = clamp(o.z, -(GW - 0.5), GW - 0.5);
-      toast(pen ? 'PENALTY!' : 'FOUL!', 1.5);
+      toast(pen ? 'PENALTY!' : 'FOUL!', 1.5); comm(pen ? 'pen' : 'foul', o);
       later(1.1, () => { if (state === 'stoppage') startSetPiece(pen ? 'penalty' : 'freekick', o.team, pen ? atkGoalX(o.team) - o.dirSign * 4 : fx2, pen ? 0 : fz2); });
       state = 'stoppage';
       return;
@@ -2832,7 +2897,7 @@ function frameCollide() {
         const ux = nx / d, uy = ny / d, uz = nz / d, vn = ball.vx * ux + ball.vy * uy + ball.vz * uz;
         if (vn < 0) {
           ball.vx -= 1.7 * vn * ux; ball.vy -= 1.7 * vn * uy; ball.vz -= 1.7 * vn * uz;
-          if (vn < -4) { FX.sparks(ball.x, ball.y, ball.z); shake = Math.max(shake, 0.25); SFX.clang(); SFX.ooh(); toast(u > 0.99 || aby === 0 ? 'OFF THE BAR!' : 'OFF THE POST!', 1.4); if (shotWatch) setExpr(shotWatch.shooter, 'shock', 1.5, 6); }
+          if (vn < -4) { FX.sparks(ball.x, ball.y, ball.z); shake = Math.max(shake, 0.25); SFX.clang(); SFX.ooh(); comm('post', shotWatch && shotWatch.shooter); toast(u > 0.99 || aby === 0 ? 'OFF THE BAR!' : 'OFF THE POST!', 1.4); if (shotWatch) setExpr(shotWatch.shooter, 'shock', 1.5, 6); }
         }
         const push = R + POST_R - d; ball.x += ux * push; ball.y += uy * push; ball.z += uz * push;
       }
@@ -2843,7 +2908,7 @@ function outGoalLine(s) {
   state = 'stoppage';
   const defTeam = s > 0 ? 'B' : 'R';         // team defending that goal
   const lt = lastTouch ? lastTouch.team : other(defTeam);
-  if (shotWatch && shotWatch.team !== defTeam) { setExpr(shotWatch.shooter, 'shock', 1.2, 5); }
+  if (shotWatch && shotWatch.team !== defTeam) { setExpr(shotWatch.shooter, 'shock', 1.2, 5); comm('wide', shotWatch.shooter); }
   const zs = Math.sign(ball.z || 1);
   later(0.9, () => { if (state !== 'stoppage') return;
     if (lt === defTeam) startSetPiece('corner', other(defTeam), s * (GL - 0.4), zs * (GW - 0.4));
@@ -3553,6 +3618,7 @@ function playEvent(e) {
   if (e[0] === 's' && SFX[e[1]]) SFX[e[1]](...(e[2] || []));
   else if (e[0] === 't') toast(e[1], e[2]);
   else if (e[0] === 'o') { offFx.t = 2.6; offFx.x = e[1]; }
+  else if (e[0] === 'c') showComm(e[1], !!e[2]);
   else if (e[0] === 'f' && FX[e[1]]) FX[e[1]](...(e[2] || []));
   else if (e[0] === 'g') { $('goalBanner').textContent = e[1]; $('goalBanner').classList.add('show'); setTimeout(() => $('goalBanner').classList.remove('show'), 2400); if (nets[e[2]]) nets[e[2]].userData.wob = 1; }
 }
@@ -4161,8 +4227,9 @@ updateHelpKeys();
 document.querySelectorAll('[data-diff]').forEach(b => b.onclick = () => { opts.diff = b.dataset.diff; document.querySelectorAll('[data-diff]').forEach(x => x.classList.toggle('sel', x === b)); saveOpts(); });
 document.querySelectorAll('[data-len]').forEach(b => b.onclick = () => { opts.len = +b.dataset.len; document.querySelectorAll('[data-len]').forEach(x => x.classList.toggle('sel', x === b)); saveOpts(); });
 // field size: the stadium is built for one size, so picking another rebuilds it (quick reload, your other choices are kept)
-function saveOpts() { try { localStorage.setItem('blockball_opts', JSON.stringify({ diff: opts.diff, len: opts.len, replays: opts.replays !== false, offside: opts.offside !== false, mode: opts.mode || '5v5' })); } catch (e) {} }
+function saveOpts() { try { localStorage.setItem('blockball_opts', JSON.stringify({ diff: opts.diff, len: opts.len, replays: opts.replays !== false, offside: opts.offside !== false, comm: opts.comm || 'voice', mode: opts.mode || '5v5' })); } catch (e) {} }
 document.querySelectorAll('[data-mode]').forEach(b => b.onclick = () => { opts.mode = b.dataset.mode; document.querySelectorAll('[data-mode]').forEach(x => x.classList.toggle('sel', x === b)); saveOpts(); });
+document.querySelectorAll('[data-comm]').forEach(b => b.onclick = () => { opts.comm = b.dataset.comm; document.querySelectorAll('[data-comm]').forEach(x => x.classList.toggle('sel', x === b)); saveOpts(); if (opts.comm !== 'voice') { try { speechSynthesis.cancel(); } catch (e) {} } });
 document.querySelectorAll('[data-off]').forEach(b => b.onclick = () => { opts.offside = b.dataset.off === '1'; document.querySelectorAll('[data-off]').forEach(x => x.classList.toggle('sel', x === b)); saveOpts(); });
 document.querySelectorAll('[data-rep]').forEach(b => b.onclick = () => { opts.replays = b.dataset.rep === '1'; document.querySelectorAll('[data-rep]').forEach(x => x.classList.toggle('sel', x === b)); saveOpts(); });
 document.querySelectorAll('[data-field]').forEach(b => {
@@ -4181,7 +4248,7 @@ document.querySelectorAll('[data-map]').forEach(b => {
     saveOpts(); b.textContent = '…'; location.href = location.pathname + location.search.replace(/[?&](map|field)=[a-z]+/g, '').replace(/^&/, '?');
   };
 });
-try { const o = JSON.parse(localStorage.getItem('blockball_opts') || 'null'); if (o) { const d = document.querySelector('[data-diff="' + o.diff + '"]'), l = document.querySelector('[data-len="' + o.len + '"]'); if (d) d.click(); if (l) l.click(); if (o.replays === false) document.querySelector('[data-rep="0"]').click(); if (o.offside === false) document.querySelector('[data-off="0"]').click(); if (o.mode === '1v1') document.querySelector('[data-mode="1v1"]').click(); } } catch (e) {}
+try { const o = JSON.parse(localStorage.getItem('blockball_opts') || 'null'); if (o) { const d = document.querySelector('[data-diff="' + o.diff + '"]'), l = document.querySelector('[data-len="' + o.len + '"]'); if (d) d.click(); if (l) l.click(); if (o.replays === false) document.querySelector('[data-rep="0"]').click(); if (o.offside === false) document.querySelector('[data-off="0"]').click(); if (o.comm && o.comm !== 'voice') { const cb = document.querySelector('[data-comm="' + o.comm + '"]'); if (cb) cb.click(); } if (o.mode === '1v1') document.querySelector('[data-mode="1v1"]').click(); } } catch (e) {}
 function goFull() { if (!TOUCH) return; try { const d = document.documentElement; const r = (d.requestFullscreen || d.webkitRequestFullscreen || (() => {})).call(d); if (r && r.catch) r.catch(() => {}); if (screen.orientation && screen.orientation.lock) screen.orientation.lock('landscape').catch(() => {}); } catch (e) {} }
 $('playBtn').onclick = () => { initAudio(); openCountries(); };
 $('ctBackTop').onclick = () => $('ctBack').onclick();
@@ -4194,7 +4261,7 @@ $('autoPlay').onclick = e => { e.currentTarget.blur(); if (!watchMode) setAuto(N
 $('quitBtn').onclick = () => { paused = false; $('pause').classList.add('hidden'); if (NET.role) leaveOnline(); toMenu(); };
 $('menuBtn').onclick = () => { if (NET.role) leaveOnline(); toMenu(); $('againBtn').classList.remove('hidden'); $('menuBtn').textContent = 'MENU'; };
 function toMenu() {
-  stopReel();
+  stopReel(); commHush();
   if (watchMode) stopWatch();
   if (country || myCountry) { country = null; myCountry = null; applyCountry(null); }
   if (trainingMode) stopTraining();
@@ -4219,6 +4286,7 @@ window.__bb = {
   ut: { equipBest: () => equipBest(), slotOvr: (c, p) => slotOvr(c, p), club: () => club, load: () => loadClub(), openPack: k => openPack(k), reveal: () => revealNext(), play: i => utPlay(i), tab: t => utTab(t), reset: () => { localStorage.removeItem(UT_KEY); club = null; }, templates: () => TEMPLATES.length, open: t => openUT(t) },
   partyTest: { hello: (key, name, cid) => { const sent = []; const c = { peer: key, open: true, on(ev, f) { this['_' + ev] = f; }, send(m) { sent.push(m); }, close() { this.open = false; if (this._close) this._close(); } }; hostConn(c); c._data({ t: 'hello', name, cid }); return { sent, c }; }, list: () => humans.map(q => q.name + (q === LOCAL ? '*' : '')), kick: name => { const q = humans.find(x => x.name === name); if (q) kickHuman(q.key); }, banned: () => [...NET.banned], age: (name, ms) => { const q = humans.find(x => x.name === name); if (q) q.seen -= ms; }, guest: m => { guestData(m); return $('onStatus').textContent; } },
   dbg() { return { taker: sp && sp.taker && sp.taker.id, spType: sp && sp.type, hc: [...humanCtrl.keys()].map(p => p.id), stateT, want: step.lastWant }; },
+  comm: (kind, id, team) => comm(kind, id ? P[id] : null, team), get commText() { return $('commBox').textContent; },
   get camLook() { return [+cam.t.x.toFixed(1), +cam.t.z.toFixed(1)]; },
   fakeHost(on) { NET.role = on ? 'host' : null; if (!on) { LOCAL.auto = false; NET.auto = false; } }, autoBtn() { $('autoPlay').click(); return { net: NET.auto, local: LOCAL.auto, player: LOCAL.player && LOCAL.player.id, tag: $('autoTag').textContent }; },
   net: () => ({ role: NET.role, code: NET.code, humans: humans.map(q => [q.key, q.name, q.team, q.player && q.player.id]), lobby: NET.lobby, started: NET.started }),
