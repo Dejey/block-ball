@@ -1752,7 +1752,12 @@ addEventListener('pointerdown', () => { if (state === 'replay' && NET.role !== '
 addEventListener('pointerdown', e => { if (watchMode && !paused && !['replay', 'fulltime', 'menu'].includes(state) && !(e.target.closest && e.target.closest('.overlay'))) togglePause(); });   // clean Watch Mode screen: tap to get the menu
 addEventListener('keydown', e => { if (state === 'replay' && !reel && NET.role !== 'guest' && !['Escape', 'KeyC', 'KeyP'].includes(e.code)) rpSkip = true; });
 addEventListener('blur', () => { for (const k in K) K[k] = false; if (!NET.role && !watchMode && !reel && state !== 'menu' && state !== 'fulltime' && !paused) togglePause(); });
+function autoTagFade(on) {          // the "AUTO PLAY — ..." banner goes away by itself after 5 s (AUTO button still shows it's on)
+  clearTimeout(autoTagFade.h);
+  if (on) autoTagFade.h = setTimeout(() => { if (!watchMode) $('autoTag').classList.add('hidden'); }, 5000);
+}
 function setAuto(on) {
+  autoTagFade(on);
   if (NET.role) {                                   // online: the computer takes over just YOUR player; your friends keep theirs
     NET.auto = on; if (NET.role === 'host') LOCAL.auto = on;
     $('autoPlay').classList.toggle('on', on); $('autoPlay').textContent = on ? 'AUTO ●' : 'AUTO';
