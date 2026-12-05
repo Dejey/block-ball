@@ -161,13 +161,13 @@
   .trDef button.sel { background: #e8732a; }
   .trI { font-size: 11px; margin: 3px 0; color: #dfefff; } .trI.done { color: #5ce65c; } .trI b { color: #ffcf2e; }
   body.training #clock, body.training #autoPlay, body.training #radar { display: none !important; }
-  #ctGrid { display: grid; grid-template-columns: repeat(4, 170px); gap: 10px; justify-content: center; }
+  #ctGrid { display: grid; grid-template-columns: repeat(4, minmax(0, 170px)); gap: 10px; justify-content: center; width: min(720px, 96vw); }
   .ctc { background: #1d2029; border: 3px solid #0d0f14; box-shadow: 0 5px 0 #0d0f14; padding: 8px; text-align: center; cursor: pointer; pointer-events: auto; position: relative; }
   .ctc:hover { border-color: #ffcf2e; }
   .ctc .flag { height: 52px; border: 2px solid #0d0f14; image-rendering: pixelated; }
   .ctc .cn { font-size: 13px; margin: 6px 0 2px; } .ctc .stars { color: #ffcf2e; font-size: 14px; letter-spacing: 1px; } .ctc .stars span { color: #3a4150; }
   .ctc .bt { position: absolute; top: 4px; right: 4px; background: #2fa84a; font-size: 9px; padding: 2px 5px; }
-  @media (max-width: 760px), (max-height: 520px) { #ctGrid { grid-template-columns: repeat(4, 118px); gap: 6px; } .ctc .flag { height: 34px; } .ctc .cn { font-size: 10px; } }
+  @media (max-width: 760px), (max-height: 520px) { #ctGrid { grid-template-columns: repeat(4, minmax(0, 118px)); gap: 6px; } .ctc .flag { height: 34px; } .ctc .cn { font-size: 10px; } }
   .lb { position: fixed; left: 0; right: 0; height: 0; background: #000; transition: height .35s ease; z-index: 3; pointer-events: none; }
   #lbT { top: 0; } #lbB { bottom: 0; } body.cine .lb { height: 9vh; }
   body.watching #autoTag, body.watching #help, body.watching #bars, body.watching #carrier, body.watching #ptag, body.watching .htag,
