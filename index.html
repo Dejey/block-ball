@@ -1414,6 +1414,7 @@ function stepReplay(dt, inp) {
   });
 }
 function kickoff(kt, snap) {
+  if (reel) { reelRestart(kt); return; }
   rpBuf = []; rpBuf.goalAt = null; offs = null;
   if (snap) resetPositions(kt);
   placeBall(0, 0);
@@ -1568,6 +1569,16 @@ function startReel() {
   user = P.R7; cpuRed = true; autoLock = true;
   RL.shot = 0; RL.t = 0; RL.len = 4; RL.focus = null; RL.focusT = 0; RL.slow = 1;
   reelVol(); resetPositions('R'); kickoff('R', true);
+}
+// the menu reel never shows a kick-off: play is already flowing, someone on the ball in midfield
+function reelRestart(kt) {
+  rpBuf = []; rpBuf.goalAt = null; offs = null; sp = null; goalInfo = null; ballInGoal = 0; owner = null; held = null;
+  resetPositions(kt);
+  for (const p of players) if (p.role !== 'gk') { p.x = clamp(p.x + rnd(-4, 4), -(GL - 4), GL - 4); p.z = clamp(p.z + rnd(-3, 3), -(GW - 1), GW - 1); }
+  const outf = teamOf(kt).filter(p => p.role !== 'gk'), c = outf[Math.floor(Math.random() * outf.length)] || teamOf(kt)[0];
+  c.x = rnd(-6, 6); c.z = rnd(-5, 5);
+  placeBall(c.x + c.dirSign * 0.4, c.z); owner = c; lastTouch = c; c.dribPh = 0; c.ctrlCd = 0;
+  state = 'play'; stateT = 0; prompt(null); $('goalBanner').classList.remove('show');
 }
 function stopReel() {
   if (!reel) return;
