@@ -2093,7 +2093,7 @@ function skillBeat(p) {         // the moment of the trick: defenders close by m
     const rx = o.x - p.x, rz = o.z - p.z, d = hyp(rx, rz);
     if (d > 2.8 || (rx * f0x + rz * f0z) / (d || 1) < -0.2) continue;
     if (Math.random() < clamp(0.72 * (1 + drib) * (1 - (o.st.def - 75) * 0.012), 0.25, 0.95)) {
-      setAct(o, 'stumble', 0.8); o.tackleCd = Math.max(o.tackleCd, 1.0); o.vx *= 0.3; o.vz *= 0.3; setExpr(o, 'shock', 1.2, 7); n++;
+      o.tackleCd = Math.max(o.tackleCd, 0.45); setExpr(o, 'shock', 0.8, 7); n++;   // beaten, but no stumble / stun
     }
   }
   if (!n) return;
@@ -2117,7 +2117,7 @@ function standTackle(t, o, base) {
   const reach = hyp(ball.x - t.x, ball.z - t.z), rf = clamp((1.5 - reach) / 0.6, 0.15, 1);     // full chance only when the foot gets there
   const chance = o.act === 'rainbow' ? 0 : rf * (o.immune > 0 ? base * 0.35 : base) * (o.speed > 6.5 ? 0.85 : 1) * (1 + (t.st.def - 75) * 0.015) * (1 - (o.st.phy - 75) * 0.01);
   if (Math.random() < chance) {
-    release(o); o.ctrlCd = 0.8; lastTouch = t; SFX.tap(0.7);
+    release(o); o.ctrlCd = 0.35; lastTouch = t; SFX.tap(0.7);
     setExpr(o, 'shock', 1.0, 6); setExpr(t, 'happy', 1.0, 5);
     stats[t.team].tackles++; FX.dust(o.x, o.z, 6); if (isUser) shake = Math.max(shake, 0.06);
     if (Math.random() < (isUser ? 0.7 : 0.5)) { owner = t; t.dribPh = 0; t.ctrlCd = 0; ball.vy = 0; }   // you come away with it
@@ -2550,7 +2550,7 @@ function stepMove(dt, want) {
     if (owner === p && SKILLS[p.act]) { const lk = skillFace(p); if (lk != null) { face = null; p.yaw = lk; } }
     if (face != null && spd > 0.05 || face != null) p.yaw += wrapA(face - p.yaw) * Math.min(1, (humanCtrl.has(p) ? 14 : 9) * dt);
     // acts
-    if (p.act) { p.actT += dt; if (p.actT > p.actDur + (p.actP.delay || 0)) { if (p.act === 'slide') p.down = 0.35; p.act = null; } }
+    if (p.act) { p.actT += dt; if (p.actT > p.actDur + (p.actP.delay || 0)) { p.act = null; } }
     // expressions
     p.exprT -= dt;
     p.sprintT = clamp((p.sprintT || 0) + (spd > 6 ? dt : -dt), 0, 9);
