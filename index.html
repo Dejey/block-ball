@@ -168,6 +168,7 @@
   .ctc .cn { font-size: 13px; margin: 6px 0 2px; } .ctc .stars { color: #ffcf2e; font-size: 14px; letter-spacing: 1px; } .ctc .stars span { color: #3a4150; }
   .ctc .bt { position: absolute; top: 4px; right: 4px; background: #2fa84a; font-size: 9px; padding: 2px 5px; }
   @media (max-width: 760px), (max-height: 520px) { #ctGrid { grid-template-columns: repeat(4, minmax(0, 118px)); gap: 6px; } .ctc .flag { height: 34px; } .ctc .cn { font-size: 10px; } }
+  .mv { font: inherit; font-size: 9px; background: #2c3442; color: #fff; border: 2px solid #0d0f14; padding: 2px 6px; margin-left: 6px; cursor: pointer; pointer-events: auto; }
   .csel { width: 190px; font-size: 12px; letter-spacing: 0; cursor: pointer; } .csel:disabled { opacity: .8; cursor: default; }
   .lb { position: fixed; left: 0; right: 0; height: 0; background: #000; transition: height .35s ease; z-index: 3; pointer-events: none; }
   #lbT { top: 0; } #lbB { bottom: 0; } body.cine .lb { height: 9vh; }
@@ -331,7 +332,8 @@
     <div class="endscore" id="onRoom" style="font-size:40px">ROOM ----</div>
     <div class="opts"><button class="btn" id="onCopy">COPY INVITE LINK</button></div>
     <div id="onPlayers"></div>
-    <div class="opts"><span>SWITCH TEAM</span><button class="btn" data-team2="R">RED</button><button class="btn" data-team2="B">BLUE</button></div>
+    <div class="opts" id="onSwitchRow"><span>SWITCH TEAM</span><button class="btn" data-team2="R">RED</button><button class="btn" data-team2="B">BLUE</button></div>
+    <div class="sub hidden" id="onTeamNote" style="margin:4px 0">THE PARTY LEADER ★ PICKS THE TEAMS</div>
     <div class="opts" id="onCountries"><span>COUNTRIES</span><select id="onCR" class="tin csel"></select><span style="width:auto">VS</span><select id="onCB" class="tin csel"></select></div>
     <div class="sub" id="onInfo" style="margin:6px 0"></div>
     <button class="btn big" id="onGo">START MATCH</button>
@@ -3183,8 +3185,7 @@ function hostConn(conn) {
       const hm = { key: conn.peer, name: String(d.name || 'FRIEND').toUpperCase().replace(/[^A-Z0-9 ]/g, '').slice(0, 10) || 'FRIEND', team, raw: null, pv: {}, inp: null, player: null };
       humans.push(hm); NET.conns.set(conn.peer, conn); refreshLobby(); toast(hm.name + ' JOINED', 1.5);
     } else if (d.t === 'team') {
-      const hm = humans.find(q => q.key === conn.peer);
-      if (hm && (d.team === 'R' || d.team === 'B') && humans.filter(q => q.team === d.team && q !== hm).length < 4) { hm.team = d.team; refreshLobby(); }
+      // party leader picks the teams: players can't move themselves
     } else if (d.t === 'i') {
       const hm = humans.find(q => q.key === conn.peer); if (hm) hm.raw = d;
     }
@@ -3214,9 +3215,19 @@ function refreshLobby() {
 }
 function renderLobby() {
   const col = t => '<div class="col"><div class="hd" style="color:' + (t === 'R' ? '#ff5a4c' : '#55a8ff') + '">' + (t === 'R' ? 'RED' : 'BLUE') + '</div>'
-    + NET.lobby.filter(q => q.t === t).map(q => '<div class="pl" style="border-color:' + (t === 'R' ? '#e23b2e' : '#2d6fe0') + '">' + q.n + (q.host ? ' ★' : '') + (q.k === NET.myKey ? ' (YOU)' : '') + '</div>').join('')
+    + NET.lobby.filter(q => q.t === t).map(q => '<div class="pl" style="border-color:' + (t === 'R' ? '#e23b2e' : '#2d6fe0') + '">' + q.n + (q.host ? ' ★' : '') + (q.k === NET.myKey ? ' (YOU)' : '')
+      + (NET.role === 'host' ? ' <button class="mv" data-move="' + q.k + '">⇄ MOVE</button>' : '') + '</div>').join('')
     + '</div>';
   $('onPlayers').innerHTML = col('R') + col('B');
+  document.querySelectorAll('#onPlayers [data-move]').forEach(b => b.onclick = () => {      // party leader moves a player to the other team
+    const hm = humans.find(q => q.key === b.dataset.move); if (!hm) return;
+    const t = hm.team === 'R' ? 'B' : 'R';
+    if (humans.filter(q => q.team === t).length >= 4) { onStatus('That team is full'); return; }
+    hm.team = t; if (hm === LOCAL) NET.myTeam = t; refreshLobby();
+  });
+  const isHost = NET.role === 'host';
+  $('onSwitchRow').classList.toggle('hidden', !isHost);
+  $('onTeamNote').classList.toggle('hidden', isHost);
   $('onRoom').textContent = 'ROOM ' + NET.code;
   $('onInfo').textContent = (opts.diff.toUpperCase()) + ' · ' + (opts.len / 60) + ' MIN MATCH · THE COMPUTER FILLS ANY EMPTY SPOTS';
   const me = NET.lobby.find(q => q.k === NET.myKey);
@@ -3404,7 +3415,7 @@ document.querySelectorAll('[data-team]').forEach(b => b.onclick = () => { NET.my
 document.querySelectorAll('[data-team2]').forEach(b => b.onclick = () => {
   const t = b.dataset.team2; NET.myTeam = t;
   if (NET.role === 'host') { if (humans.filter(q => q.team === t && q !== LOCAL).length < 4) { LOCAL.team = t; refreshLobby(); } }
-  else if (NET.hostConn) NET.hostConn.send({ t: 'team', team: t });
+  // guests can't switch: the party leader picks the teams
 });
 $('onCreate').onclick = () => { initAudio(); createRoom(); };
 $('onJoin').onclick = () => { initAudio(); joinRoom($('onCode').value); };
