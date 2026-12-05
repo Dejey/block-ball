@@ -2221,7 +2221,7 @@ function keeperAI(k, dt, t) {
     if (tt > 0 && tt < 1.5) {
       const cz = ball.z + ball.vz * tt - 0.5 * 0.01 * ball.spin * ball.vx * tt * tt * 0.85; let cy = ball.y + ball.vy * tt - 0.5 * G * tt * tt; if (cy < R) cy = R + Math.abs(cy - R) * 0.4;
       const onFrame = Math.abs(cz) < GOAL_HW + 0.5 && cy < GOAL_H + 0.4;
-      const realShot = shotWatch && shotWatch.team !== k.team && hyp(ball.vx, ball.vy, ball.vz) > 7;   // only real shots: passes, crosses, back-passes and rolling balls get collected, never dived at
+      const bsp = hyp(ball.vx, ball.vy, ball.vz), realShot = (shotWatch && shotWatch.team !== k.team && bsp > 7) || (bsp > 13 && lastTouch && lastTouch.team !== k.team);   // shots, plus any hard ball an opponent hits at goal   // only real shots: passes, crosses, back-passes and rolling balls get collected, never dived at
       const changed = k.shotPlan && Math.abs(k.shotPlan.cz - cz) > 0.6 && (k.replans || 0) < 1 && k.shotPlan.t > 0.2;
       if (onFrame && realShot && (!k.shotPlan || changed)) { k.replans = k.shotPlan ? (k.replans || 0) + 1 : 0; planSave(k, tt, cz, cy); }
     }
@@ -2279,17 +2279,17 @@ function keeperAI(k, dt, t) {
   return d > 0.05 ? { vx: dx / d * Math.min(spd, d * 4), vz: dz / d * Math.min(spd, d * 4) } : { vx: 0, vz: 0 };
 }
 const DX = p => p.team === 'R' && myCountry ? countryD(myCountry) : country && p.team === 'R' ? DIFF.normal : D;   // a country's level only changes THEIR players; your teammates stay normal
-function keeperSkill(k) { return clamp((utMode ? 0.66 : country && k.team === 'B' ? D.keeper + 0.08 : myCountry && k.team === 'R' ? countryD(myCountry).keeper + 0.08 : Math.max(D.keeper, 0.72))   /* both keepers equally solid on every difficulty (card ratings still differ in Ultimate Team) */ + ((k.st && k.st.gk) || 75) * 0.012 - 0.9, 0.15, 0.97); }
+function keeperSkill(k) { return clamp((utMode ? 0.7 : country && k.team === 'B' ? Math.max(D.keeper + 0.12, 0.62) : myCountry && k.team === 'R' ? Math.max(countryD(myCountry).keeper + 0.12, 0.62) : Math.max(D.keeper, 0.78))   /* both keepers equally solid on every difficulty (card ratings still differ in Ultimate Team) */ + ((k.st && k.st.gk) || 75) * 0.012 - 0.9, 0.15, 0.97); }
 function planSave(k, tt, cz, cy) {
   const s = k.dirSign, gx = ownGoalX(k.team);
   const reach = Math.abs(cz - k.z), sp2 = hyp(ball.vx, ball.vz);
   const diveSpd = 4.2 + keeperSkill(k) * 4.0;                                  // how fast he gets across (easy 6, normal 6.7, hard 7.3 m/s)
-  const canReach = reach <= 0.95 + diveSpd * Math.max(0, tt - 0.12);
+  const canReach = reach <= 1.2 + diveSpd * Math.max(0, tt - 0.08);                  // quick reflexes at close range
   let pSave;
   // well placed + hit hard = can beat him; anything near him he stops. Difficulty sets how good he is.
   const corner = clamp((reach - 0.7) / 1.5, 0, 1);                       // 0 = near him … 1 = far corner
   if (reach < 0.55 && cy < 2.1) pSave = 0.9 + keeperSkill(k) * 0.12;                                            // straight at him
-  else if (canReach) pSave = 0.4 + keeperSkill(k) * 0.7 - corner * 0.3 - (cy > 1.85 && corner > 0.5 ? 0.12 : 0) - Math.max(0, sp2 - 21) * 0.02;   // corners are still his hardest save, but no free goals
+  else if (canReach) pSave = 0.5 + keeperSkill(k) * 0.6 - corner * 0.25 - (cy > 1.85 && corner > 0.5 ? 0.1 : 0) - Math.max(0, sp2 - 22) * 0.02;   // corners are still his hardest save, but no free goals
   else pSave = 0;                                                                                         // out of reach: he still tries
   const pen = sp && sp.type === 'penalty' && state === 'play' && stateT < 1.5;
   let tz = cz;
