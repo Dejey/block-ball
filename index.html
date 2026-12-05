@@ -1741,7 +1741,7 @@ addEventListener('keydown', e => {
   if (e.code === 'Escape' && state !== 'menu' && state !== 'fulltime' && !reel) togglePause();
   if (e.code === 'Enter' && !$('online').classList.contains('hidden') && document.activeElement === $('onCode')) $('onJoin').click();
   if (e.code === 'KeyC') camMode = (camMode + 1) % 3;
-  if (e.code === 'KeyP' && !watchMode && !reel && !['menu', 'fulltime'].includes(state)) setAuto(!cpuRed);
+  if (e.code === 'KeyP' && !watchMode && !reel && !['menu', 'fulltime'].includes(state)) setAuto(NET.role ? !NET.auto : !cpuRed);
 });
 addEventListener('keyup', e => { K[e.code] = false; });
 // mouse: left click = shoot (hold for power), right click = pass
@@ -1753,7 +1753,13 @@ addEventListener('pointerdown', e => { if (watchMode && !paused && !['replay', '
 addEventListener('keydown', e => { if (state === 'replay' && !reel && NET.role !== 'guest' && !['Escape', 'KeyC', 'KeyP'].includes(e.code)) rpSkip = true; });
 addEventListener('blur', () => { for (const k in K) K[k] = false; if (!NET.role && !watchMode && !reel && state !== 'menu' && state !== 'fulltime' && !paused) togglePause(); });
 function setAuto(on) {
-  if (NET.role) on = false;
+  if (NET.role) {                                   // online: the computer takes over just YOUR player; your friends keep theirs
+    NET.auto = on; if (NET.role === 'host') LOCAL.auto = on;
+    $('autoPlay').classList.toggle('on', on); $('autoPlay').textContent = on ? 'AUTO ●' : 'AUTO';
+    $('autoTag').textContent = 'AUTO PLAY — press P or tap AUTO to take back control'; $('autoTag').classList.toggle('hidden', !on);
+    return;
+  }
+  $('autoTag').textContent = 'AUTO PLAY — press any key to take over';
   cpuRed = on;
   $('autoPlay').classList.toggle('on', on);
   $('autoPlay').textContent = on ? 'AUTO ●' : 'AUTO';
@@ -1968,7 +1974,11 @@ function userControl(inp, dt) {
     }
     if (m === 0 && !owner && !held && p.receiving > 0) { const pb = predictBall(0.4), ddx = pb.x - p.x, ddz = pb.z - p.z, dd = hyp(ddx, ddz); if (dd > 0.3) { mx = ddx / dd; mz = ddz / dd; } }
     const pressing = inp.lob || inp.pass;                                  // PASS or L without the ball = press
-    if (!pressing && owner && owner.team !== p.team && p.tackleCd <= 0 && hyp(ball.x - p.x, ball.z - p.z) < 1.2) standTackle(p, owner, 0.45);   // shoulder challenge
+    if (!pressing && owner && owner.team !== p.team && p.tackleCd <= 0) {
+      const bd = hyp(ball.x - p.x, ball.z - p.z);
+      if (m > 0) { if (bd < 1.0 && state === 'play') standTackle(p, owner, 0.8, true); }   // walk right into the ball: take it off him
+      else if (bd < 1.2) standTackle(p, owner, 0.45);                                  // standing: shoulder challenge
+    }
     if (pressing) {     // press: run at the ball and stand-tackle
       const b = predictBall(0.25), dx = b.x - p.x, dz = b.z - p.z, d = hyp(dx, dz);
       if (m === 0 && d > 0.3) { mx = dx / d; mz = dz / d; }
@@ -2154,24 +2164,24 @@ function segDist(x, y, z, ax, ay, az, bx, by, bz) {
   const u = clamp(((x - ax) * abx + (y - ay) * aby + (z - az) * abz) / L2, 0, 1);
   return hyp(x - (ax + abx * u), y - (ay + aby * u), z - (az + abz * u));
 }
-function standTackle(t, o, base) {
+function standTackle(t, o, base, walk) {
   const isUser = humanCtrl.has(t);
-  t.tackleCd = isUser ? 0.55 : 0.75;
-  setAct(t, 'poke', 0.35);
+  t.tackleCd = walk ? 0.3 : isUser ? 0.55 : 0.75;
+  if (!walk) setAct(t, 'poke', 0.35);
   const reach = hyp(ball.x - t.x, ball.z - t.z), rf = clamp((1.5 - reach) / 0.6, 0.15, 1);     // full chance only when the foot gets there
-  const chance = o.act === 'rainbow' ? 0 : rf * (o.immune > 0 ? base * 0.35 : base) * (o.speed > 6.5 ? 0.85 : 1) * (1 + (t.st.def - 75) * 0.015) * (1 - (o.st.phy - 75) * 0.01);
+  const chance = o.act === 'rainbow' ? 0 : (walk ? 1 : rf) * (o.immune > 0 ? base * (walk ? 0.6 : 0.35) : base) * (o.speed > 6.5 ? 0.85 : 1) * (1 + (t.st.def - 75) * 0.015) * (1 - (o.st.phy - 75) * 0.01);
   if (Math.random() < chance) {
     release(o); o.ctrlCd = 0.35; lastTouch = t; SFX.tap(0.7);
     setExpr(o, 'shock', 1.0, 6); setExpr(t, 'happy', 1.0, 5);
     stats[t.team].tackles++; FX.dust(o.x, o.z, 6); if (isUser) shake = Math.max(shake, 0.06);
-    if (Math.random() < (isUser ? 0.7 : 0.5)) { owner = t; t.dribPh = 0; t.ctrlCd = 0; ball.vy = 0; }   // you come away with it
+    if (walk || Math.random() < (isUser ? 0.7 : 0.5)) { owner = t; t.dribPh = 0; t.ctrlCd = 0; ball.vy = 0; }   // you come away with it
     else {
       let ang = Math.atan2(o.z - t.z, o.x - t.x) + rnd(-0.8, 0.8);
       const og = ownGoalX(t.team); if (Math.cos(ang) * Math.sign(og) > 0.2 && Math.abs(t.x - og) < 16) ang = Math.PI - ang;   // spill it upfield, not at your own net
       ball.vx = Math.cos(ang) * rnd(2.5, 4.5) + t.vx * 0.3; ball.vz = Math.sin(ang) * rnd(2.5, 4.5) + t.vz * 0.3; ball.vy = 0.5; t.ctrlCd = 0.1;
     }
-    if (isUser) toast('TACKLE!', 0.8);
-  } else { t.tackleCd = isUser ? 0.8 : 1.1; if (isUser) SFX.thud(0.25); }
+    if (isUser) toast(walk ? 'STOLEN!' : 'TACKLE!', 0.8);
+  } else { t.tackleCd = walk ? 0.35 : isUser ? 0.8 : 1.1; if (isUser && !walk) SFX.thud(0.25); }
 }
 
 // ============================================================================ AI
@@ -2521,8 +2531,9 @@ function assignControl() {
     if (cpuRed) { LOCAL.player = null; return; }
     singleUserRules(); LOCAL.player = user; humanCtrl.set(user, LOCAL); return;
   }
+  for (const q of humans) if (q.auto) q.player = null;                    // AUTO on: the computer plays that friend's player
   for (const team of ['R', 'B']) {
-    const hs = humans.filter(q => q.team === team);
+    const hs = humans.filter(q => q.team === team && !q.auto);
     if (!hs.length) continue;
     const taken = new Set(), give = (hm, p) => { hm.player = p; taken.add(p); humanCtrl.set(p, hm); };
     let key = null;
@@ -3347,7 +3358,7 @@ function hostConn(conn) {
     } else if (d.t === 'team') {
       // party leader picks the teams: players can't move themselves
     } else if (d.t === 'i') {
-      const hm = humans.find(q => q.key === conn.peer); if (hm) hm.raw = d;
+      const hm = humans.find(q => q.key === conn.peer); if (hm) { hm.raw = d; hm.auto = !!d.au; }
     }
   });
   conn.on('close', () => {
@@ -3436,7 +3447,7 @@ function leaveOnline() {
   for (const c of NET.conns.values()) { try { c.close(); } catch (e) {} }
   try { if (NET.peer) NET.peer.destroy(); } catch (e) {}
   Object.assign(NET, { role: null, peer: null, hostConn: null, started: false, lobby: [], events: [] }); NET.conns.clear();
-  Object.assign(LOCAL, { key: 'host', team: 'R', player: null }); humans = [LOCAL];
+  Object.assign(LOCAL, { key: 'host', team: 'R', player: null, auto: false }); humans = [LOCAL]; NET.auto = false;
   $('autoPlay').classList.remove('hidden');
 }
 $('onCR').onchange = () => { NET.cR = $('onCR').value; refreshLobby(); };
@@ -3447,13 +3458,14 @@ function hostStart() {
   broadcast({ t: 'start', len: opts.len });
   $('online').classList.add('hidden');
   startMatch();
-  $('autoPlay').classList.add('hidden');
+  NET.auto = false; LOCAL.auto = false;
 }
 function startGuestMatch() {
   stopReel(); initAudio(); utMode = false; trainingMode = false; resetDefaultTeams(); applyMode(opts.mode || '5v5');
   myCountry = cById(NET.cR); country = cById(NET.cB); applyCountry(country);
   ['online', 'menu', 'end', 'pause'].forEach(id => $(id).classList.add('hidden'));
-  $('hud').classList.remove('hidden'); $('autoPlay').classList.add('hidden'); $('againBtn').classList.add('hidden');
+  $('hud').classList.remove('hidden'); $('againBtn').classList.add('hidden');
+  NET.auto = false; $('autoPlay').classList.remove('on', 'hidden'); $('autoPlay').textContent = 'AUTO'; $('autoTag').classList.add('hidden');
   so = null; $('shootout').classList.add('hidden'); parts.length = 0;
   for (const p of players) { p.tx = undefined; }
 }
@@ -3524,7 +3536,7 @@ function guestFrame(dt) {
   if ((NET.inT >= 1 / 30 || changed) && NET.hostConn && NET.hostConn.open) {
     NET.inT = 0;
     let bits = 0; BTN.forEach((b, i) => { if (inp[b]) bits |= 1 << i; });
-    try { NET.hostConn.send({ t: 'i', mx: r2(inp.mx), mz: r2(inp.mz), sp: inp.sprint ? 1 : 0, b: bits, pc: NET.pc.slice(), rc: NET.rc.slice() }); } catch (e) {}
+    try { NET.hostConn.send({ t: 'i', mx: r2(inp.mx), mz: r2(inp.mz), sp: inp.sprint ? 1 : 0, b: bits, au: NET.auto ? 1 : 0, pc: NET.pc.slice(), rc: NET.rc.slice() }); } catch (e) {}
   }
   if (!snapTarget) return;
   // glide everything towards where the host says it is (and a little ahead, by its speed)
@@ -4101,7 +4113,7 @@ $('ctBack').onclick = () => { if (ctStep === 'opp') { openCountries('me'); retur
 $('ctQuick').onclick = () => { if (ctStep === 'me') { myCountry = null; openCountries('opp'); return; } country = null; $('countries').classList.add('hidden'); initAudio(); goFull(); startMatch(); };
 $('againBtn').onclick = () => { if (watchMode) { nextWatch(); return; } if (utMode) { toMenu(); openUT('play'); return; } initAudio(); goFull(); if (NET.role === 'host') { $('end').classList.add('hidden'); hostStart(); } else startMatch(); };
 $('resumeBtn').onclick = () => togglePause();
-$('autoPlay').onclick = e => { e.currentTarget.blur(); if (!watchMode) setAuto(!cpuRed); };
+$('autoPlay').onclick = e => { e.currentTarget.blur(); if (!watchMode) setAuto(NET.role ? !NET.auto : !cpuRed); };
 $('quitBtn').onclick = () => { paused = false; $('pause').classList.add('hidden'); if (NET.role) leaveOnline(); toMenu(); };
 $('menuBtn').onclick = () => { if (NET.role) leaveOnline(); toMenu(); $('againBtn').classList.remove('hidden'); $('menuBtn').textContent = 'MENU'; };
 function toMenu() {
@@ -4128,6 +4140,7 @@ window.__bb = {
   get reel() { return { on: reel, state, score, shot: RL.shot, cuts: RL.cuts, slow: RL.slow, clock }; },
   watch: () => startWatch(), get watchInfo() { return { on: watchMode, n: watchN, tally: watchTally, cam: camMode }; },
   ut: { equipBest: () => equipBest(), slotOvr: (c, p) => slotOvr(c, p), club: () => club, load: () => loadClub(), openPack: k => openPack(k), reveal: () => revealNext(), play: i => utPlay(i), tab: t => utTab(t), reset: () => { localStorage.removeItem(UT_KEY); club = null; }, templates: () => TEMPLATES.length, open: t => openUT(t) },
+  fakeHost(on) { NET.role = on ? 'host' : null; if (!on) { LOCAL.auto = false; NET.auto = false; } }, autoBtn() { $('autoPlay').click(); return { net: NET.auto, local: LOCAL.auto, player: LOCAL.player && LOCAL.player.id, tag: $('autoTag').textContent }; },
   net: () => ({ role: NET.role, code: NET.code, humans: humans.map(q => [q.key, q.name, q.team, q.player && q.player.id]), lobby: NET.lobby, started: NET.started }),
   faceCam: id => { camOverride = id ? P[id] : null; },
   get replay() { return rp ? { i: +rp.i.toFixed(1), n: rp.frames.length, goalI: rp.goalI } : null; }, rpLen: () => rpBuf.length,
