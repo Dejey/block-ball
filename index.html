@@ -1290,14 +1290,15 @@ function passTo(p, m, lob) {
 function shotVel(p, charge, aimZ, opt = {}, noisy = true) {
   const gx = atkGoalX(p.team) + p.dirSign * 0.4;
   const k = keeperOf(other(p.team));
-  let tz = aimZ != null && Math.abs(aimZ) > 0.12 ? Math.sign(aimZ) * (1.5 + Math.min(1, Math.abs(aimZ)) * 0.45) : (k.z > ball.z * 0.15 ? -1.75 : 1.75);   // corners, away from the keeper
+  const farSide = Math.abs(ball.z) > 1 ? -Math.sign(ball.z) : (k.z > 0 ? -1 : 1);
+  let tz = aimZ != null && Math.abs(aimZ) > 0.12 ? Math.sign(aimZ) * (1.85 + Math.min(1, Math.abs(aimZ)) * 0.3) : farSide * 2.0;   // corners; no aim = far post
   let ty = opt.ty != null ? opt.ty : 0.3 + charge * 1.45;
   const dist = hyp(gx - ball.x, tz - ball.z);
   const acc = Math.max(0.4, (opt.acc != null ? opt.acc : 1) * (1 + (p.st.sho - 75) * 0.02));
   const over = Math.max(0, charge - 0.92) * 9;
   if (noisy) {
     const spread = (0.25 + 0.045 * dist) / acc + over * 0.8;
-    tz += rnd(-1, 1) * spread * 0.8; ty += rnd(-0.4, 1) * spread * 0.45 + over * 0.6;
+    tz += rnd(-1, 1) * spread * 0.6; ty += rnd(-0.4, 1) * spread * 0.45 + over * 0.6;
   } else ty += over * 0.6;
   const speed = opt.speed || (14 + charge * 12 + (p.st.sho - 75) * 0.06);
   const T = dist / speed;
@@ -2286,7 +2287,7 @@ function aiCarrier(p, dt) {
     const angOk = Math.abs(p.z) < 8.5;
     if (dG < (reel ? 18 : 13) && angOk && Math.random() < (dG < 8.5 ? 0.6 : reel ? 0.45 : 0.22) + (press < 1.6 ? 0.12 : 0)) {
       const k = keeperOf(other(p.team));
-      const far = k.z > ball.z * 0.15 ? -1 : 1, side = Math.random() < 0.8 ? far : -far;   // usually the side he isn't covering
+      const far = Math.abs(ball.z) > 1 ? -Math.sign(ball.z) : (k.z > 0 ? -1 : 1), side = Math.random() < 0.8 ? far : -far;   // usually the far post
       shoot(p, rnd(0.45, 0.95), side * rnd(0.7, 1), { acc: DX(p).shot }); return { vx: p.vx * 0.5, vz: p.vz * 0.5 };
     }
     if (Math.abs(p.x - gx) < 7 && Math.abs(p.z) > 6.5 && Math.random() < 0.6) {
@@ -2328,7 +2329,7 @@ function aiTaker(p, dt) {
   const dx = sx - p.x, dz = sz - p.z, d = hyp(dx, dz);
   if (d > 0.15) return { vx: dx / d * Math.min(5, d * 3), vz: dz / d * Math.min(5, d * 3) };
   p.yaw = Math.atan2(sp.z - p.z, sp.x - p.x);
-  if (humanCtrl.has(p)) return { vx: 0, vz: 0 };   // a human takes this set piece
+  if (humanCtrl.has(p) && stateT <= 6) return { vx: 0, vz: 0 };   // a human takes this set piece (unless they are idle)
   const wait = type === 'kickoff' ? 1.2 : type === 'penalty' ? 2.0 : 1.4;
   if (stateT < wait) return { vx: 0, vz: 0 };
   if (type === 'penalty') shoot(p, rnd(0.5, 0.9), rnd() > 0.5 ? rnd(0.5, 1) : -rnd(0.5, 1), { acc: 1.5 });
@@ -2440,16 +2441,16 @@ function planSave(k, tt, cz, cy) {
   const canReach = reach <= 1.2 + diveSpd * Math.max(0, tt - 0.08);                  // quick reflexes at close range
   let pSave;
   // well placed + hit hard = can beat him; anything near him he stops. Difficulty sets how good he is.
-  const corner = clamp((reach - 0.7) / 1.5, 0, 1);                       // 0 = near him … 1 = far corner
+  const corner = clamp((reach - 0.7) / 1.3, 0, 1);                       // 0 = near him … 1 = far corner
   if (reach < 0.55 && cy < 2.1) pSave = 0.9 + keeperSkill(k) * 0.12;                                            // straight at him
-  else if (canReach) pSave = 0.5 + keeperSkill(k) * 0.6 - corner * 0.25 - (cy > 1.85 && corner > 0.5 ? 0.1 : 0) - Math.max(0, sp2 - 22) * 0.02;   // corners are still his hardest save, but no free goals
+  else if (canReach) pSave = 0.55 + keeperSkill(k) * 0.5 - corner * 0.45 - clamp((Math.abs(cz) - 1.3) / 0.9, 0, 1) * 0.3 - (cy > 1.85 && corner > 0.5 ? 0.1 : 0) - Math.max(0, sp2 - 22) * 0.02;   // corners are still his hardest save, but no free goals
   else pSave = 0;                                                                                         // out of reach: he still tries
   const pen = sp && sp.type === 'penalty' && state === 'play' && stateT < 1.5;
   let tz = cz;
   if (pen) { if (Math.random() < 0.3) k.penGuess = Math.sign(cz) || 1; const g = k.penGuess || 0;   // reads the taker ~40% of the time
     pSave = (Math.sign(cz) === g && Math.abs(cz) < 2.2) ? 0.76 : (g === 0 && Math.abs(cz) < 0.8 ? 0.8 : 0.03); tz = g ? g * 1.6 : 0; }
   const save = Math.random() < clamp(pSave, 0, 0.98);
-  if (!pen && !save && pSave > 0) tz = cz - Math.sign(cz - k.z || 1) * rnd(0.8, 1.15);       // right way… just not quite far enough (a real miss now that his dive covers its height)
+  if (!pen && !save && pSave > 0) tz = cz - Math.sign(cz - k.z || 1) * rnd(1.25, 1.6);       // right way… just not quite far enough (a real miss now that his dive covers its height)
   k.shotPlan = { save, t: tt, cz, cy };
   k.pendDive = null;
   if (Math.abs(tz - k.z) > 0.5 || cy > 1.95) {
@@ -2509,7 +2510,9 @@ function step(dt, inp) {
   for (const p of players) {
     p.ctrlCd -= dt; p.tackleCd -= dt; p.immune = (p.immune || 0) - dt; p.skillCd = (p.skillCd || 0) - dt; p.receiving = (p.receiving || 0) - dt; p.attackBall = (p.attackBall || 0) - dt;
     const hm = humanCtrl.get(p);
-    if (hm && (p.role === 'gk' || (state !== 'goal' && state !== 'fulltime'))) {
+    const afk = hm && (state === 'kickoff' || state === 'setpiece') && sp && sp.taker === p && stateT > 6;
+    if (afk) want[p.id] = p.role === 'gk' ? keeperAI(p, dt, t) : aiOutfield(p, dt, stateT);
+    else if (hm && (p.role === 'gk' || (state !== 'goal' && state !== 'fulltime'))) {
       user = p;
       want[p.id] = p.role === 'gk' ? keeperUser(p, hm.inp, dt, t) : userControl(hm.inp, dt);
     } else if (trainingMode && p === P.B3 && trainDef !== 'active') want[p.id] = trainDefender(p, dt);
@@ -2517,6 +2520,7 @@ function step(dt, inp) {
   }
   if (LOCAL.player) user = LOCAL.player;
   lastInp = LOCAL.inp || lastInp;
+  step.lastWant = want;
   stepMove(dt, want);
 }
 // single player rules — who you control (unless Auto Play is on):
@@ -4214,6 +4218,7 @@ window.__bb = {
   watch: () => startWatch(), get watchInfo() { return { on: watchMode, n: watchN, tally: watchTally, cam: camMode }; },
   ut: { equipBest: () => equipBest(), slotOvr: (c, p) => slotOvr(c, p), club: () => club, load: () => loadClub(), openPack: k => openPack(k), reveal: () => revealNext(), play: i => utPlay(i), tab: t => utTab(t), reset: () => { localStorage.removeItem(UT_KEY); club = null; }, templates: () => TEMPLATES.length, open: t => openUT(t) },
   partyTest: { hello: (key, name, cid) => { const sent = []; const c = { peer: key, open: true, on(ev, f) { this['_' + ev] = f; }, send(m) { sent.push(m); }, close() { this.open = false; if (this._close) this._close(); } }; hostConn(c); c._data({ t: 'hello', name, cid }); return { sent, c }; }, list: () => humans.map(q => q.name + (q === LOCAL ? '*' : '')), kick: name => { const q = humans.find(x => x.name === name); if (q) kickHuman(q.key); }, banned: () => [...NET.banned], age: (name, ms) => { const q = humans.find(x => x.name === name); if (q) q.seen -= ms; }, guest: m => { guestData(m); return $('onStatus').textContent; } },
+  dbg() { return { taker: sp && sp.taker && sp.taker.id, spType: sp && sp.type, hc: [...humanCtrl.keys()].map(p => p.id), stateT, want: step.lastWant }; },
   get camLook() { return [+cam.t.x.toFixed(1), +cam.t.z.toFixed(1)]; },
   fakeHost(on) { NET.role = on ? 'host' : null; if (!on) { LOCAL.auto = false; NET.auto = false; } }, autoBtn() { $('autoPlay').click(); return { net: NET.auto, local: LOCAL.auto, player: LOCAL.player && LOCAL.player.id, tag: $('autoTag').textContent }; },
   net: () => ({ role: NET.role, code: NET.code, humans: humans.map(q => [q.key, q.name, q.team, q.player && q.player.id]), lobby: NET.lobby, started: NET.started }),
