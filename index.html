@@ -171,6 +171,15 @@
     letter-spacing: 1px; opacity: 0; transition: opacity .25s, transform .25s; pointer-events: none; white-space: nowrap; max-width: 90vw; overflow: hidden; text-overflow: ellipsis; z-index: 4; }
   #commBox.show { opacity: 1; transform: translate(-50%, 0); } #commBox.big { border-left-color: #ff4b3e; color: #ffe14d; }
   @media (max-height: 520px), (max-width: 760px) { #commBox { top: 44px; font-size: 10px; padding: 4px 9px; } }
+  #chatBox { position: fixed; left: 12px; bottom: 120px; width: min(380px, 62vw); z-index: 25; pointer-events: none; display: none; font-size: 13px; text-align: left; }
+  body.online #chatBox { display: block; }
+  #chatLog div { background: #0d1117c8; padding: 3px 8px; margin-top: 3px; color: #fff; text-shadow: 1px 1px 0 #000; transition: opacity .8s; overflow-wrap: anywhere; font-weight: 700; }
+  #chatLog div.old { opacity: 0; } #chatBox.open #chatLog div.old { opacity: .8; } #chatLog div.sys { color: #ffcf2e; font-style: italic; }
+  #chatIn { display: none; width: 100%; box-sizing: border-box; pointer-events: auto; font: inherit; font-size: 14px; padding: 7px 9px; background: #0d1117f0; color: #fff; border: 2px solid #ffcf2e; margin-top: 5px; outline: none; }
+  #chatBox.open #chatIn { display: block; }
+  #chatBtn { position: fixed; top: 60px; right: 16px; z-index: 25; display: none; font-size: 18px; padding: 4px 10px; }
+  body.online #chatBtn { display: block; }
+  @media (max-height: 520px), (max-width: 760px) { #chatBox { bottom: 150px; font-size: 11px; width: min(300px, 55vw); } #chatBtn { top: 56px; } }
   .mv.kick { background: #8a2020; } .mv.kick:hover { background: #b02a2a; }
   .mv { font: inherit; font-size: 9px; background: #2c3442; color: #fff; border: 2px solid #0d0f14; padding: 2px 6px; margin-left: 6px; cursor: pointer; pointer-events: auto; }
   .topBack { position: fixed; top: 14px; left: 14px; z-index: 30; background: #2c3442; pointer-events: auto; }
@@ -324,6 +333,8 @@
 
 <div class="lb" id="lbT"></div><div class="lb" id="lbB"></div>
 <div id="scorerCard" class="hidden"><canvas id="scFace" width="10" height="10"></canvas><div class="scTxt"><div id="scTop">⚽ GOAL</div><div id="scName"></div><div id="scSub"></div></div></div>
+<div id="chatBox"><div id="chatLog"></div><input id="chatIn" maxlength="80" autocomplete="off" placeholder="Say something… (Enter = send, Esc = close)"></div>
+<button id="chatBtn" class="btn" title="Chat">💬</button>
 <div id="reelTag"><span class="rdot"></span><span id="reelTxt">HIGHLIGHTS</span></div>
 <div id="replayTag" class="hidden"><span class="rdot"></span>REPLAY<small>tap or press any key to skip</small></div>
 <div id="skillsUI" class="overlay hidden">
@@ -1887,6 +1898,8 @@ function updateShootoutHUD() {
 // ============================================================================ input
 const K = {}, prev = {};
 addEventListener('keydown', e => {
+  if (e.target && e.target.id === 'chatIn') { if (e.code === 'Enter' || e.code === 'NumpadEnter') { e.preventDefault(); chatSend(); } else if (e.code === 'Escape') { e.preventDefault(); chatOpen(false); } return; }
+  if (NET.role && !chat.open && (e.code === 'KeyT' || e.code === 'Enter') && !(e.target && /INPUT|TEXTAREA|SELECT/.test(e.target.tagName))) { e.preventDefault(); chatOpen(true); return; }
   if (['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.code)) e.preventDefault();
   K[e.code] = true;
   // only block Ctrl + a GAME key (e.g. Ctrl+D bookmark, Ctrl+S save, Ctrl+P print). Refresh, tab switching etc. stay free.
@@ -1903,7 +1916,7 @@ addEventListener('mouseup', e => { if (e.button === 0) K.Mouse0 = false; if (e.b
 renderer.domElement.addEventListener('contextmenu', e => e.preventDefault());
 addEventListener('pointerdown', () => { if (state === 'replay' && NET.role !== 'guest') rpSkip = true; });
 addEventListener('pointerdown', e => { if (watchMode && !paused && !['replay', 'fulltime', 'menu'].includes(state) && !(e.target.closest && e.target.closest('.overlay'))) togglePause(); });   // clean Watch Mode screen: tap to get the menu
-addEventListener('keydown', e => { if (state === 'replay' && !reel && NET.role !== 'guest' && !['Escape', 'KeyC', 'KeyP'].includes(e.code)) rpSkip = true; });
+addEventListener('keydown', e => { if (state === 'replay' && !reel && !chat.open && NET.role !== 'guest' && !['Escape', 'KeyC', 'KeyP'].includes(e.code)) rpSkip = true; });
 addEventListener('blur', () => { for (const k in K) K[k] = false; if (!NET.role && !watchMode && !reel && state !== 'menu' && state !== 'fulltime' && !paused) togglePause(); });
 function autoTagFade(on) {          // the "AUTO PLAY — ..." banner goes away by itself after 5 s (AUTO button still shows it's on)
   clearTimeout(autoTagFade.h);
@@ -1952,7 +1965,7 @@ if (TOUCH) {
     if (state === 'menu' || paused || !$('end').classList.contains('hidden')) return;
     for (const t of e.changedTouches) {
       if (e.type === 'touchstart') {
-        if (t.target.closest && t.target.closest('button')) continue;              // buttons handle themselves
+        if (t.target.closest && t.target.closest('button, #chatBox')) continue;    // buttons (and the chat box) handle themselves
         if (T.id == null && t.clientX < innerWidth * 0.55) { T.id = t.identifier; T.ox = t.clientX; T.oy = t.clientY; joy.style.left = T.ox + 'px'; joy.style.top = T.oy + 'px'; joy.style.display = 'block'; $('joyHint').style.display = 'none'; }
       } else if (t.identifier === T.id) {
         if (e.type === 'touchmove') {
@@ -1964,7 +1977,7 @@ if (TOUCH) {
         } else { T.id = null; T.mx = T.mz = 0; T.joySprint = false; knob.style.transform = ''; joy.style.display = 'none'; }
       }
     }
-    if (e.cancelable && !(e.target.closest && e.target.closest('.overlay, #autoPlay, #trainUI'))) e.preventDefault();
+    if (e.cancelable && !(e.target.closest && e.target.closest('.overlay, #autoPlay, #trainUI, #chatBox, #chatBtn'))) e.preventDefault();
   };
   for (const ev of ['touchstart', 'touchmove', 'touchend', 'touchcancel']) addEventListener(ev, onTouch, { passive: false });
   const bind = (id, down, up) => {
@@ -3441,6 +3454,7 @@ function updateAimLine() {
   }
 }
 function render(dt) {
+  document.body.classList.toggle('online', !!NET.role);
   document.body.classList.toggle('cine', (state === 'goal' || state === 'replay') && !paused);
   document.body.classList.toggle('watching', watchMode && !paused && state !== 'fulltime');
   $('replayTag').classList.toggle('hidden', state !== 'replay');
@@ -3546,9 +3560,14 @@ function hostConn(conn) {
       if (humans.filter(q => q.team === team).length >= teamCap()) team = other(team);
       if (humans.filter(q => q.team === team).length >= teamCap()) { refuse({ t: 'full', started: false }); return; }   // 1 V 1 is for two players
       const hm = { key: conn.peer, cid, name, team, raw: null, pv: {}, inp: null, player: null, seen: performance.now() };
-      humans.push(hm); NET.conns.set(conn.peer, conn); refreshLobby(); toast(hm.name + ' JOINED', 1.5);
+      humans.push(hm); NET.conns.set(conn.peer, conn); refreshLobby(); toast(hm.name + ' JOINED', 1.5); chatSys(hm.name + ' joined the party');
     } else if (d.t === 'team') {
       // party leader picks the teams: players can't move themselves
+    } else if (d.t === 'chat') {
+      const hm = humans.find(q => q.key === conn.peer); if (!hm) return;
+      const now = performance.now(); if (now - (hm.chatT || 0) < 600) return; hm.chatT = now;
+      const m = chatClean(d.m); if (!m) return;
+      chatAdd(hm.name, m, hm.team); broadcast({ t: 'chat', n: hm.name, m, tm: hm.team });
     } else if (d.t === 'i') {
       const hm = humans.find(q => q.key === conn.peer); if (hm) { hm.raw = d; hm.auto = !!d.au; }
     }
@@ -3556,7 +3575,7 @@ function hostConn(conn) {
   conn.on('close', () => {
     const hm = humans.find(q => q.key === conn.peer);
     NET.conns.delete(conn.peer);
-    if (hm) { humans = humans.filter(q => q !== hm); refreshLobby(); toast(hm.name + ' LEFT', 1.5); }
+    if (hm) { humans = humans.filter(q => q !== hm); refreshLobby(); toast(hm.name + ' LEFT', 1.5); chatSys(hm.name + ' left'); }
   });
 }
 const is1v1 = () => (opts.mode || '5v5') === '1v1';
@@ -3570,18 +3589,41 @@ function enforce1v1() {                 // 1 V 1: the two players are always on 
   NET.myTeam = LOCAL.team;
   return changed;
 }
+// ============================================================================ online chat
+const chat = { open: false, last: 0 };
+function chatClean(s) { return String(s || '').replace(/[\u0000-\u001f\u007f]/g, '').trim().slice(0, 80); }
+function chatAdd(name, msg, team, sys) {
+  const el = document.createElement('div');
+  if (sys) { el.className = 'sys'; el.textContent = msg; }
+  else { const b = document.createElement('b'); b.textContent = name + ': '; b.style.color = team === 'B' ? '#6fb4ff' : team === 'R' ? '#ff6b5e' : '#ffcf2e'; el.appendChild(b); el.appendChild(document.createTextNode(msg)); }
+  const log = $('chatLog'); log.appendChild(el); while (log.children.length > 8) log.removeChild(log.firstChild);
+  setTimeout(() => el.classList.add('old'), 9000);
+  try { SFX.tap(0.25); } catch (e) {}
+}
+function chatSys(msg) { if (NET.role !== 'host') return; chatAdd('', msg, null, true); broadcast({ t: 'chat', sys: 1, m: msg }); }
+function chatOpen(on) {
+  chat.open = on; $('chatBox').classList.toggle('open', on);
+  if (on) { for (const k in K) K[k] = false; $('chatIn').value = ''; setTimeout(() => $('chatIn').focus(), 0); } else $('chatIn').blur();
+}
+function chatSend() {
+  const m = chatClean($('chatIn').value); chatOpen(false);
+  if (!m || !NET.role) return;
+  const now = performance.now(); if (now - chat.last < 700) return; chat.last = now;
+  if (NET.role === 'host') { chatAdd(LOCAL.name, m, LOCAL.team); broadcast({ t: 'chat', n: LOCAL.name, m, tm: LOCAL.team }); }
+  else { try { NET.hostConn.send({ t: 'chat', m }); } catch (e) {} }          // the host stamps your name on it and sends it to everyone
+}
 function partyAlive(hm) { const c = NET.conns.get(hm.key); return !!(c && c.open) && !(hm.pings && performance.now() - hm.seen > 6000); }
 function dropHuman(hm, silent) {
   humans = humans.filter(q => q !== hm);
   const c = NET.conns.get(hm.key); NET.conns.delete(hm.key); if (c) { try { c.close(); } catch (e) {} }
   if (NET.role === 'host') refreshLobby();
-  if (!silent) toast(hm.name + ' LEFT', 1.5);
+  if (!silent) { toast(hm.name + ' LEFT', 1.5); chatSys(hm.name + ' left'); }
 }
 function kickHuman(key) {                // party leader removes someone (and they can't just rejoin)
   const hm = humans.find(q => q.key === key); if (!hm || hm === LOCAL) return;
   NET.banned.add(hm.name); if (hm.cid) NET.banned.add('#' + hm.cid);
   const c = NET.conns.get(key); if (c) { try { c.send({ t: 'kicked' }); } catch (e) {} NET.conns.delete(key); setTimeout(() => { try { c.close(); } catch (e) {} }, 300); }
-  humans = humans.filter(q => q !== hm); refreshLobby(); toast(hm.name + ' WAS REMOVED', 1.5);
+  humans = humans.filter(q => q !== hm); refreshLobby(); toast(hm.name + ' WAS REMOVED', 1.5); chatSys(hm.name + ' was removed by the party leader');
 }
 setInterval(() => {                       // friends who closed their tab without saying bye
   if (NET.role !== 'host') return;
@@ -3666,6 +3708,7 @@ function guestData(d) {
   if (d.t === 'lobby') { NET.lobby = d.list; opts.diff = d.diff; opts.len = d.len; opts.mode = d.mode || '5v5'; opts.offside = d.off !== false; NET.cR = d.cR || ''; NET.cB = d.cB || ''; NET.code = d.code || NET.code; renderLobby(); }
   else if (d.t === 'start') { opts.len = d.len; startGuestMatch(); }
   else if (d.t === 's') applySnap(d);
+  else if (d.t === 'chat') { if (d.sys) chatAdd('', chatClean(d.m), null, true); else chatAdd(String(d.n || 'FRIEND').slice(0, 12), chatClean(d.m), d.tm === 'B' ? 'B' : 'R'); }
   else if (d.t === 'kicked' || d.t === 'nametaken') {
     leaveOnline(); $('onStart').classList.remove('hidden'); $('onLobby').classList.add('hidden');
     if ($('menu').classList.contains('hidden') && state !== 'menu') { toMenu(); $('menu').classList.add('hidden'); $('online').classList.remove('hidden'); }
@@ -3678,7 +3721,7 @@ function leaveOnline() {
   try { if (NET.hostConn) NET.hostConn.close(); } catch (e) {}
   for (const c of NET.conns.values()) { try { c.close(); } catch (e) {} }
   try { if (NET.peer) NET.peer.destroy(); } catch (e) {}
-  clearInterval(NET.pingT);
+  clearInterval(NET.pingT); chatOpen(false); $('chatLog').innerHTML = '';
   Object.assign(NET, { role: null, peer: null, hostConn: null, started: false, lobby: [], events: [] }); NET.conns.clear();
   Object.assign(LOCAL, { key: 'host', team: 'R', player: null, auto: false }); humans = [LOCAL]; NET.auto = false;
   $('autoPlay').classList.remove('hidden');
@@ -4373,6 +4416,7 @@ $('ctBack').onclick = () => { if (ctStep === 'opp') { openCountries('me'); retur
 $('ctQuick').onclick = () => { if (ctStep === 'me') { myCountry = null; openCountries('opp'); return; } country = null; $('countries').classList.add('hidden'); initAudio(); goFull(); startMatch(); };
 $('againBtn').onclick = () => { if (watchMode) { nextWatch(); return; } if (utMode) { toMenu(); openUT('play'); return; } initAudio(); goFull(); if (NET.role === 'host') { $('end').classList.add('hidden'); hostStart(); } else startMatch(); };
 $('resumeBtn').onclick = () => togglePause();
+$('chatBtn').onclick = e => { e.currentTarget.blur(); chatOpen(!chat.open); };
 $('autoPlay').onclick = e => { e.currentTarget.blur(); if (!watchMode) setAuto(NET.role ? !NET.auto : !cpuRed); };
 $('quitBtn').onclick = () => { paused = false; $('pause').classList.add('hidden'); if (NET.role) leaveOnline(); toMenu(); };
 $('menuBtn').onclick = () => { if (NET.role) leaveOnline(); toMenu(); $('againBtn').classList.remove('hidden'); $('menuBtn').textContent = 'MENU'; };
@@ -4400,6 +4444,7 @@ window.__bb = {
   get reel() { return { on: reel, state, score, shot: RL.shot, cuts: RL.cuts, slow: RL.slow, clock }; },
   watch: () => startWatch(), get watchInfo() { return { on: watchMode, n: watchN, tally: watchTally, cam: camMode }; },
   ut: { equipBest: () => equipBest(), slotOvr: (c, p) => slotOvr(c, p), club: () => club, load: () => loadClub(), openPack: k => openPack(k), reveal: () => revealNext(), play: i => utPlay(i), tab: t => utTab(t), reset: () => { localStorage.removeItem(UT_KEY); club = null; }, templates: () => TEMPLATES.length, open: t => openUT(t) },
+  chatSend: m => { $('chatIn').value = m; chatSend(); }, get chatLog() { return [...$('chatLog').children].map(e => e.textContent); },
   partyTest: { hello: (key, name, cid) => { const sent = []; const c = { peer: key, open: true, on(ev, f) { this['_' + ev] = f; }, send(m) { sent.push(m); }, close() { this.open = false; if (this._close) this._close(); } }; hostConn(c); c._data({ t: 'hello', name, cid }); return { sent, c }; }, list: () => humans.map(q => q.name + (q === LOCAL ? '*' : '')), kick: name => { const q = humans.find(x => x.name === name); if (q) kickHuman(q.key); }, banned: () => [...NET.banned], age: (name, ms) => { const q = humans.find(x => x.name === name); if (q) q.seen -= ms; }, guest: m => { guestData(m); return $('onStatus').textContent; } },
   dbg() { return { taker: sp && sp.taker && sp.taker.id, spType: sp && sp.type, hc: [...humanCtrl.keys()].map(p => p.id), stateT, want: step.lastWant }; },
   comm: (kind, id, team) => comm(kind, id ? P[id] : null, team), get commText() { return $('commBox').textContent; },
