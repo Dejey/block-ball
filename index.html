@@ -186,6 +186,14 @@
   body.watching #autoTag, body.watching #help, body.watching #bars, body.watching #carrier, body.watching #ptag, body.watching .htag,
   body.watching #radar, body.watching #autoPlay, body.watching #prompt, body.watching #touchUI { display: none !important; }
   body.watching { cursor: none; }
+  body.reel #menu { background: radial-gradient(ellipse at center, #0b111926 0%, #0b111966 55%, #0b1119d9 100%); }
+  body.reel #scorerCard, body.reel #replayTag, body.reel #touchUI, body.reel #autoTag, body.reel #radar, body.reel #carrier, body.reel #ptag, body.reel .htag { display: none !important; }
+  #reelTag { position: fixed; left: 14px; bottom: 12px; z-index: 21; pointer-events: none; display: none; font-family: 'Press Start 2P', monospace; font-size: 10px; color: #fff;
+    background: #0d1117cc; padding: 7px 10px; border-left: 4px solid #ff4b3e; letter-spacing: 1px; text-shadow: 1px 1px 0 #000; }
+  #reelTag .rdot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: #ff4b3e; margin-right: 7px; animation: rblink 1s steps(2) infinite; }
+  #reelTag.goal { border-left-color: #ffcf2e; color: #ffcf2e; }
+  body.reel #reelTag { display: block; } body.reel.hideReelTag #reelTag { display: none; }
+  @media (max-height: 520px), (max-width: 760px) { #reelTag { top: 8px; bottom: auto; left: 8px; font-size: 7px; padding: 5px 7px; } }
   #autoTag.watch { background: #7a3fc4cc; top: 100px; }
   #autoTag { position: absolute; top: 64px; right: 16px; font-size: 13px; font-weight: 800; background: #2fa84acc; padding: 4px 10px; letter-spacing: 1px; }
   #help { position: absolute; bottom: 8px; left: 12px; font-size: 12px; color: #fffd; text-shadow: 1px 1px 0 #000; line-height: 1.5; }
@@ -307,6 +315,7 @@
 
 <div class="lb" id="lbT"></div><div class="lb" id="lbB"></div>
 <div id="scorerCard" class="hidden"><canvas id="scFace" width="10" height="10"></canvas><div class="scTxt"><div id="scTop">⚽ GOAL</div><div id="scName"></div><div id="scSub"></div></div></div>
+<div id="reelTag"><span class="rdot"></span><span id="reelTxt">HIGHLIGHTS</span></div>
 <div id="replayTag" class="hidden"><span class="rdot"></span>REPLAY<small>tap or press any key to skip</small></div>
 <div id="skillsUI" class="overlay hidden">
   <button class="btn topBack" data-backfor="skBack">← BACK</button>
@@ -1045,7 +1054,7 @@ let AC = null, master = null, crowdGain = null, noiseBuf = null;
 function initAudio() {
   if (AC) { if (AC.state === 'suspended') AC.resume(); return; }
   try { AC = new (window.AudioContext || window.webkitAudioContext)(); } catch (e) { return; }
-  master = AC.createGain(); master.gain.value = 0.7; master.connect(AC.destination);
+  master = AC.createGain(); master.gain.value = reel ? 0.18 : 0.7; master.connect(AC.destination);
   noiseBuf = AC.createBuffer(1, AC.sampleRate * 2, AC.sampleRate);
   const d = noiseBuf.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
   const src = AC.createBufferSource(); src.buffer = noiseBuf; src.loop = true;
@@ -1303,6 +1312,7 @@ function applyMode(mode) {          // takes players off the pitch for 1v1 / tra
 }
 function curMode() { return trainingMode ? 'training' : utMode ? '5v5' : opts.mode || '5v5'; }
 function startMatch() {
+  stopReel();
   setTimeout(() => refreshSigns(), 0);
   if (NET.role) { myCountry = cById(NET.cR); country = cById(NET.cB); }                      // online: the countries the host picked in the lobby
   else if (watchMode || utMode || trainingMode) { country = null; myCountry = null; }
@@ -1446,11 +1456,12 @@ function onGoal(team) {
 }
 function updateScore() { $('sR').textContent = score.R; $('sB').textContent = score.B; }
 function fullTime() {
-  if (score.R === score.B && !so) { startShootout(); return; }     // level? → penalty shootout
+  if (score.R === score.B && !so && !reel) { startShootout(); return; }     // level? → penalty shootout
   finishMatch(score.R > score.B ? 'R' : score.B > score.R ? 'B' : null, '');
 }
 function finishMatch(w, pens) {
   state = 'fulltime'; stateT = 0; prompt(null); owner = null; held = null;
+  if (reel) { setTimeout(() => { if (reel && state === 'fulltime') startReel(); }, 2500); return; }   // menu reel: straight into the next one
   SFX.whistle(0.22); setTimeout(() => SFX.whistle(0.22), 350); setTimeout(() => SFX.whistle(1.1), 700); setTimeout(() => { SFX.roar(); SFX.applause(); }, 900);
   for (const p of players) {
     if (!w) setExpr(p, 'happy', 99, 9);
@@ -1495,6 +1506,71 @@ function nextWatch() {
   $('autoPlay').classList.add('hidden'); $('autoTag').classList.add('watch'); watchTag();
 }
 function startWatch() { watchMode = true; watchN = 0; watchTally = { R: 0, B: 0, D: 0 }; initAudio(); nextWatch(); toast('SIT BACK AND WATCH 🍿 · ESC = MENU', 2.6); }
+// ============================================================================ menu highlight reel
+// Behind the main menu the computer plays itself while a TV director cuts between angles — wide, low tracking, chase cam,
+// end-on goal cam, drone — with slow motion on skill moves, big shots and keeper dives, then the usual goal show + replay.
+let reel = false;
+const RL = { shot: 0, t: 0, len: 5, focus: null, focusT: 0, ang: 0, cuts: 0, slow: 1, last: '' };
+const REEL_SLOW = { spin: 1, stepover: 1, dragback: 1, elastico: 1, rainbow: 1, bike: 1, volley: 1, header: 1, dive: 1, spinjump: 1, backflip: 1, slide: 1 };
+function reelVol() { if (master) master.gain.value = reel ? 0.18 : 0.7; }
+function startReel() {
+  if (NET.role) return;
+  reel = true; document.body.classList.add('reel');
+  if (!utMode) resetDefaultTeams();
+  applyMode('5v5'); setTeamLabels();
+  resetStats(); parts.length = 0; timers = []; so = null;
+  D = DIFF.hard; score = { R: 0, B: 0 }; clock = 150;
+  user = P.R7; cpuRed = true; autoLock = true;
+  RL.shot = 0; RL.t = 0; RL.len = 4; RL.focus = null; RL.focusT = 0; RL.slow = 1;
+  reelVol(); resetPositions('R'); kickoff('R', true);
+}
+function stopReel() {
+  if (!reel) return;
+  reel = false; document.body.classList.remove('reel', 'cine'); cpuRed = false; autoLock = false; RL.slow = 1; reelVol();
+  for (const p of players) { p.act = null; p.down = 0; p.charge = 0; p.expr = 'neutral'; p.exprT = 0; }
+  rp = null; goalInfo = null; timers = [];
+}
+// how fast the reel runs right now: slow motion for skill moves near the ball, keeper dives and rockets at goal
+function reelRate() {
+  const bsp = hyp(ball.vx, ball.vy, ball.vz);
+  let slow = 1, f = null;
+  for (const p of players) if (p.act && REEL_SLOW[p.act] && hyp(p.x - ball.x, p.z - ball.z) < 3.5) { slow = p.act === 'dive' ? 0.4 : 0.5; f = p; break; }
+  if (!f && bsp > 15 && !owner && !held && Math.abs(ball.x) > GL - 14 && Math.sign(ball.vx) === Math.sign(ball.x)) slow = 0.45;   // a rocket heading for goal
+  if (f && f !== RL.focus && RL.focusT <= 0) { RL.focus = f; RL.focusT = 1.6; }
+  RL.slow += (slow - RL.slow) * 0.2;
+  return RL.slow;
+}
+function reelCam(dt, look) {
+  RL.t += dt; RL.focusT -= dt; RL.ang += dt * 0.25;
+  const near = Math.abs(ball.x) > GL - 13 && state === 'play', gs = Math.sign(ball.x) || 1;
+  let want = RL.shot;
+  if (RL.focus && RL.focusT > 0) want = 5;                                  // skill-move / dive close-up
+  else if (near && (owner ? TEAMS[owner.team].dir === gs : Math.sign(ball.vx) === gs)) want = 3;   // attack: end-on goal cam
+  else if (RL.shot === 5 || RL.shot === 3 || RL.t > RL.len) {               // time for a new angle
+    const pool = [0, 1, 2, 4, 0, 2].filter(s => s !== RL.shot);
+    want = pool[Math.floor(Math.random() * pool.length)]; RL.len = rnd(3.5, 6);
+  }
+  if (want !== RL.shot) { RL.shot = want; RL.t = 0; RL.cuts++; }
+  const bx = clamp(look.x, -(GL - 3), GL - 3), bz = look.z, c = owner || held;
+  let P2, T2, tau = 0.12;
+  switch (RL.shot) {
+    case 1: { const s = c ? TEAMS[c.team].dir : (Math.sign(ball.vx) || 1); P2 = new THREE.Vector3(ball.x - s * 4.5, 1.3, ball.z + 6.5); T2 = new THREE.Vector3(ball.x + s * 1.5, 0.9, ball.z); tau = 0.1; break; }   // low tracking
+    case 2: { const p = c || players.reduce((a, q) => hyp(q.x - ball.x, q.z - ball.z) < hyp(a.x - ball.x, a.z - ball.z) ? q : a); const fy = Math.atan2(p.vz, p.vx), fw = hyp(p.vx, p.vz) > 1 ? fy : p.yaw;
+      RL.cy = RL.cy == null ? fw : RL.cy + wrapA(fw - RL.cy) * Math.min(1, dt * 2);
+      P2 = new THREE.Vector3(p.x - Math.cos(RL.cy) * 4.8, 2.3, p.z - Math.sin(RL.cy) * 4.8); T2 = new THREE.Vector3(p.x + Math.cos(RL.cy) * 5, 0.8, p.z + Math.sin(RL.cy) * 5); tau = 0.12; break; }   // chase cam
+    case 3: P2 = new THREE.Vector3(gs * (GL + GOAL_D + 3.5), 2.4, clamp(ball.z * 0.35, -3, 3)); T2 = new THREE.Vector3(ball.x, Math.max(0.6, ball.y * 0.8), ball.z); tau = 0.1; break;   // behind the net
+    case 4: P2 = new THREE.Vector3(bx + Math.cos(RL.ang) * 9, 13, bz + Math.sin(RL.ang) * 9); T2 = new THREE.Vector3(bx, 0, bz); tau = 0.3; break;   // drone
+    case 5: { const p = RL.focus, ry = p.root.position.y, a0 = (p.yaw || 0) + 1.1; P2 = new THREE.Vector3(p.x + Math.cos(a0) * 3.4, ry + 1.25, p.z + Math.sin(a0) * 3.4); T2 = new THREE.Vector3(p.x, ry + 0.9, p.z); tau = 0.07; break; }   // close-up
+    default: P2 = new THREE.Vector3(bx * 0.85, 8.5, bz * 0.3 + 15.5); T2 = new THREE.Vector3(bx, 0.4, bz * 0.8 - 1); tau = 0.3;   // TV wide
+  }
+  return { P2, T2, tau, seg: 200 + RL.cuts };
+}
+function reelTag() {
+  const t = $('reelTxt'), tag = $('reelTag'), g = state === 'goal' || state === 'replay';
+  tag.classList.toggle('goal', g);
+  const txt = (state === 'replay' ? '↺ REPLAY · ' : state === 'goal' ? '⚽ GOAL! · ' : 'HIGHLIGHTS · ') + redName() + ' ' + score.R + '–' + score.B + ' ' + oppName();
+  if (txt !== RL.last) { t.textContent = txt; RL.last = txt; }
+}
 function stopWatch() { watchMode = false; clearTimeout(watchT); autoLock = false; $('autoPlay').classList.remove('hidden'); $('autoTag').classList.remove('watch'); $('autoTag').textContent = 'AUTO PLAY — press any key to take over'; }
 
 // ============================================================================ penalty shootout (tie breaker)
@@ -1617,11 +1693,11 @@ addEventListener('keydown', e => {
   if (['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.code)) e.preventDefault();
   K[e.code] = true;
   // only block Ctrl + a GAME key (e.g. Ctrl+D bookmark, Ctrl+S save, Ctrl+P print). Refresh, tab switching etc. stay free.
-  if (e.ctrlKey && state !== 'menu' && ['KeyA', 'KeyD', 'KeyS', 'KeyE', 'KeyQ', 'KeyJ', 'KeyK', 'KeyL', 'KeyP', 'KeyC', 'Space'].includes(e.code)) e.preventDefault();
-  if (e.code === 'Escape' && state !== 'menu' && state !== 'fulltime') togglePause();
+  if (e.ctrlKey && state !== 'menu' && !reel && ['KeyA', 'KeyD', 'KeyS', 'KeyE', 'KeyQ', 'KeyJ', 'KeyK', 'KeyL', 'KeyP', 'KeyC', 'Space'].includes(e.code)) e.preventDefault();
+  if (e.code === 'Escape' && state !== 'menu' && state !== 'fulltime' && !reel) togglePause();
   if (e.code === 'Enter' && !$('online').classList.contains('hidden') && document.activeElement === $('onCode')) $('onJoin').click();
   if (e.code === 'KeyC') camMode = (camMode + 1) % 3;
-  if (e.code === 'KeyP' && !watchMode && !['menu', 'fulltime'].includes(state)) setAuto(!cpuRed);
+  if (e.code === 'KeyP' && !watchMode && !reel && !['menu', 'fulltime'].includes(state)) setAuto(!cpuRed);
 });
 addEventListener('keyup', e => { K[e.code] = false; });
 // mouse: left click = shoot (hold for power), right click = pass
@@ -1630,8 +1706,8 @@ addEventListener('mouseup', e => { if (e.button === 0) K.Mouse0 = false; if (e.b
 renderer.domElement.addEventListener('contextmenu', e => e.preventDefault());
 addEventListener('pointerdown', () => { if (state === 'replay' && NET.role !== 'guest') rpSkip = true; });
 addEventListener('pointerdown', e => { if (watchMode && !paused && !['replay', 'fulltime', 'menu'].includes(state) && !(e.target.closest && e.target.closest('.overlay'))) togglePause(); });   // clean Watch Mode screen: tap to get the menu
-addEventListener('keydown', e => { if (state === 'replay' && NET.role !== 'guest' && !['Escape', 'KeyC', 'KeyP'].includes(e.code)) rpSkip = true; });
-addEventListener('blur', () => { for (const k in K) K[k] = false; if (!NET.role && !watchMode && state !== 'menu' && state !== 'fulltime' && !paused) togglePause(); });
+addEventListener('keydown', e => { if (state === 'replay' && !reel && NET.role !== 'guest' && !['Escape', 'KeyC', 'KeyP'].includes(e.code)) rpSkip = true; });
+addEventListener('blur', () => { for (const k in K) K[k] = false; if (!NET.role && !watchMode && !reel && state !== 'menu' && state !== 'fulltime' && !paused) togglePause(); });
 function setAuto(on) {
   if (NET.role) on = false;
   cpuRed = on;
@@ -1699,7 +1775,7 @@ if (TOUCH) {
     const up = e => { e.preventDefault(); b.classList.remove('down'); T.pick = 0; };
     b.addEventListener('touchend', up, { passive: false }); b.addEventListener('touchcancel', up, { passive: false });
   });
-  bind('tbPause', () => { if (state !== 'menu' && state !== 'fulltime') togglePause(); }, () => {});
+  bind('tbPause', () => { if (state !== 'menu' && state !== 'fulltime' && !reel) togglePause(); }, () => {});
   const checkRotate = () => $('rotate').classList.toggle('hidden', innerWidth >= innerHeight);
   addEventListener('resize', checkRotate); checkRotate();
 }
@@ -1708,7 +1784,7 @@ const rc = $('radar').getContext('2d');
 const v3 = new THREE.Vector3();
 let lastCarrier = '';
 function updateFCHud() {
-  const show = !['menu', 'fulltime', 'replay'].includes(state);          // replays are clean: no rings, tags or banners
+  const show = !reel && !['menu', 'fulltime', 'replay'].includes(state);          // replays are clean: no rings, tags or banners
   ring.visible = show && !cpuRed && state !== 'goal';
   $('bars').style.visibility = state === 'replay' ? 'hidden' : '';
   if (ring.visible) ring.position.set(user.x, 0.025, user.z);
@@ -2132,7 +2208,7 @@ function aiCarrier(p, dt) {
   if (p.decT <= 0) {
     p.decT = DX(p).react + rnd(0, 0.25);
     const angOk = Math.abs(p.z) < 8.5;
-    if (dG < 13 && angOk && Math.random() < (dG < 8.5 ? 0.6 : 0.22) + (press < 1.6 ? 0.12 : 0)) {
+    if (dG < (reel ? 18 : 13) && angOk && Math.random() < (dG < 8.5 ? 0.6 : reel ? 0.45 : 0.22) + (press < 1.6 ? 0.12 : 0)) {
       const k = keeperOf(other(p.team));
       shoot(p, rnd(0.45, 0.95), k.z > 0 ? -rnd(0.4, 1) : rnd(0.4, 1), { acc: DX(p).shot }); return { vx: p.vx * 0.5, vz: p.vz * 0.5 };
     }
@@ -2150,7 +2226,7 @@ function aiCarrier(p, dt) {
     p.trickT = (p.trickT || 0) - dt;
     if (p.trickT <= 0) {
       p.trickT = 0.3;
-      if (Math.random() < (watchMode ? 0.5 : 0.06)) { doSkill(p, p.speed > 5 && press > 1.8 && Math.random() < 0.3 ? ['rainbow', 1] : smartSkill(p)); p.skillCd += watchMode ? 0.4 : 2.2; }
+      if (Math.random() < (watchMode || reel ? 0.5 : 0.06)) { doSkill(p, p.speed > 5 && press > 1.8 && Math.random() < 0.3 ? ['rainbow', 1] : smartSkill(p)); p.skillCd += watchMode || reel ? 0.4 : 2.2; }
     }
   }
   let dx = gx - s * 3 - p.x, dz = clamp(p.z * 0.55, -4, 4) - p.z;
@@ -2279,7 +2355,7 @@ function keeperAI(k, dt, t) {
   return d > 0.05 ? { vx: dx / d * Math.min(spd, d * 4), vz: dz / d * Math.min(spd, d * 4) } : { vx: 0, vz: 0 };
 }
 const DX = p => p.team === 'R' && myCountry ? countryD(myCountry) : country && p.team === 'R' ? DIFF.normal : D;   // a country's level only changes THEIR players; your teammates stay normal
-function keeperSkill(k) { return clamp((utMode ? 0.7 : country && k.team === 'B' ? Math.max(D.keeper + 0.12, 0.62) : myCountry && k.team === 'R' ? Math.max(countryD(myCountry).keeper + 0.12, 0.62) : Math.max(D.keeper, 0.78))   /* both keepers equally solid on every difficulty (card ratings still differ in Ultimate Team) */ + ((k.st && k.st.gk) || 75) * 0.012 - 0.9, 0.15, 0.97); }
+function keeperSkill(k) { return clamp((reel ? 0.12 : utMode ? 0.7 : country && k.team === 'B' ? Math.max(D.keeper + 0.12, 0.62) : myCountry && k.team === 'R' ? Math.max(countryD(myCountry).keeper + 0.12, 0.62) : Math.max(D.keeper, 0.78))   /* both keepers equally solid on every difficulty (card ratings still differ in Ultimate Team) */ + ((k.st && k.st.gk) || 75) * 0.012 - 0.9, 0.15, 0.97); }
 function planSave(k, tt, cz, cy) {
   const s = k.dirSign, gx = ownGoalX(k.team);
   const reach = Math.abs(cz - k.z), sp2 = hyp(ball.vx, ball.vz);
@@ -2987,11 +3063,13 @@ function updateCamera(dt) {
     T2 = new THREE.Vector3(clamp(lk.x, -(GL - 2), GL - 2), 0.4, fz * 0.8 - 1.2);
     if (state === 'setpiece' && sp && sp.type === 'penalty') { const s = Math.sign(sp.x); P2 = new THREE.Vector3(sp.x - s * 6, 3.2, 1.5); T2 = new THREE.Vector3(s * GL, 1, 0); }
   }
+  let reelSeg = null;
+  if (reel && ['play', 'kickoff', 'setpiece', 'stoppage', 'fulltime'].includes(state)) { const r = reelCam(dt, look); P2 = r.P2; T2 = r.T2; tau = r.tau; reelSeg = r.seg; }
   if (camOverride && camOverride.at) { P2 = new THREE.Vector3(...camOverride.at); T2 = new THREE.Vector3(...camOverride.look); tau = 0.05; }
   else if (camOverride) { P2 = faceCam(camOverride, false); T2 = faceTarget(camOverride, false); tau = 0.05; }   // test hook: look at one face
   const a = 1 - Math.exp(-dt / tau);
   const seg = state === 'replay' ? 10 + (rp && rp.i > rp.goalI - 40 ? 1 : 0) : state === 'goal' ? (stateT < 1.3 ? 0 : stateT < 3.3 ? 1 : stateT < 4.1 ? 2 : stateT < 4.7 ? 3 : 4)
-    : (state === 'shootout' && so) ? 100 + (so.kicks.R.length * 20 + so.kicks.B.length) * 2 + (so.phase === 'result' && so.t > 0.7 ? 1 : 0) : -1;
+    : reelSeg != null ? reelSeg : (state === 'shootout' && so) ? 100 + (so.kicks.R.length * 20 + so.kicks.B.length) * 2 + (so.phase === 'result' && so.t > 0.7 ? 1 : 0) : -1;
   const cut = seg !== cam.seg && (seg > 0 || (seg === 0 && state === 'goal'));
   cam.seg = seg;
   if (cut) { cam.p.copy(P2); cam.t.copy(T2); } else { cam.p.lerp(P2, a); cam.t.lerp(T2, a); }
@@ -3008,9 +3086,10 @@ let acc = 0, last = performance.now();
 function frame(now) {
   requestAnimationFrame(frame);
   let dt = Math.min(0.05, (now - last) / 1000); last = now;
+  if (reel && NET.role) { stopReel(); state = 'menu'; resetPositions('R'); placeBall(0, 0); }
   if (NET.role === 'guest') { guestFrame(dt); render(dt); return; }
   if (!paused) {
-    if (state !== 'menu') { acc += dt * (state === 'goal' && stateT < 0.7 ? 0.3 : 1); while (acc >= DT) { snapPrev(); step(DT, readInput()); acc -= DT; } }   // slow-mo as it hits the net
+    if (state !== 'menu') { acc += dt * (state === 'goal' && stateT < 0.7 ? 0.3 : 1) * (reel && state !== 'goal' && state !== 'replay' ? reelRate() : 1); while (acc >= DT) { snapPrev(); step(DT, readInput()); acc -= DT; } }   // slow-mo as it hits the net
     else { for (const p of players) p.yaw += wrapA(Math.atan2(-p.z, -p.x) * 0 + (p.team === 'R' ? 0 : Math.PI) - p.yaw) * 0.05; }
   }
   if (NET.role === 'host' && NET.started) { NET.sendT += dt; if (NET.sendT >= 0.05) { NET.sendT = 0; broadcast(snapshot()); } }
@@ -3158,6 +3237,7 @@ function render(dt) {
   updateCrowd(dt);
   clouds.forEach(c => { c.position.x += dt * 0.15; if (c.position.x > 90) c.position.x = -90; });
   updateCamera(dt);
+  if (reel) { reelTag(); document.body.classList.toggle('hideReelTag', $('menu').classList.contains('hidden')); }
   // HUD
   if (state !== 'menu') {
     const s = Math.ceil(clock); const m90 = Math.min(5400, Math.floor((opts.len - clock) / opts.len * 5400)); $('clock').textContent = state === 'shootout' || so ? 'PENS' : Math.floor(m90 / 60) + ':' + String(m90 % 60).padStart(2, '0');
@@ -3317,7 +3397,7 @@ function hostStart() {
   $('autoPlay').classList.add('hidden');
 }
 function startGuestMatch() {
-  initAudio(); utMode = false; trainingMode = false; resetDefaultTeams(); applyMode(opts.mode || '5v5');
+  stopReel(); initAudio(); utMode = false; trainingMode = false; resetDefaultTeams(); applyMode(opts.mode || '5v5');
   myCountry = cById(NET.cR); country = cById(NET.cB); applyCountry(country);
   ['online', 'menu', 'end', 'pause'].forEach(id => $(id).classList.add('hidden'));
   $('hud').classList.remove('hidden'); $('autoPlay').classList.add('hidden'); $('againBtn').classList.add('hidden');
@@ -3355,7 +3435,7 @@ function playEvent(e) {
 // ---- friend: show what the host sends, smoothly
 let snapTarget = null, friendNames = {};
 function applySnap(s) {
-  if (state === 'menu' && s.st !== 'menu') startGuestMatch();
+  if ((state === 'menu' || reel) && s.st !== 'menu') startGuestMatch();
   state = s.st; stateT = s.sT; clock = s.cl; score.R = s.sc[0]; score.B = s.sc[1]; updateScore();
   $('pause').classList.toggle('hidden', !s.pz && $('pause').dataset.local !== '1');
   snapTarget = s; NET.snapAt = performance.now();
@@ -3970,6 +4050,7 @@ $('autoPlay').onclick = e => { e.currentTarget.blur(); if (!watchMode) setAuto(!
 $('quitBtn').onclick = () => { paused = false; $('pause').classList.add('hidden'); if (NET.role) leaveOnline(); toMenu(); };
 $('menuBtn').onclick = () => { if (NET.role) leaveOnline(); toMenu(); $('againBtn').classList.remove('hidden'); $('menuBtn').textContent = 'MENU'; };
 function toMenu() {
+  stopReel();
   if (watchMode) stopWatch();
   if (country || myCountry) { country = null; myCountry = null; applyCountry(null); }
   if (trainingMode) stopTraining();
@@ -3979,6 +4060,7 @@ function toMenu() {
   $('hud').classList.add('hidden'); $('end').classList.add('hidden'); $('menu').classList.remove('hidden');
   resetPositions('R'); placeBall(0, 0);
   for (const p of players) { p.expr = 'neutral'; p.exprT = 0; }
+  startReel();
 }
 toMenu();
 $('loading').classList.add('hidden');
@@ -3987,6 +4069,7 @@ requestAnimationFrame(frame);
 // ============================================================================ test hooks
 const __bbP = id => P[id];
 window.__bb = {
+  get reel() { return { on: reel, state, score, shot: RL.shot, cuts: RL.cuts, slow: RL.slow, clock }; },
   watch: () => startWatch(), get watchInfo() { return { on: watchMode, n: watchN, tally: watchTally, cam: camMode }; },
   ut: { equipBest: () => equipBest(), slotOvr: (c, p) => slotOvr(c, p), club: () => club, load: () => loadClub(), openPack: k => openPack(k), reveal: () => revealNext(), play: i => utPlay(i), tab: t => utTab(t), reset: () => { localStorage.removeItem(UT_KEY); club = null; }, templates: () => TEMPLATES.length, open: t => openUT(t) },
   net: () => ({ role: NET.role, code: NET.code, humans: humans.map(q => [q.key, q.name, q.team, q.player && q.player.id]), lobby: NET.lobby, started: NET.started }),
