@@ -180,6 +180,16 @@
   #chatBtn { position: fixed; top: 60px; right: 16px; z-index: 25; display: none; font-size: 18px; padding: 4px 10px; }
   body.online #chatBtn { display: block; }
   @media (max-height: 520px), (max-width: 760px) { #chatBox { bottom: 150px; font-size: 11px; width: min(300px, 55vw); } #chatBtn { top: 56px; } }
+  #cardBanner, #subBanner { position: absolute; left: 50%; transform: translate(-50%, -10px); opacity: 0; transition: opacity .25s, transform .25s; pointer-events: none; z-index: 5;
+    background: #0d1117ee; padding: 8px 14px; font-weight: 900; letter-spacing: 1px; font-size: 15px; display: flex; align-items: center; gap: 10px; white-space: nowrap; }
+  #cardBanner { top: 96px; } #subBanner { top: 140px; border: 2px solid #2fa84a; }
+  #cardBanner.show, #subBanner.show { opacity: 1; transform: translate(-50%, 0); }
+  .cb-card { display: inline-block; width: 18px; height: 26px; border: 2px solid #0008; } .cb-card.y { background: #ffd21f; } .cb-card.r { background: #e2231a; }
+  .sb-in { color: #4ee06a; } .sb-out { color: #ff5a4c; }
+  @media (max-height: 520px), (max-width: 760px) { #cardBanner, #subBanner { font-size: 11px; padding: 5px 9px; } #cardBanner { top: 70px; } #subBanner { top: 104px; } }
+  .pxi { display: inline-block; width: 1em; height: 1em; background-size: contain; background-repeat: no-repeat; background-position: center; image-rendering: pixelated; vertical-align: -0.14em; font-style: normal; }
+  #chatEmoji { display: none; gap: 3px; margin-top: 4px; pointer-events: auto; flex-wrap: wrap; } #chatBox.open #chatEmoji { display: flex; }
+  #chatEmoji button { font-size: 18px; background: #0d1117e0; border: 2px solid #3a4150; color: #fff; padding: 2px 6px; cursor: pointer; line-height: 1.2; }
   .mv.kick { background: #8a2020; } .mv.kick:hover { background: #b02a2a; }
   .mv { font: inherit; font-size: 9px; background: #2c3442; color: #fff; border: 2px solid #0d0f14; padding: 2px 6px; margin-left: 6px; cursor: pointer; pointer-events: auto; }
   .topBack { position: fixed; top: 14px; left: 14px; z-index: 30; background: #2c3442; pointer-events: auto; }
@@ -253,6 +263,8 @@
   <div id="autoTag" class="hidden">AUTO PLAY — press any key to take over</div>
   <div id="goalBanner">GOAL!</div>
   <div id="commBox"></div>
+  <div id="cardBanner"></div>
+  <div id="subBanner"></div>
   <div id="prompt" class="hidden"></div>
   <div id="bars"><div id="lbl"><span>POWER</span><span id="pname">#7</span></div><div class="bar pow"><i id="pow"></i></div></div>
   <div id="help">WASD move · SHIFT sprint · RIGHT CLICK or J pass / press · LEFT CLICK or K shoot (hold) / tackle · L lob · I through · Q slide · E skill · 1–4 your moves · C camera · ESC pause</div>
@@ -271,15 +283,15 @@
   <div class="logo">BLOCK BALL</div>
   <div class="sub">5-A-SIDE BLOCKY FOOTBALL</div>
   <div class="mgrid">
-    <button class="mt play" id="playBtn"><i>⚽</i><b>PLAY</b><small>WORLD TOUR — PICK YOUR COUNTRY &amp; OPPONENT</small></button>
-    <button class="mt" id="onlineBtn" style="--c:#2f74e0"><i>🌐</i><b>PLAY ONLINE</b><small>WITH FRIENDS</small></button>
-    <button class="mt" id="utBtn" style="--c:#c9971c"><i>🃏</i><b>ULTIMATE TEAM</b><small>CARDS · PACKS · SQUAD</small></button>
-    <button class="mt" id="trainBtn" style="--c:#e8732a"><i>🎯</i><b>TRAINING</b><small>PRACTISE YOUR SKILLS</small></button>
-    <button class="mt" id="watchBtn" style="--c:#7a3fc4"><i>📺</i><b>WATCH MODE</b><small>THE GAME PLAYS ITSELF</small></button>
-    <button class="mt" id="skillsBtn" style="--c:#a07ae8"><i>🌀</i><b>SKILLS</b><small>SHOP · EQUIP · KEYS</small></button>
-    <button class="mt" id="settingsBtn" style="--c:#3b4454"><i>⚙️</i><b>SETTINGS</b><small id="menuSummary">NORMAL · 3 MIN</small></button>
+    <button class="mt play" id="playBtn"><i data-px="ball"></i><b>PLAY</b><small>WORLD TOUR — PICK YOUR COUNTRY &amp; OPPONENT</small></button>
+    <button class="mt" id="onlineBtn" style="--c:#2f74e0"><i data-px="globe"></i><b>PLAY ONLINE</b><small>WITH FRIENDS</small></button>
+    <button class="mt" id="utBtn" style="--c:#c9971c"><i data-px="card"></i><b>ULTIMATE TEAM</b><small>CARDS · PACKS · SQUAD</small></button>
+    <button class="mt" id="trainBtn" style="--c:#e8732a"><i data-px="target"></i><b>TRAINING</b><small>PRACTISE YOUR SKILLS</small></button>
+    <button class="mt" id="watchBtn" style="--c:#7a3fc4"><i data-px="tv"></i><b>WATCH MODE</b><small>THE GAME PLAYS ITSELF</small></button>
+    <button class="mt" id="skillsBtn" style="--c:#a07ae8"><i data-px="swirl"></i><b>SKILLS</b><small>SHOP · EQUIP · KEYS</small></button>
+    <button class="mt" id="settingsBtn" style="--c:#3b4454"><i data-px="gear"></i><b>SETTINGS</b><small id="menuSummary">NORMAL · 3 MIN</small></button>
   </div>
-  <button class="btn hidden" id="installBtn" style="margin-top:12px;background:#e8a321">📲 INSTALL APP</button>
+  <button class="btn hidden" id="installBtn" style="margin-top:12px;background:#e8a321">INSTALL APP</button>
   <div class="sub hidden" id="installHelp" style="margin:8px 0 0;max-width:520px;line-height:1.5;color:#ffcf2e"></div>
 </div>
 <div id="settingsUI" class="overlay hidden">
@@ -304,7 +316,7 @@
     <button class="btn" data-map="park">PARK</button><button class="btn" data-map="arena">ARENA</button><button class="btn" data-map="snow">SNOW</button><button class="btn" data-map="beach">BEACH</button></div>
   <div class="opts"><span>FIELD</span>
     <button class="btn" data-field="small">SMALL</button><button class="btn" data-field="normal">NORMAL</button><button class="btn" data-field="big">BIG</button><button class="btn" data-field="huge">HUGE</button></div>
-  <div class="opts" style="margin-top:12px"><button class="btn" id="ctrlBtn">🎮 CONTROLS</button><button class="btn" id="setBack" style="background:#2fa84a">DONE</button></div>
+  <div class="opts" style="margin-top:12px"><button class="btn" id="ctrlBtn"><i data-px="pad"></i> CONTROLS</button><button class="btn" id="setBack" style="background:#2fa84a">DONE</button></div>
   <div id="ctrlBox" class="hidden">
   <div class="touchkeys">
     <b>LEFT THUMB</b><span>drag anywhere on the left to run (push far = sprint)</span>
@@ -334,21 +346,21 @@
 </div>
 
 <div class="lb" id="lbT"></div><div class="lb" id="lbB"></div>
-<div id="scorerCard" class="hidden"><canvas id="scFace" width="10" height="10"></canvas><div class="scTxt"><div id="scTop">⚽ GOAL</div><div id="scName"></div><div id="scSub"></div></div></div>
-<div id="chatBox"><div id="chatLog"></div><input id="chatIn" maxlength="80" autocomplete="off" placeholder="Say something… (Enter = send, Esc = close)"></div>
-<button id="chatBtn" class="btn" title="Chat">💬</button>
+<div id="scorerCard" class="hidden"><canvas id="scFace" width="10" height="10"></canvas><div class="scTxt"><div id="scTop">GOAL</div><div id="scName"></div><div id="scSub"></div></div></div>
+<div id="chatBox"><div id="chatLog"></div><input id="chatIn" maxlength="80" autocomplete="off" placeholder="Say something… (Enter = send, Esc = close)"><div id="chatEmoji"></div></div>
+<button id="chatBtn" class="btn" title="Chat"><i data-px="chat"></i></button>
 <div id="reelTag"><span class="rdot"></span><span id="reelTxt">HIGHLIGHTS</span></div>
 <div id="replayTag" class="hidden"><span class="rdot"></span>REPLAY<small>tap or press any key to skip</small></div>
 <div id="skillsUI" class="overlay hidden">
   <button class="btn topBack" data-backfor="skBack">← BACK</button>
-  <div class="uthead"><div class="logo" style="font-size:30px">SKILLS</div><div id="skCoins" class="coins">🪙 0</div></div>
+  <div class="uthead"><div class="logo" style="font-size:30px">SKILLS</div><div id="skCoins" class="coins">0</div></div>
   <div class="sub" style="margin:6px 0">YOUR 4 EQUIPPED MOVES · TAP A SLOT, THEN EQUIP A MOVE INTO IT · TAP A KEY TO CHANGE IT</div>
   <div id="skSlots"></div>
   <div id="skGrid" class="tiles"></div>
   <div class="sub" style="margin:10px 0 2px">WIN MATCHES TO EARN COINS (ULTIMATE TEAM PAYS MOST) · SPRINT + AUTO KEY = RAINBOW FLICK ONCE YOU OWN IT</div>
   <div class="opts"><button class="btn" id="skReset">RESET KEYS</button><button class="btn" id="skBack">BACK</button></div>
 </div>
-<div id="trainUI" class="hidden"><div class="trH">🎯 TRAINING</div><div class="trDef">DEFENDER <span id="trDefBtns"><button data-tdef="off">OFF</button><button data-tdef="still">STILL</button><button data-tdef="passive">PASSIVE</button><button data-tdef="active">ACTIVE</button></span></div><div id="trList"></div><div class="trF">T change defender · R reset ball · ESC menu</div></div>
+<div id="trainUI" class="hidden"><div class="trH"><i data-px="target"></i> TRAINING</div><div class="trDef">DEFENDER <span id="trDefBtns"><button data-tdef="off">OFF</button><button data-tdef="still">STILL</button><button data-tdef="passive">PASSIVE</button><button data-tdef="active">ACTIVE</button></span></div><div id="trList"></div><div class="trF">T change defender · R reset ball · ESC menu</div></div>
 <div id="countries" class="overlay hidden">
   <button class="btn topBack" id="ctBackTop">← BACK</button>
   <div class="logo" style="font-size:30px">WORLD TOUR</div>
@@ -358,8 +370,8 @@
 </div>
 <div id="ut" class="overlay hidden">
   <button class="btn topBack" data-backfor="utBack">← BACK</button>
-  <div class="uthead"><div class="logo" style="font-size:40px">ULTIMATE BLOCK</div><div id="utCoins" class="coins">🪙 0</div></div>
-  <div class="opts uttabs"><button class="btn sel" data-ut="squad">SQUAD</button><button class="btn" data-ut="shop">SHOP</button><button class="btn" data-ut="club">MY CARDS</button><button class="btn" data-ut="play" style="background:#2fa84a">▶ PLAY MATCH</button></div>
+  <div class="uthead"><div class="logo" style="font-size:40px">ULTIMATE BLOCK</div><div id="utCoins" class="coins">0</div></div>
+  <div class="opts uttabs"><button class="btn sel" data-ut="squad">SQUAD</button><button class="btn" data-ut="shop">SHOP</button><button class="btn" data-ut="club">MY CARDS</button><button class="btn" data-ut="play" style="background:#2fa84a"><i data-px="play"></i> PLAY MATCH</button></div>
   <div id="utBody"></div>
   <button class="btn" id="utBack" style="margin-top:10px">BACK</button>
 </div>
@@ -404,6 +416,7 @@
 <div id="pause" class="overlay hidden">
   <div class="logo" style="font-size:64px">PAUSED</div>
   <button class="btn big" id="resumeBtn">RESUME</button>
+  <button class="btn" id="subBtn" style="margin-top:16px">SUBSTITUTION</button>
   <button class="btn" id="quitBtn" style="margin-top:16px">QUIT TO MENU</button>
 </div>
 
@@ -788,7 +801,7 @@ const booth = (() => {
   for (const s of [-1, 1]) add(0.3, y0 + 0.3, 0.3, shellM, s * (W / 2 - 0.3), -y0 / 2, -Dp / 2 + 0.3);   // legs down into the stand
   add(W, 0.8, 0.15, shellM, 0, 0.4, Dp / 2);                                       // front panel…
   const sc = document.createElement('canvas'); sc.width = 256; sc.height = 32; const sg = sc.getContext('2d');
-  sg.fillStyle = '#12151c'; sg.fillRect(0, 0, 256, 32); sg.fillStyle = '#ffcf2e'; sg.font = 'bold 22px monospace'; sg.textAlign = 'center'; sg.textBaseline = 'middle'; sg.fillText('🎙 COMMENTARY', 128, 17);
+  sg.fillStyle = '#12151c'; sg.fillRect(0, 0, 256, 32); sg.fillStyle = '#ffcf2e'; sg.font = 'bold 22px monospace'; sg.textAlign = 'center'; sg.textBaseline = 'middle'; sg.fillText('COMMENTARY', 128, 17);
   const st = new THREE.CanvasTexture(sc); st.magFilter = THREE.NearestFilter;
   const sign = new THREE.Mesh(new THREE.PlaneGeometry(3.4, 0.42), new THREE.MeshBasicMaterial({ map: st })); sign.position.set(0, 0.42, Dp / 2 + 0.08); g.add(sign);   // …with its sign
   add(W + 0.3, 0.12, 0.12, trimM, 0, H, Dp / 2 + 0.12);                             // yellow trim
@@ -833,6 +846,55 @@ const booth = (() => {
   };
 })();
 // ---- matchday dressing: TV camera crews, photographers, dugouts with subs + managers, big screens, floodlights
+// ============================================================================ pixel icons (in place of emoji)
+const PX_PAL = { k: '#15181e', w: '#ffffff', y: '#ffcf2e', Y: '#c9971c', r: '#e2231a', b: '#2d6fe0', g: '#2fa84a', s: '#9aa3ae', S: '#5a6270', p: '#a07ae8', P: '#5b3a9e', o: '#e8732a', n: '#9a6436', N: '#5e3a1e', c: '#8fd3ff' };
+const PX = {
+  ball: ['..kkkk..', '.kwwwwk.', 'kwwkkwwk', 'kwkkkkwk', 'kwwkkwwk', 'kwkwwkwk', '.kwwwwk.', '..kkkk..'],
+  globe: ['..kkkk..', '.kbggbk.', 'kbgggbbk', 'kbbgbbbk', 'kbbbggbk', 'kbggggbk', '.kbbgbk.', '..kkkk..'],
+  card: ['.kkkkkk.', '.kyyyyk.', '.kyYYyk.', '.kyYYyk.', '.kyyyyk.', '.kYyyYk.', '.kyyyyk.', '.kkkkkk.'],
+  target: ['..rrrr..', '.rwwwwr.', 'rwwrrwwr', 'rwrwwrwr', 'rwrwwrwr', 'rwwrrwwr', '.rwwwwr.', '..rrrr..'],
+  tv: ['.k....k.', '..k..k..', 'kkkkkkkk', 'kccccssk', 'kccccswk', 'kccccssk', 'kkkkkkkk', '.k....k.'],
+  swirl: ['..pppp..', '.p....p.', 'p..pp..p', 'p.p..p.p', 'p.p.pp.p', 'p..p...p', '.p....p.', '..pppp..'],
+  gear: ['.s.ss.s.', '.ssssss.', 'ssS..Sss', '.s....s.', '.s....s.', 'ssS..Sss', '.ssssss.', '.s.ss.s.'],
+  pad: ['........', '.kkkkkk.', 'kssssssk', 'kswsssrk', 'kwwwsrsk', 'kswsssgk', '.kk..kk.', '........'],
+  coin: ['..kkkk..', '.kyyyyk.', 'kyyYYyyk', 'kyYyyyyk', 'kyYyyyyk', 'kyyYYyyk', '.kyyyyk.', '..kkkk..'],
+  mic: ['...kk...', '..kssk..', '..kssk..', '..kssk..', '.k.kk.k.', '..kkkk..', '....k...', '...kkk..'],
+  chat: ['.kkkkkk.', 'kwwwwwwk', 'kwkwkwkk', 'kwwwwwwk', '.kkkkwk.', '....kk..', '........', '........'],
+  play: ['.k......', '.kk.....', '.kwk....', '.kwwk...', '.kwwk...', '.kwk....', '.kk.....', '.k......'],
+  cross: ['rr....rr', '.rr..rr.', '..rrrr..', '...rr...', '..rrrr..', '.rr..rr.', 'rr....rr', '........'],
+  check: ['........', '.......g', '......gg', 'g....gg.', 'gg..gg..', '.gggg...', '..gg....', '........'],
+  box: ['kkkkkkk.', 'k.....k.', 'k.....k.', 'k.....k.', 'k.....k.', 'k.....k.', 'kkkkkkk.', '........'],
+  gift: ['..r..r..', '...rr...', 'yyyrryyy', 'rrrrrrrr', '.yyrryy.', '.yyrryy.', '.yyrryy.', '.yyrryy.'],
+  bolt: ['....yy..', '...yy...', '..yy....', '.yyyyy..', '...yy...', '..yy....', '.yy.....', 'y.......'],
+  spark: ['...y....', '...y..y.', '.yyyyy..', '...y....', '.y.y....', '....y.y.', '.....yy.', '....y.y.'],
+  phone: ['..kkkk..', '..kcck..', '..kcck..', '..kcck..', '..kcck..', '..kkkk..', '..kwwk..', '..kkkk..'],
+  trophy: ['yyyyyyyy', 'y.yyyy.y', 'y.yyyy.y', '.yyyyyy.', '..yyyy..', '...yy...', '..YYYY..', '.YYYYYY.'],
+  boot: ['........', '..kk....', '..kk....', '..kk....', '..kkkk..', '..kkkkkk', '..wwwwww', '........'],
+  back: ['..k.....', '.kk.....', 'kkkkkkk.', '.kk....k', '..k....k', '.......k', '..kkkkkk', '........'],
+  turn: ['..kkkk..', '.k....k.', 'k......k', 'k....kkk', 'kkk....k', 'k......k', '.k....k.', '..kkkk..'],
+  wheel: ['..kkkk..', '.kssssk.', 'kssKksk.'.replace('K', 'k'), 'kskwwksk', 'kskwwksk', 'ksskkssk', '.kssssk.', '..kkkk..'],
+  wave: ['........', '.kk.....', 'k..k...k', '....k.k.', '.....k..', '........', '........', '........'],
+  leg: ['..kk....', '..kk....', '..kk....', '..kkk...', '...kkk..', '....kkkk', '.....www', '........'],
+  rainbow: ['..rrrr..', '.roooor.', 'royyyyor', 'oyg..gyo', 'yg....gy', 'g......g', '........', '........'],
+  nut: ['...nn...', '..nnnn..', '.nnNnnn.', '.nnnnNn.', '.nNnnnn.', '..nnnn..', '...nn...', '........'],
+  flag: ['k.......', 'krrryy..', 'krrryy..', 'kyyyrr..', 'kyyyrr..', 'k.......', 'k.......', 'k.......'],
+  glove: ['.ww.ww..', '.ww.ww.w', 'wwwwwwww', 'wwwwwwww', 'wwwwwww.', '.wwwww..', '..ooo...', '..ooo...'],
+};
+const pxCache = {};
+function pxUrl(name) {
+  if (pxCache[name]) return pxCache[name];
+  const rows = PX[name] || PX.ball; let r = '';
+  rows.forEach((row, y) => [...row].forEach((ch, x) => { const c = PX_PAL[ch]; if (c) r += '<rect x="' + x + '" y="' + y + '" width="1.02" height="1.02" fill="' + c + '"/>'; }));
+  return (pxCache[name] = 'url("data:image/svg+xml,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 8 8" shape-rendering="crispEdges">' + r + '</svg>') + '")');
+}
+function pxIcon(name, extra) { return '<i class="pxi" style="background-image:' + pxUrl(name).replace(/"/g, '&quot;') + (extra ? ';' + extra : '') + '"></i>'; }
+function paintPx(root) { (root || document).querySelectorAll('[data-px]').forEach(el => { el.classList.add('pxi'); el.style.backgroundImage = pxUrl(el.dataset.px); }); }
+function kidX(i) { return (-12 + i * 4) * GL / 20; }
+function signSpot(p) {                       // full time: each outfield player works along the line of kids, signing for a few seconds each
+  const outf = ROSTER.filter(r => r.role !== 'gk'), idx = outf.findIndex(r => r.id === p.id);
+  const k = ((idx < 0 ? 0 : idx) * 2 + Math.floor(Math.max(0, stateT - 2.5) / 4.5)) % 7;
+  return [kidX(k) + ((idx % 2) ? 0.65 : -0.65), -(GW - 0.25)];
+}
 const stadium = (() => {
   const BR = MAP === 'arena' ? 10 : MAP === 'beach' ? 4 : 6;
   const mk = (w, hh, d, mat, x, y, z, parent) => { const m = new THREE.Mesh(new THREE.BoxGeometry(w, hh, d), mat); m.position.set(x, y, z); m.castShadow = true; parent.add(m); return m; };
@@ -935,8 +997,31 @@ const stadium = (() => {
     }
     s.tex.needsUpdate = true;
   }
+  // ---- full time: kids at the far touchline holding out shirts, balls and autograph books
+  const kids = [], itemM = [M(0xffffff), M(0xf4f4f4), M(0xffcf2e)];
+  for (let i = 0; i < 7; i++) {
+    const kx = kidX(i), kp = person([0xe23b2e, 0x2d6fe0, 0xffcf2e, 0x2fa84a][i % 4], 0x2d3340, 'stand', scene, kx, -(GW + 0.85), -Math.PI / 2, 30 + i);   // facing the pitch
+    kp.g.scale.setScalar(0.62); kp.g.visible = false;
+    const it = new THREE.Group(); it.position.set(0.35, kp.hip + 0.35, 0); kp.g.add(it);
+    if (i % 3 === 0) { mk(0.06, 0.42, 0.38, itemM[0], 0, 0, 0, it); mk(0.065, 0.12, 0.16, M(0xe23b2e), 0, 0.08, 0, it); }       // a shirt
+    else if (i % 3 === 1) { mk(0.42, 0.42, 0.42, M(0xffffff), 0, 0, 0, it); mk(0.43, 0.14, 0.14, M(0x15181e), 0, 0.06, 0, it); mk(0.14, 0.43, 0.14, M(0x15181e), 0, 0, -0.08, it); }   // a ball
+    else { mk(0.04, 0.3, 0.24, itemM[2], 0, 0, 0, it); mk(0.045, 0.26, 0.2, itemM[1], 0.005, 0, 0, it); }                        // an autograph book
+    kids.push({ p: kp, x: kx, it, joy: 0 });
+  }
   return {
+    benchOut(team) { const s = subs.find(q => q.team === team && q.p.g.visible); if (s) s.p.g.visible = false; },
+    benchReset() { for (const s of subs) s.p.g.visible = true; },
     update(dt) {
+      const ft = state === 'fulltime' && !reel;
+      for (const k of kids) {
+        k.p.g.visible = ft; if (!ft) continue;
+        const signer = players.some(p => p.role !== 'gk' && Math.abs(p.x - k.x) < 0.9 && Math.abs(p.z + GW - 0.25) < 0.7 && hyp(p.vx, p.vz) < 0.5);
+        k.joy = signer ? Math.min(1, k.joy + dt * 3) : Math.max(0, k.joy - dt);
+        const tt = performance.now() / 1000 + k.x;
+        k.p.g.position.y = k.joy * 0.12 * Math.abs(Math.sin(tt * 9));
+        for (const a of k.p.arms) a.rotation.z = signer ? 1.1 + 0.2 * Math.sin(tt * 8) : 1.25;   // holding it out
+        k.p.head.rotation.z = 0.25;                                                      // looking up at the players
+      }
       for (const c of cams) {                                                          // pan with the ball
         const want = Math.atan2(-(ball.z - c.z), ball.x - c.x);
         c.yaw += wrapA(want - c.yaw) * Math.min(1, dt * 3); c.head.rotation.y = c.yaw;
@@ -1019,8 +1104,8 @@ function crowdMat(kind, opts = {}) {
   const DEF = { R7: ['ROCKET', '7'], R9: ['BLAZE', '9'], R2: ['BRICK', '2'], R4: ['STONE', '4'], RGK: ['WALL', '1'], BGK: ['GLOVE', '1'], B6: ['FROST', '6'], B8: ['COBALT', '8'], B3: ['TIDE', '3'], B5: ['STORM', '5'] };
   const pl = id => { try { return P[id]; } catch (e) { return null; } };   // players may not exist yet on first draw
   const signTexts = () => { const n = id => (pl(id) && pl(id).name) || DEF[id][0], num = id => (pl(id) && pl(id).num) || DEF[id][1];
-    return [[n('R7') + ' #' + num('R7'), '#e23b2e', '#ffffff'], ['GO ' + n('R9') + '!', '#ffffff', '#e23b2e'], [n('R2') + ' ♥', '#ffcf2e', '#e23b2e'], [n('RGK') + ' = WALL', '#2fbf5a', '#ffffff'], [n('R4') + ' MVP', '#1d1d1d', '#ffcf2e'], ['RED ARMY', '#e23b2e', '#ffcf2e'],
-      [n('B6') + ' ♥', '#2d6fe0', '#ffffff'], ['GO ' + n('B8') + '!', '#ffffff', '#2d6fe0'], [n('BGK') + ' SAVES', '#ffd23a', '#14306e'], [n('B3') + ' #' + num('B3'), '#14306e', '#ffffff'], ['BLUE ARMY', '#2d6fe0', '#ffd23a'],
+    return [[n('R7') + ' #' + num('R7'), '#e23b2e', '#ffffff'], ['GO ' + n('R9') + '!', '#ffffff', '#e23b2e'], [n('R2') + ' #1 FAN', '#ffcf2e', '#e23b2e'], [n('RGK') + ' = WALL', '#2fbf5a', '#ffffff'], [n('R4') + ' MVP', '#1d1d1d', '#ffcf2e'], ['RED ARMY', '#e23b2e', '#ffcf2e'],
+      [n('B6') + ' #1 FAN', '#2d6fe0', '#ffffff'], ['GO ' + n('B8') + '!', '#ffffff', '#2d6fe0'], [n('BGK') + ' SAVES', '#ffd23a', '#14306e'], [n('B3') + ' #' + num('B3'), '#14306e', '#ffffff'], ['BLUE ARMY', '#2d6fe0', '#ffd23a'],
       ['GOAL!', '#ffffff', '#e23b2e'], ['HI MOM', '#ff8ac6', '#1d1d1d'], ['WOW', '#3fbf5f', '#ffffff'], ['10/10', '#ffffff', '#2d6fe0'], ['OLÉ!', '#ff8a2a', '#1d1d1d']]; };
   const drawSigns = () => { sg.clearRect(0, 0, 512, 512); signTexts().forEach(([txt, bg, fgc], i) => { const x = (i % 4) * 128, y = Math.floor(i / 4) * 128; sg.fillStyle = bg; sg.fillRect(x + 2, y + 2, 124, 124); sg.fillStyle = fgc;
     const words = txt.split(' '), fs2 = Math.min(24, Math.floor(112 / Math.max(...words.map(w => w.length)))); sg.font = fs2 + 'px "Press Start 2P", monospace'; sg.textAlign = 'center'; sg.textBaseline = 'middle';
@@ -1240,6 +1325,7 @@ class Player {
       box(0.32, 0.1, 0.26, M(kit.shoes), 0.035, -0.41, 0, sh, true);
       this.leg[tag] = l; this.knee[tag] = sh;
     }
+    this.pen = box(0.04, 0.2, 0.04, M(0x15181e), 0.06, -0.55, 0, this.elbow.R); this.pen.visible = false;   // for signing autographs at full time
     this.setFace('neutral');
   }
   get fx() { return Math.cos(this.yaw); }
@@ -1271,6 +1357,8 @@ const officials = (() => {
     box(0.03, 0.6, 0.03, M(0x222222), 0.1, -0.62, 0, e);
     box(0.02, 0.2, 0.17, M(0xff2a2a), 0.1, -0.82, 0.09, e); box(0.02, 0.2, 0.17, M(0xffd21f), 0.1, -0.82, 0.26, e);
   }
+  const cardM = new THREE.MeshBasicMaterial({ color: 0xffd21f }), cardMesh = box(0.02, 0.2, 0.14, cardM, 0.06, -0.5, 0, ref.elbow.L); cardMesh.visible = false;
+  let cardT = 0;
   ref.x = 0; ref.z = -5; lines[0].x = 5; lines[0].z = -(GW + 0.55); lines[1].x = -5; lines[1].z = GW + 0.55;
   const all = [ref, ...lines];
   function steer(o, tx, tz, top, dt) {
@@ -1284,7 +1372,9 @@ const officials = (() => {
     return Math.max(xs.length > 1 ? xs[1] : 0, ball.x * s, 0) * s;
   }
   return {
+    card(c) { cardM.color.setHex(c === 'red' ? 0xe2231a : 0xffd21f); cardMesh.visible = true; cardT = 2.4; },
     update(dt) {
+      cardT -= dt; if (cardT <= 0) cardMesh.visible = false;
       const live = !reel && !['menu'].includes(state), on = live && curMode() !== 'training';
       for (const o of all) o.root.visible = on;
       if (!on) return;
@@ -1306,7 +1396,8 @@ const officials = (() => {
         if (o !== ref) {
           const flagUp = offFx.t > 0 && ((o === lines[0]) === (offFx.x > 0));
           if (flagUp) { Q.armR = 170; Q.elbR = 0; Q.armRs = 10; } else { Q.armR = Math.min(Q.armR, 15); Q.elbR = 10; }
-        } else if (state === 'goal' && stateT < 2) { Q.armR = 100; Q.armRs = -20; }       // points back to the centre spot
+        } else if (cardT > 0) { Q.armL = 175; Q.elbL = 0; Q.armLs = 6; }                    // card held high
+        else if (state === 'goal' && stateT < 2) { Q.armR = 100; Q.armRs = -20; }       // points back to the centre spot
         else if ((state === 'stoppage' || state === 'setpiece') && stateT < 1.2) { Q.armR = 150; }   // signals the decision
         applyPose(o, Q);
       }
@@ -1498,7 +1589,7 @@ function offsideTouch(t) {          // someone touched the ball after the kick: 
 function callOffside(m, at, o) {
   state = 'stoppage'; stateT = 0; owner = null; held = null; shotWatch = null;
   ball.vx *= 0.25; ball.vz *= 0.25; ball.vy = Math.min(ball.vy, 0);
-  SFX.whistle(0.55); toast('OFFSIDE! 🚩', 1.8); setExpr(m, 'shock', 1.6, 7); comm('offside', m);
+  SFX.whistle(0.55); toast('OFFSIDE!', 1.8); setExpr(m, 'shock', 1.6, 7); comm('offside', m);
   later(0.5, () => { if (state === 'stoppage') setAct(m, 'protest', 1.2); });
   offFx.t = 2.6; offFx.x = o.lineX; if (NET.role === 'host') NET.events.push(['o', o.lineX]);
   const team = other(m.team), x = clamp(at.x, -(GL - 1), GL - 1), z = clamp(at.z, -(GW - 0.5), GW - 0.5);
@@ -1522,8 +1613,11 @@ const COMM = {
   pen: ['PENALTY! {n} is brought down!', 'The referee points to the spot!'],
   ft: ['That is full time! {R} {sr}, {B} {sb}.', 'The whistle goes! It ends {R} {sr}, {B} {sb}.'],
   replay: ['Let us see that again.', 'Take another look at that.'],
+  yellow: ['Yellow card for {n}.', 'The referee books {n}.', '{n} goes into the book.'],
+  red: ['RED CARD! {n} is sent off!', '{n} has to go! Red card!', 'Off you go, {n}! Red card!'],
+  sub: ['A change for {T}: {n} comes on.', '{T} make a substitution, {n} is on.', 'Fresh legs for {T}: here comes {n}.'],
 };
-const COMM_PRI = { goal: 3, og: 3, ft: 3, pen: 3, start: 2, save: 2, post: 2, offside: 2, foul: 2, skill: 1, tackle: 1, wide: 1, replay: 1, shot: 0, restart: 0 };
+const COMM_PRI = { red: 3, yellow: 2, sub: 1, goal: 3, og: 3, ft: 3, pen: 3, start: 2, save: 2, post: 2, offside: 2, foul: 2, skill: 1, tackle: 1, wide: 1, replay: 1, shot: 0, restart: 0 };
 const COMM_CHANCE = { shot: 0.5, tackle: 0.45, skill: 0.7, restart: 0.35, wide: 0.8 };
 let commLast = 0, commPri = 0;
 function comm(kind, p, team) {
@@ -1541,7 +1635,7 @@ function comm(kind, p, team) {
 function showComm(text, big) {
   const mode = opts.comm || 'voice'; if (mode === 'off') return;
   booth.talk(!!big);
-  const el = $('commBox'); el.textContent = '🎙 ' + text.toUpperCase(); el.classList.toggle('big', !!big); el.classList.add('show');
+  const el = $('commBox'); el.innerHTML = pxIcon('mic') + ' '; el.appendChild(document.createTextNode(text.toUpperCase())); el.classList.toggle('big', !!big); el.classList.add('show');
   clearTimeout(showComm.h); showComm.h = setTimeout(() => el.classList.remove('show'), big ? 4200 : 3000);
   if (mode === 'voice' && 'speechSynthesis' in window) {
     try {
@@ -1558,6 +1652,59 @@ function commVoice() {
   return commVoice.v;
 }
 function commHush() { try { speechSynthesis.cancel(); } catch (e) {} const el = $('commBox'); if (el) el.classList.remove('show'); }
+// ============================================================================ cards, stamina & substitutions
+const BENCH = { R: [['NOVA', '3', 0xe9b98c, 0x2a1d14], ['FLINT', '5', 0x8d5524, 0x0d0d0d], ['ECHO', '6', 0xffdbac, 0xd9a441]],
+                B: [['RIDGE', '2', 0xc68642, 0x111111], ['BOLT', '4', 0xf1c27d, 0x7a3b1a], ['ONYX', '7', 0x5c3a1e, 0x111111]] };
+const disc = { R: { subs: 0, want: false }, B: { subs: 0, want: false } };
+function resetDiscipline() {
+  for (const s of ROSTER) { const p = P[s.id]; p.yellow = 0; p.sentOff = false; p.stamina = 1; }
+  disc.R = { subs: 0, want: false }; disc.B = { subs: 0, want: false };
+  if (typeof stadium !== 'undefined' && stadium.benchReset) stadium.benchReset();
+}
+function banner(id, html, sec) { const el = $(id); el.innerHTML = html; el.classList.add('show'); clearTimeout(banner[id]); banner[id] = setTimeout(() => el.classList.remove('show'), sec * 1000); }
+function showCard(p, card, second) {
+  banner('cardBanner', '<i class="cb-card ' + (card === 'red' ? 'r' : 'y') + '"></i>' + (second ? 'SECOND YELLOW — ' : '') + (card === 'red' ? 'RED CARD · ' + p.num + ' ' + p.name + ' IS OFF' : 'YELLOW CARD · ' + p.num + ' ' + p.name), 3.2);
+  if (typeof officials !== 'undefined') officials.card(card);
+  setExpr(p, card === 'red' ? 'sad' : 'angry', 3, 9);
+}
+function giveCard(p, card) {                // the referee's decision after a foul
+  let second = false;
+  if (card === 'yellow') { p.yellow = (p.yellow || 0) + 1; if (p.yellow >= 2) { card = 'red'; second = true; } }
+  showCard(p, card, second); comm(card === 'red' ? 'red' : 'yellow', p);
+  if (NET.role === 'host') NET.events.push(['card', p.id, card, second ? 1 : 0]);
+  if (card === 'red') later(1.4, () => sendOff(p));
+}
+function sendOff(p) {                       // off he goes: his team plays a man short for the rest of the match
+  const i = players.indexOf(p); if (i < 0 || p.role === 'gk') return;
+  players.splice(i, 1); p.sentOff = true; p.root.visible = false; p.x = 0; p.z = 80; p.vx = p.vz = 0; p.act = null;
+  if (owner === p) owner = null;
+  if (user === p) user = teamOf(p.team).find(q => q.role !== 'gk') || user;
+  for (const hm of humans) if (hm.player === p) hm.player = null;
+}
+function syncSentOff(ids) {                 // online friends: mirror the host's red cards
+  for (const id of ids) { const p = P[id]; if (p && !p.sentOff) { const i = players.indexOf(p); if (i >= 0) players.splice(i, 1); p.sentOff = true; p.root.visible = false; } }
+}
+function mostTired(team) { return teamOf(team).filter(p => p.role !== 'gk').sort((a, b) => (a.stamina ?? 1) - (b.stamina ?? 1))[0]; }
+function doSub(team, out) {                 // a fresh player from the bench takes his place (same shirt, new face, name and number)
+  if (!out || disc[team].subs >= 3) return false;
+  const [name, num, skin, hair] = BENCH[team][disc[team].subs++], oldName = out.num + ' ' + out.name;
+  dressPlayer(out, { name, num, skin, hair, role: out.role, side: out.side, st: Object.assign({}, out.st) });
+  out.stamina = 1; out.yellow = 0; out.expr = 'happy'; out.exprT = 1.5;
+  banner('subBanner', 'SUBSTITUTION · ' + (team === 'R' ? redName() : oppName()) + '&nbsp; <span class="sb-out">▼ ' + oldName + '</span> <span class="sb-in">▲ ' + num + ' ' + name + '</span>', 3.6);
+  comm('sub', out, team);
+  if (typeof stadium !== 'undefined' && stadium.benchOut) stadium.benchOut(team);
+  if (NET.role === 'host') NET.events.push(['sub', out.id, [name, num, skin, hair], team, oldName]);
+  return true;
+}
+function stepSubs() {                       // subs happen at stoppages: yours when you asked for one, the computer's when someone is tired
+  if (!(state === 'stoppage' || state === 'setpiece' || state === 'kickoff') || stateT > 0.05 || trainingMode) return;
+  for (const team of ['R', 'B']) {
+    if (disc[team].want) { disc[team].want = false; doSub(team, mostTired(team)); continue; }
+    const aiTeam = !NET.role && (team === 'B' || cpuRed);
+    const tired = mostTired(team);
+    if (aiTeam && tired && (tired.stamina ?? 1) < 0.55 && clock < opts.len * 0.8) doSub(team, tired);
+  }
+}
 function release(p) { if (owner === p) owner = null; if (held === p) held = null; lastTouch = p; p.ctrlCd = 0.3; }
 function kickBall(p, vx, vy, vz, power, anim = 'kick') {
   if (offsideSnap(p)) { release(p); return; }      // he was offside: whistle before the kick
@@ -1703,7 +1850,7 @@ function startMatch() {
   if (!utMode) resetDefaultTeams();
   applyMode(curMode());
   if (!utMode) applyCountry(country); else setTeamLabels();
-  resetStats(); parts.length = 0;
+  resetStats(); parts.length = 0; resetDiscipline();
   user = P.R7; cpuRed = false; autoLock = false; $('autoPlay').classList.remove('on'); $('autoPlay').textContent = 'AUTO'; $('autoTag').classList.add('hidden');
   timers = []; so = null; $('shootout').classList.add('hidden');
   D = country ? countryD(country) : DIFF[opts.diff]; score = { R: 0, B: 0 }; clock = opts.len;
@@ -1812,7 +1959,7 @@ function startSetPiece(type, team, x, z) {
 }
 function onGoal(team) {
   if (state !== 'play' && state !== 'setpiece') return;
-  if (trainingMode) { if (team === 'R') trainEvent('goal'); toast(team === 'R' ? 'GOAL! 🎯' : 'OOPS', 1.0); SFX.swish(); state = 'stoppage'; later(0.9, resetTraining); return; }
+  if (trainingMode) { if (team === 'R') trainEvent('goal'); toast(team === 'R' ? 'GOAL!' : 'OOPS', 1.0); SFX.swish(); state = 'stoppage'; later(0.9, resetTraining); return; }
   score[team]++; updateScore(); crowdState[team] = 1; rpBuf.goalAt = rpBuf.length - 1;
   const deflected = lastTouch && lastTouch.team !== team && lastTouch === deflectP && deflectBy && deflectBy.team === team;   // a shot that clipped a defender is still the shooter's goal
   const ogBy = lastTouch && lastTouch.team !== team && !deflected ? lastTouch : null;
@@ -1865,12 +2012,12 @@ function finishMatch(w, pens) {
   if (country && w === 'R' && !NET.role) { beaten.add(country.id); try { localStorage.setItem(CKEY, JSON.stringify([...beaten])); } catch (e) {} }
   if (!utMode && !NET.role && !watchMode && !autoLock) {            // quick matches earn a few coins for the skill shop
     loadClub(); const coins = Math.round(((w === 'R' ? 150 : w ? 30 : 75) + score.R * 20) * (country ? 0.5 + country.stars * 0.3 : 1)); club.coins += coins; saveClub();
-    $('endMsg').textContent += '  ·  +' + coins + ' COINS 🪙';
+    $('endMsg').textContent += '  ·  +' + coins + ' COINS';
   }
   if (utMode && utOpp) {
     const coins = Math.round(utOpp.win * (w === 'R' ? 1 : w ? 0.25 : 0.5) + score.R * 60);
     club.coins += coins; club.played = (club.played || 0) + 1; if (w === 'R') club.wins = (club.wins || 0) + 1; saveClub();
-    $('endMsg').textContent += '  ·  +' + coins + ' COINS 🪙';
+    $('endMsg').textContent += '  ·  +' + coins + ' COINS';
     $('againBtn').textContent = 'BACK TO CLUB';
   }
   if (watchMode) {
@@ -1884,7 +2031,7 @@ function finishMatch(w, pens) {
   setTimeout(() => { if (state === 'fulltime') $('end').classList.remove('hidden'); }, 3200);
 }
 function watchTag() {
-  $('autoTag').textContent = '📺 WATCH MODE · MATCH ' + watchN + ' · RED ' + watchTally.R + ' – ' + watchTally.B + ' BLUE' + (watchTally.D ? ' · ' + watchTally.D + ' DRAWN' : '') + ' · ESC = MENU';
+  $('autoTag').textContent = 'WATCH MODE · MATCH ' + watchN + ' · RED ' + watchTally.R + ' – ' + watchTally.B + ' BLUE' + (watchTally.D ? ' · ' + watchTally.D + ' DRAWN' : '') + ' · ESC = MENU';
 }
 function nextWatch() {
   clearTimeout(watchT); watchN++;
@@ -1894,7 +2041,7 @@ function nextWatch() {
   if (watchN > 1) camMode = (camMode + 1) % 3;            // a different camera each match
   $('autoPlay').classList.add('hidden'); $('autoTag').classList.add('watch'); watchTag();
 }
-function startWatch() { watchMode = true; watchN = 0; watchTally = { R: 0, B: 0, D: 0 }; initAudio(); nextWatch(); toast('SIT BACK AND WATCH 🍿 · ESC = MENU', 2.6); }
+function startWatch() { watchMode = true; watchN = 0; watchTally = { R: 0, B: 0, D: 0 }; initAudio(); nextWatch(); toast('SIT BACK AND WATCH · ESC = MENU', 2.6); }
 // ============================================================================ menu highlight reel
 // Behind the main menu the computer plays itself while a TV director cuts between angles — wide, low tracking, chase cam,
 // end-on goal cam, drone — with slow motion on skill moves, big shots and keeper dives, then the usual goal show + replay.
@@ -1907,7 +2054,7 @@ function startReel() {
   reel = true; document.body.classList.add('reel');
   if (!utMode) resetDefaultTeams();
   applyMode('5v5'); setTeamLabels();
-  resetStats(); parts.length = 0; timers = []; so = null;
+  resetStats(); parts.length = 0; timers = []; so = null; resetDiscipline();
   D = DIFF.hard; score = { R: 0, B: 0 }; clock = 150;
   user = P.R7; cpuRed = true; autoLock = true;
   RL.shot = 0; RL.t = 0; RL.len = 4; RL.focus = null; RL.focusT = 0; RL.slow = 1;
@@ -1967,7 +2114,7 @@ function reelCam(dt, look) {
 function reelTag() {
   const t = $('reelTxt'), tag = $('reelTag'), g = state === 'goal' || state === 'replay';
   tag.classList.toggle('goal', g);
-  const txt = (state === 'replay' ? '↺ REPLAY · ' : state === 'goal' ? '⚽ GOAL! · ' : 'HIGHLIGHTS · ') + redName() + ' ' + score.R + '–' + score.B + ' ' + oppName();
+  const txt = (state === 'replay' ? '↺ REPLAY · ' : state === 'goal' ? 'GOAL! · ' : 'HIGHLIGHTS · ') + redName() + ' ' + score.R + '–' + score.B + ' ' + oppName();
   if (txt !== RL.last) { t.textContent = txt; RL.last = txt; }
 }
 function stopWatch() { watchMode = false; clearTimeout(watchT); autoLock = false; $('autoPlay').classList.remove('hidden'); $('autoTag').classList.remove('watch'); $('autoTag').textContent = 'AUTO PLAY — press any key to take over'; }
@@ -2082,7 +2229,7 @@ function stepShootout(dt, inp) {
 }
 function updateShootoutHUD() {
   if (!so) return;
-  const dots = arr => { let h = ''; for (let i = 0; i < Math.max(5, arr.length, so.kicks.R.length, so.kicks.B.length); i++) h += i < arr.length ? (arr[i] ? '<i class="g">●</i>' : '<i class="x">✖</i>') : '<i>○</i>'; return h; };
+  const dots = arr => { let h = ''; for (let i = 0; i < Math.max(5, arr.length, so.kicks.R.length, so.kicks.B.length); i++) h += i < arr.length ? (arr[i] ? '<i class="g">●</i>' : '<i class="x">X</i>') : '<i>○</i>'; return h; };
   $('shootout').innerHTML = `<div><span class="r">RED</span> ${dots(so.kicks.R)}</div><div><span class="b">BLUE</span> ${dots(so.kicks.B)}</div>`;
 }
 
@@ -2367,7 +2514,7 @@ function keeperUser(k, inp, dt, t) {
     const nx = k.x + vx * dt, nz = k.z + vz * dt;
     if ((nx - gx) * s < 0.2) vx = 0;
     if (((nx - gx) * s > BOX_D - 0.4 || Math.abs(nz) > BOX_HW - 0.4) && k.holdT > 0.4) {   // walk out of the box: drop it to your feet and go
-      held = null; owner = k; k.dribPh = 0; k.holdT = 0; lastTouch = k; prompt(null); toast('KEEPER ON THE BALL! 🧤⚽', 1.2);
+      held = null; owner = k; k.dribPh = 0; k.holdT = 0; lastTouch = k; prompt(null); toast('KEEPER ON THE BALL!', 1.2);
       return userControl(inp, dt);
     }
     if (inp.passDown) { const m2 = bestMate(k, mx || s, mz, false) || bestMate(k, 0, 0, false); if (m2) { setAct(k, 'throw', 0.6); passTo(k, m2, true); } else keeperKick(k, inp, 0.5); }
@@ -2472,15 +2619,15 @@ function smartSkill(p) {        // picks the trick that fits: away from the near
 }
 // SKILL SHOP: most moves are free; equip any 4 into slots on your keys. Saved on this device.
 const SKILL_DEFS = [
-  { id: 'stepover', name: 'STEP-OVER', price: 0, icon: '🦶', desc: 'Circle both legs over the ball, then burst away' },
-  { id: 'dragback', name: 'DRAG BACK', price: 0, icon: '↩️', desc: 'Pull it back under your sole and turn' },
-  { id: 'cruyff', name: 'CRUYFF TURN', price: 0, icon: '🔄', desc: 'Fake the shot, chop it behind your leg, turn away' },
-  { id: 'roll', name: 'SOLE ROLL', price: 0, icon: '🛞', desc: 'Roll it sideways under your foot, then accelerate' },
-  { id: 'spin', name: 'ROULETTE', price: 0, icon: '🌀', desc: 'A 360° spin with the ball rolling round you' },
-  { id: 'elastico', name: 'ELASTICO', price: 0, icon: '〰️', desc: 'Flick it out and snap it back the other way' },
-  { id: 'fakeshot', name: 'FAKE SHOT', price: 0, icon: '🦵', desc: 'Wind up a huge shot… then don\'t' },
-  { id: 'rainbow', name: 'RAINBOW FLICK', price: 0, icon: '🌈', desc: 'Flick it over your head and the defender\'s' },
-  { id: 'nutmeg', name: 'NUTMEG', price: 0, icon: '🥜', desc: 'Poke it through his legs and run round him' },
+  { id: 'stepover', name: 'STEP-OVER', price: 0, icon: 'boot', desc: 'Circle both legs over the ball, then burst away' },
+  { id: 'dragback', name: 'DRAG BACK', price: 0, icon: 'back', desc: 'Pull it back under your sole and turn' },
+  { id: 'cruyff', name: 'CRUYFF TURN', price: 0, icon: 'turn', desc: 'Fake the shot, chop it behind your leg, turn away' },
+  { id: 'roll', name: 'SOLE ROLL', price: 0, icon: 'wheel', desc: 'Roll it sideways under your foot, then accelerate' },
+  { id: 'spin', name: 'ROULETTE', price: 0, icon: 'swirl', desc: 'A 360° spin with the ball rolling round you' },
+  { id: 'elastico', name: 'ELASTICO', price: 0, icon: 'wave', desc: 'Flick it out and snap it back the other way' },
+  { id: 'fakeshot', name: 'FAKE SHOT', price: 0, icon: 'leg', desc: 'Wind up a huge shot… then don\'t' },
+  { id: 'rainbow', name: 'RAINBOW FLICK', price: 0, icon: 'rainbow', desc: 'Flick it over your head and the defender\'s' },
+  { id: 'nutmeg', name: 'NUTMEG', price: 0, icon: 'nut', desc: 'Poke it through his legs and run round him' },
 ];
 const SKEY = 'blockball_skills_v1', DEF_KEYS = { s1: 'Digit1', s2: 'Digit2', s3: 'Digit3', s4: 'Digit4', auto: 'KeyE' };
 let skills = (() => { let s = null; try { s = JSON.parse(localStorage.getItem(SKEY)); } catch (e) {} s = s || {};
@@ -2519,8 +2666,8 @@ function skillBeat(p) {         // the moment of the trick: defenders close by m
   if (p === user) trainEvent('skill', p.act);
   emit(ball.x, 0.4, ball.z, 14, { cols: [0xffffff, 0xc9a2ff, 0xffe14d], speed: 3, up: 1, life: 0.5, size: 0.07 });
   SFX.voices(10, 240, 520, 0.12, 1.1, 1.08);
-  if (p.act === 'nutmeg' && p === user && !cpuRed) { toast('NUTMEGGED! 🥜', 1.2); shake = Math.max(shake, 0.05); }
-  else if (p === user && !cpuRed) { toast(pick(['ANKLES BROKEN! 🔥', 'SKILLED HIM!', 'TOO SMOOTH!', 'COOKED! 🍳', 'SEE YOU LATER! 👋']), 1.2); shake = Math.max(shake, 0.05); }
+  if (p.act === 'nutmeg' && p === user && !cpuRed) { toast('NUTMEGGED!', 1.2); shake = Math.max(shake, 0.05); }
+  else if (p === user && !cpuRed) { toast(pick(['ANKLES BROKEN!', 'SKILLED HIM!', 'TOO SMOOTH!', 'COOKED!', 'SEE YOU LATER!']), 1.2); shake = Math.max(shake, 0.05); }
 }
 // distance from point (x,y,z) to the segment a-b (capsule hitboxes for legs, slides and diving keepers)
 function segDist(x, y, z, ax, ay, az, bx, by, bz) {
@@ -2581,7 +2728,10 @@ function aiOutfield(p, dt, t) {
       else { const a = rad([25, 155, 90][teamOf(p.team).filter(q => q.role !== 'gk' && q !== gi.scorer).indexOf(p)] || 90);
              tx = gi.scorer.x + Math.cos(a) * 1.9; tz = gi.scorer.z - Math.sin(a) * 1.9; spd = 7.5; }
     } else { const sp2 = koSpots(other(p.team))[p.id]; tx = lerp(p.x, sp2[0], 0.5); tz = Math.min(sp2[1], 3); spd = 2.2; }
-  } else if (state === 'fulltime') { tx = p.x; tz = p.z; spd = 0; }
+  } else if (state === 'fulltime') {
+    if (stateT > 2.5 && !reel) { [tx, tz] = signSpot(p); spd = 3.2; if (hyp(tx - p.x, tz - p.z) < 0.3) { p.yaw += wrapA(-Math.PI / 2 - p.yaw) * 0.2; return { vx: 0, vz: 0 }; } }   // walk over to the kids, face them
+    else { tx = p.x; tz = p.z; spd = 0; }
+  }
   else if (owner === p) return aiCarrier(p, dt);
   else {
     const b = predictBall(0.3);
@@ -2869,6 +3019,12 @@ function step(dt, inp) {
   }
   if (LOCAL.player) user = LOCAL.player;
   lastInp = LOCAL.inp || lastInp;
+  if (state === 'play') for (const p of players) {
+    if (p.role === 'gk') continue;
+    const sp = hyp(p.vx, p.vz); p.stamina = clamp((p.stamina ?? 1) + (sp > 5.5 ? -0.007 : sp < 2 ? 0.002 : 0) * dt, 0, 1);
+    const w = want[p.id]; if (w && !p.act) { const f = 0.88 + 0.12 * p.stamina; w.vx *= f; w.vz *= f; }
+  }
+  stepSubs();
   step.lastWant = want;
   stepMove(dt, want);
 }
@@ -2977,7 +3133,7 @@ function stepMove(dt, want) {
     // facing
     let face = null;
     if (owner === p || spd > 1.0) face = Math.atan2(p.vz, p.vx);
-    else if (state === 'fulltime') face = Math.PI / 2;
+    else if (state === 'fulltime') face = stateT > 2.5 && !reel && p.role !== 'gk' && Math.abs(p.z + GW - 0.25) < 1.2 ? -Math.PI / 2 : Math.PI / 2;   // signing: face the kids at the far touchline
     else { const dx = ball.x - p.x, dz = ball.z - p.z; if (hyp(dx, dz) > 0.3) face = Math.atan2(dz, dx); }
     if (p.charge > 0 && owner === p) face = Math.atan2(-p.z + userAim() * 1.5, atkGoalX(p.team) - p.x);
     if ((state === 'setpiece' || state === 'kickoff') && sp && sp.taker === p) face = Math.atan2(sp.z - p.z, sp.x - p.x) + (hyp(sp.z - p.z, sp.x - p.x) < 0.3 ? 0 : 0);
@@ -3036,6 +3192,13 @@ function slideCheck(p) {
       SFX.whistle(0.7); SFX.ooh(); SFX.thud(0.8);
       setExpr(o, 'angry', 2.4, 7); setExpr(p, 'shock', 2.0, 7); later(0.9, () => { if (p.down <= 0) setAct(p, 'protest', 1.4); });
       const pen = inOwnBox(p, o.x, o.z);
+      {                                                                          // the card: last man / penalty = likely red; otherwise often a yellow
+        const og = ownGoalX(p.team), sg = Math.sign(og);
+        const lastMan = !pen && Math.abs(o.x - og) < 18 && !teamOf(p.team).some(q => q !== p && q.role !== 'gk' && (q.x - o.x) * sg > 0);
+        const r = Math.random(); let card = null;
+        if (lastMan && r < 0.45) card = 'red'; else if (r < 0.03) card = 'red'; else if (r < (pen ? 0.5 : 0.3)) card = 'yellow';
+        if (card && !trainingMode) later(0.7, () => giveCard(p, card));
+      }
       const fx2 = clamp(o.x, -(GL - 1), GL - 1), fz2 = clamp(o.z, -(GW - 0.5), GW - 0.5);
       toast(pen ? 'PENALTY!' : 'FOUL!', 1.5); comm(pen ? 'pen' : 'foul', o);
       later(1.1, () => { if (state === 'stoppage') startSetPiece(pen ? 'penalty' : 'freekick', o.team, pen ? atkGoalX(o.team) - o.dirSign * 4 : fx2, pen ? 0 : fz2); });
@@ -3245,6 +3408,9 @@ function computePose(p, dt) {
     p.gkCrouch = true; Object.assign(Q, { legLs: 12, legRs: 12, lean: 11, armL: 32, armR: 32, armLs: 26, armRs: 26, legL: 16, legR: 16, kneeL: 30, kneeR: 30, elbL: 35, elbR: 35 }); Q.y -= 0.06; Q.hp -= 14; Q.y += 0.045 * Math.abs(Math.sin(tt * 6));
   }
   if (held === p && p.act !== 'dive') { const bob = Math.sin(tt * 2.2) * 3; Object.assign(Q, { armL: 18 + bob, armR: 18 + bob, armLs: -22, armRs: -22, elbL: 72, elbR: 72 }); Q.lean = (Q.lean || 0) + 4; }   // ball hugged to the chest
+  const signing = state === 'fulltime' && p.role !== 'gk' && !p.act && sp2 < 0.4 && stateT > 2.5 && Math.abs(p.z + GW - 0.25) < 0.6;
+  if (p.pen) p.pen.visible = signing;
+  if (signing) { const sc = performance.now() / 1000 * 9 + p.k; Object.assign(Q, { armR: 64 + Math.sin(sc) * 6, elbR: 58 + Math.cos(sc * 1.3) * 8, armRs: -12, armL: 34, elbL: 46, armLs: -6 }); Q.hp = 20; Q.lean = 6; }
   if (p.charge > 0) { const c = Math.min(1, p.charge); Q.legR = -50 * c; Q.kneeR = 65 * c; Q.armL = 30; Q.elbL = 25; Q.lean = 4; }
   const t = p.actT - (p.actP.delay || 0), a = p.act;
   if (a && t >= 0) {
@@ -3499,7 +3665,8 @@ function updateCamera(dt) {
     else { P2 = new THREE.Vector3(tk.x - s * 5.5, 2.6, 0.9); T2 = new THREE.Vector3(atkGoalX(tk.team), 1.0, 0); tau = 0.25; }
   } else if (state === 'fulltime') {
     menuAng += dt * 0.1;
-    P2 = new THREE.Vector3(Math.cos(menuAng) * 16, 6, Math.sin(menuAng) * 12 + 6); T2 = new THREE.Vector3(0, 1, 0); tau = 0.6;
+    if (stateT > 2.5) { const sx = Math.sin(performance.now() / 1000 * 0.13) * GL * 0.45; P2 = new THREE.Vector3(sx, 3.0, -GW + 7.5); T2 = new THREE.Vector3(sx * 0.85, 1.0, -GW - 0.6); tau = 0.9; }   // the players signing for the kids
+    else { P2 = new THREE.Vector3(Math.cos(menuAng) * 16, 6, Math.sin(menuAng) * 12 + 6); T2 = new THREE.Vector3(0, 1, 0); tau = 0.6; }
   } else {
     let lk = look;                                                           // the camera follows YOUR player (leaning a little towards the ball)
     const mine = meCtrl(), ballCam = opts.shotCam !== false && shotCam.t > 0;     // just shot: follow the ball
@@ -3658,6 +3825,7 @@ function updateAimLine() {
 }
 function render(dt) {
   document.body.classList.toggle('online', !!NET.role);
+  if (paused && !NET.role) { const t = mostTired('R'), left = 3 - disc.R.subs, b = $('subBtn'); b.style.display = trainingMode || cpuRed ? 'none' : ''; b.textContent = left <= 0 ? 'NO SUBS LEFT' : disc.R.want ? 'SUB COMING ON…' : 'SUBSTITUTION (' + left + ' LEFT) · TIRED: ' + (t ? t.num + ' ' + t.name + ' ' + Math.round((t.stamina ?? 1) * 100) + '%' : '-'); }
   document.body.classList.toggle('cine', (state === 'goal' || state === 'replay') && !paused);
   document.body.classList.toggle('watching', watchMode && !paused && state !== 'fulltime');
   $('replayTag').classList.toggle('hidden', state !== 'replay');
@@ -3856,7 +4024,7 @@ function renderLobby() {
   const col = t => '<div class="col"><div class="hd" style="color:' + (t === 'R' ? '#ff5a4c' : '#55a8ff') + '">' + (t === 'R' ? 'RED' : 'BLUE') + '</div>'
     + NET.lobby.filter(q => q.t === t).map(q => '<div class="pl" style="border-color:' + (t === 'R' ? '#e23b2e' : '#2d6fe0') + '">' + q.n + (q.host ? ' ★' : '') + (q.k === NET.myKey ? ' (YOU)' : '')
       + (NET.role === 'host' ? ' <button class="mv" data-move="' + q.k + '">⇄ MOVE</button>' : '')
-      + (NET.role === 'host' && !q.host ? ' <button class="mv kick" data-kick="' + q.k + '" title="Remove from party">✖ KICK</button>' : '') + '</div>').join('')
+      + (NET.role === 'host' && !q.host ? ' <button class="mv kick" data-kick="' + q.k + '" title="Remove from party">X KICK</button>' : '') + '</div>').join('')
     + '</div>';
   $('onPlayers').innerHTML = col('R') + col('B');
   document.querySelectorAll('#onPlayers [data-kick]').forEach(b => b.onclick = () => kickHuman(b.dataset.kick));
@@ -3948,7 +4116,7 @@ function startGuestMatch() {
   ['online', 'menu', 'end', 'pause'].forEach(id => $(id).classList.add('hidden'));
   $('hud').classList.remove('hidden'); $('againBtn').classList.add('hidden');
   NET.auto = false; $('autoPlay').classList.remove('on', 'hidden'); $('autoPlay').textContent = 'AUTO'; $('autoTag').classList.add('hidden');
-  so = null; $('shootout').classList.add('hidden'); parts.length = 0;
+  so = null; $('shootout').classList.add('hidden'); parts.length = 0; resetDiscipline();
   for (const p of players) { p.tx = undefined; }
 }
 // ---- host → friends: the whole match ~20 times a second
@@ -3961,6 +4129,7 @@ function snapshot() {
     sp: sp && (state === 'setpiece' || state === 'kickoff') ? [sp.type, sp.team, r2(sp.x), r2(sp.z), sp.taker ? sp.taker.id : 0] : 0,
     gi: goalInfo ? [goalInfo.team, goalInfo.scorer.id, goalInfo.loser.id, goalInfo.own ? 1 : 0, goalInfo.side, +goalInfo.orbit0.toFixed(2), goalInfo.orbitDir] : 0,
     so: so ? [so.kicks.R, so.kicks.B, so.turn, so.phase, r2(so.t), so.taker.id, so.keeper.id] : 0,
+    off: ROSTER.filter(r => P[r.id].sentOff).map(r => r.id),
     sh: r2(shake), ev: NET.events.splice(0), names: humans.map(q => [q.key, q.name]),
   };
   if (state === 'fulltime') s.end = { msg: $('endMsg').textContent, stats: $('stats').innerHTML };
@@ -3978,6 +4147,8 @@ function playEvent(e) {
   else if (e[0] === 't') toast(e[1], e[2]);
   else if (e[0] === 'o') { offFx.t = 2.6; offFx.x = e[1]; }
   else if (e[0] === 'c') showComm(e[1], !!e[2]);
+  else if (e[0] === 'card' && P[e[1]]) showCard(P[e[1]], e[2], !!e[3]);
+  else if (e[0] === 'sub' && P[e[1]]) { const p = P[e[1]], [name, num, skin, hair] = e[2]; dressPlayer(p, { name, num, skin, hair, role: p.role, side: p.side, st: p.st }); banner('subBanner', 'SUBSTITUTION &nbsp;<span class="sb-out">▼ ' + e[4] + '</span> <span class="sb-in">▲ ' + num + ' ' + name + '</span>', 3.6); if (stadium.benchOut) stadium.benchOut(e[3]); }
   else if (e[0] === 'f' && FX[e[1]]) FX[e[1]](...(e[2] || []));
   else if (e[0] === 'g') { $('goalBanner').textContent = e[1]; $('goalBanner').classList.add('show'); setTimeout(() => $('goalBanner').classList.remove('show'), 2400); if (nets[e[2]]) nets[e[2]].userData.wob = 1; }
 }
@@ -3990,6 +4161,7 @@ function applySnap(s) {
   snapTarget = s; NET.snapAt = performance.now();
   owner = s.ow ? P[s.ow] : null; held = s.hd ? P[s.hd] : null;
   ball.vx = s.b[3]; ball.vy = s.b[4]; ball.vz = s.b[5];
+  if (s.off && s.off.length) syncSentOff(s.off);
   s.pl.forEach((a, i) => {
     const p = players[i];
     if (p.tx === undefined) { p.x = a[0]; p.z = a[1]; p.yaw = a[2]; }
@@ -4371,12 +4543,12 @@ function openUT(tab) {
 function utTab(tab) {
   utCurrent = tab;
   document.querySelectorAll('[data-ut]').forEach(b => b.classList.toggle('sel', b.dataset.ut === tab));
-  $('utCoins').textContent = '🪙 ' + club.coins.toLocaleString();
+  $('utCoins').innerHTML = pxIcon('coin') + ' ' + club.coins.toLocaleString();
   const body = $('utBody');
   if (tab === 'squad') {
     const f = club.squad.formation, sl = FORMATIONS[f], cards = squadCards();
     let html = '<div class="opts">' + Object.keys(FORMATIONS).map(k => '<button class="btn' + (k === f ? ' sel' : '') + '" data-form="' + k + '">' + k + '</button>').join('') + '</div>';
-    html += '<button class="btn" id="equipBest" style="background:#2fa84a;margin:2px 0 4px">⚡ EQUIP BEST</button>';
+    html += '<button class="btn" id="equipBest" style="background:#2fa84a;margin:2px 0 4px">' + pxIcon('bolt') + ' EQUIP BEST</button>';
     html += '<div class="sub" style="margin:4px 0">' + FORM_DESC[f] + ' · TEAM RATING <b style="color:#ffcf2e;font-size:20px">' + teamOvr(cards, f) + '</b></div><div class="pitchbox">';
     sl.forEach(([pos, side, depth], i) => {
       const c = cards[i], left = 50 + side * 30, top = 86 - depth * 70;
@@ -4387,8 +4559,8 @@ function utTab(tab) {
     $('equipBest').onclick = equipBest;
     body.querySelectorAll('[data-slot]').forEach(el => el.onclick = () => openPicker(+el.dataset.slot));
   } else if (tab === 'shop') {
-    body.innerHTML = '<div class="tiles">' + Object.entries(PACKS).map(([k, pk]) => '<div class="tile"><h3>' + pk.name + '</h3><div class="packart card ' + pk.art + '" style="width:90px;height:120px;padding:0;margin:4px auto 8px">🎁</div><p>' + pk.txt
-      + '</p><button class="btn" data-pack="' + k + '"' + (club.coins < pk.price ? ' disabled style="opacity:.45"' : '') + '>🪙 ' + pk.price.toLocaleString() + '</button></div>').join('') + '</div>'
+    body.innerHTML = '<div class="tiles">' + Object.entries(PACKS).map(([k, pk]) => '<div class="tile"><h3>' + pk.name + '</h3><div class="packart card ' + pk.art + '" style="width:90px;height:120px;padding:0;margin:4px auto 8px">' + pxIcon('gift', 'width:48px;height:48px') + '</div><p>' + pk.txt
+      + '</p><button class="btn" data-pack="' + k + '"' + (club.coins < pk.price ? ' disabled style="opacity:.45"' : '') + '>' + pxIcon('coin') + ' ' + pk.price.toLocaleString() + '</button></div>').join('') + '</div>'
       + '<div class="sub" style="margin-top:12px">WIN MATCHES TO EARN COINS · QUICK SELL SPARE CARDS IN MY CARDS</div>';
     body.querySelectorAll('[data-pack]').forEach(b => b.onclick = () => openPack(b.dataset.pack));
   } else if (tab === 'club') {
@@ -4398,13 +4570,13 @@ function utTab(tab) {
     body.querySelectorAll('.card').forEach(el => el.onclick = () => {
       const id = +el.dataset.id; if (inSquad.has(id)) return;
       const c = cardById(id), price = SELL[cardT(c).tier], ex = el.querySelector('.sellbtn');
-      if (!ex) { el.insertAdjacentHTML('beforeend', '<div class="btn sellbtn" style="background:#d0201c">SELL +' + price + ' 🪙</div>'); return; }
+      if (!ex) { el.insertAdjacentHTML('beforeend', '<div class="btn sellbtn" style="background:#d0201c">SELL +' + price + ' ' + pxIcon('coin') + '</div>'); return; }
       club.cards = club.cards.filter(q => q.id !== id); club.coins += price; saveClub(); SFX.tap(0.6); toast('SOLD +' + price + ' COINS', 1.1); utTab('club');
     });
   } else if (tab === 'play') {
     const cards = squadCards(), ok = !cards.some(c => !c);
     body.innerHTML = '<div class="sub" style="margin:4px 0 10px">YOUR TEAM RATING <b style="color:#ffcf2e;font-size:20px">' + teamOvr(cards, club.squad.formation) + '</b> · ' + (club.played || 0) + ' PLAYED · ' + (club.wins || 0) + ' WON</div><div class="tiles">'
-      + OPPONENTS.map((o, i) => '<div class="tile"><h3>' + o.name + '</h3><div class="coins">★ ' + o.ovr + '</div><p>' + o.diff.toUpperCase() + ' · WIN +' + o.win + ' 🪙<br>DRAW +' + Math.round(o.win / 2) + ' · +60 PER GOAL</p><button class="btn" data-opp="' + i + '"' + (ok ? '' : ' disabled style="opacity:.45"') + '>▶ PLAY</button></div>').join('')
+      + OPPONENTS.map((o, i) => '<div class="tile"><h3>' + o.name + '</h3><div class="coins">★ ' + o.ovr + '</div><p>' + o.diff.toUpperCase() + ' · WIN +' + o.win + ' ' + pxIcon('coin') + '<br>DRAW +' + Math.round(o.win / 2) + ' · +60 PER GOAL</p><button class="btn" data-opp="' + i + '"' + (ok ? '' : ' disabled style="opacity:.45"') + '>' + pxIcon('play') + ' PLAY</button></div>').join('')
       + '</div>' + (ok ? '' : '<div class="sub" style="color:#ffcf2e">FILL ALL 5 SPOTS IN YOUR SQUAD FIRST</div>');
     body.querySelectorAll('[data-opp]').forEach(b => b.onclick = () => utPlay(+b.dataset.opp));
   }
@@ -4472,7 +4644,7 @@ function updateScorerCard() {
   const img = new Image(); img.onload = () => { const g = $('scFace').getContext('2d'); g.imageSmoothingEnabled = false; g.clearRect(0, 0, 10, 10); g.drawImage(img, 0, 0); }; img.src = faceURL({ skin: who.skin, hair: who.hair });
   const col = who.team === 'R' ? '#e23b2e' : '#2d6fe0', n = who.goals || 0, ord = ['', '1ST', '2ND', '3RD'][n] || n + 'TH';
   $('scorerCard').style.borderLeftColor = col;
-  $('scTop').textContent = goalInfo.own ? '😬 OWN GOAL' : goalInfo.deflected ? '⚽ GOAL · DEFLECTED' : '⚽ GOAL';
+  $('scTop').textContent = goalInfo.own ? 'OWN GOAL' : goalInfo.deflected ? 'GOAL · DEFLECTED' : 'GOAL';
   $('scName').textContent = who.name;
   $('scSub').textContent = '#' + who.num + ' · ' + (who.team === 'R' ? redName() : oppName()) + (goalInfo.own || !n ? '' : ' · ' + ord + ' GOAL OF THE MATCH');
 }
@@ -4486,8 +4658,8 @@ for (let i = 0; i < 6; i++) { const c = new THREE.Group(); box(0.32, 0.06, 0.32,
 function trainList() { return SKILL_DEFS.filter(d => skills.owned.includes(d.id)); }
 function drawTrainUI() {
   $('trList').innerHTML = trainList().map(d => { const slot = skills.slots.indexOf(d.id), key = slot >= 0 ? keyName(skills.keys['s' + (slot + 1)]) : null;
-    return '<div class="trI' + (trainDone.has(d.id) ? ' done' : '') + '">' + (trainDone.has(d.id) ? '✅ ' : '⬜ ') + 'Beat him with a ' + d.name + (key ? ' <b>[' + key + ']</b>' : ' <i>(equip it)</i>') + '</div>'; }).join('')
-    + '<div class="trI' + (trainDone.has('goal') ? ' done' : '') + '">' + (trainDone.has('goal') ? '✅ ' : '⬜ ') + 'Score past the keeper</div>';
+    return '<div class="trI' + (trainDone.has(d.id) ? ' done' : '') + '">' + (trainDone.has(d.id) ? pxIcon('check') + ' ' : pxIcon('box') + ' ') + 'Beat him with a ' + d.name + (key ? ' <b>[' + key + ']</b>' : ' <i>(equip it)</i>') + '</div>'; }).join('')
+    + '<div class="trI' + (trainDone.has('goal') ? ' done' : '') + '">' + (trainDone.has('goal') ? pxIcon('check') + ' ' : pxIcon('box') + ' ') + 'Score past the keeper</div>';
 }
 function resetTraining() {
   const P_ = P; owner = null; held = null; ballInGoal = 0; shotWatch = null;
@@ -4500,8 +4672,8 @@ function trainEvent(kind, id) {    // called when you beat the defender with a m
   if (!trainingMode) return;
   const key = kind === 'goal' ? 'goal' : id; if (!key || trainDone.has(key)) return;
   trainDone.add(key); try { localStorage.setItem(TKEY, JSON.stringify([...trainDone])); } catch (e) {}
-  loadClub(); club.coins += 50; saveClub(); SFX.roar(); toast('CHALLENGE DONE! +50 🪙', 1.6); drawTrainUI();
-  if (trainList().every(d => trainDone.has(d.id)) && trainDone.has('goal')) later(1.6, () => toast('ALL SKILLS MASTERED! 🏆', 2.4));
+  loadClub(); club.coins += 50; saveClub(); SFX.roar(); toast('CHALLENGE DONE! +50 COINS', 1.6); drawTrainUI();
+  if (trainList().every(d => trainDone.has(d.id)) && trainDone.has('goal')) later(1.6, () => toast('ALL SKILLS MASTERED!', 2.4));
 }
 function trainDefender(p, dt) {      // STILL: stands his ground · PASSIVE: shadows you goal-side but never tackles
   p.tackleCd = 9; const u = P.R7;
@@ -4540,13 +4712,13 @@ setTimeout(updateMenuSummary, 0);
 let skSel = 0, skWait = null;
 function openSkills() { loadClub(); $('menu').classList.add('hidden'); $('skillsUI').classList.remove('hidden'); drawSkills(); }
 function drawSkills() {
-  $('skCoins').textContent = '🪙 ' + club.coins.toLocaleString();
+  $('skCoins').innerHTML = pxIcon('coin') + ' ' + club.coins.toLocaleString();
   const slotHTML = skills.slots.map((id, i) => { const d = SKILL_DEFS.find(x => x.id === id);
     return '<div class="sks' + (i === skSel ? ' sel' : '') + '" data-slot="' + i + '"><span class="k' + (skWait === 's' + (i + 1) ? ' wait' : '') + '" data-key="s' + (i + 1) + '">' + (skWait === 's' + (i + 1) ? 'PRESS A KEY' : keyName(skills.keys['s' + (i + 1)])) + '</span><span class="ic">' + (d ? d.icon : '·') + '</span><div class="n">' + (d ? d.name : 'EMPTY') + '</div></div>'; }).join('')
-    + '<div class="sks" style="cursor:default"><span class="k' + (skWait === 'auto' ? ' wait' : '') + '" data-key="auto">' + (skWait === 'auto' ? 'PRESS A KEY' : keyName(skills.keys.auto)) + '</span><span class="ic">✨</span><div class="n">AUTO: BEST EQUIPPED</div></div>';
+    + '<div class="sks" style="cursor:default"><span class="k' + (skWait === 'auto' ? ' wait' : '') + '" data-key="auto">' + (skWait === 'auto' ? 'PRESS A KEY' : keyName(skills.keys.auto)) + '</span><span class="ic">' + pxIcon('spark') + '</span><div class="n">AUTO: BEST EQUIPPED</div></div>';
   $('skSlots').innerHTML = slotHTML;
   $('skGrid').innerHTML = SKILL_DEFS.map(d => { const own = skills.owned.includes(d.id), eq = skills.slots.indexOf(d.id);
-    return '<div class="tile skt' + (own ? '' : ' locked') + '"><div class="ic">' + d.icon + '</div><h3 style="font-size:13px">' + d.name + '</h3><div class="price">' + (d.price ? (own ? 'OWNED' : '🪙 ' + d.price.toLocaleString()) : 'FREE') + '</div><p>' + d.desc + '</p>'
+    return '<div class="tile skt' + (own ? '' : ' locked') + '"><div class="ic">' + pxIcon(d.icon) + '</div><h3 style="font-size:13px">' + d.name + '</h3><div class="price">' + (d.price ? (own ? 'OWNED' : pxIcon('coin') + ' ' + d.price.toLocaleString()) : 'FREE') + '</div><p>' + d.desc + '</p>'
       + (!own ? '<button class="btn" data-buy="' + d.id + '"' + (club.coins < d.price ? ' disabled style="opacity:.45"' : '') + ' style="background:#c9971c">BUY</button>'
         : eq >= 0 ? '<button class="btn" disabled style="background:#2fa84a">IN SLOT ' + (eq + 1) + '</button>' : '<button class="btn" data-eq="' + d.id + '">EQUIP → SLOT ' + (skSel + 1) + '</button>') + '</div>'; }).join('');
   document.querySelectorAll('#skSlots .sks[data-slot]').forEach(el => el.onclick = e => { if (e.target.dataset.key) return; skSel = +el.dataset.slot; drawSkills(); });
@@ -4582,7 +4754,7 @@ updateHelpKeys();
   const isIOS = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
   addEventListener('beforeinstallprompt', e => { e.preventDefault(); deferred = e; if (!standalone) $('installBtn').classList.remove('hidden'); });
   addEventListener('appinstalled', () => { $('installBtn').classList.add('hidden'); $('installHelp').classList.add('hidden'); deferred = null; });
-  if (isIOS && !standalone && location.protocol === 'https:') { $('installBtn').textContent = '📲 ADD TO HOME SCREEN'; $('installBtn').classList.remove('hidden'); }
+  if (isIOS && !standalone && location.protocol === 'https:') { $('installBtn').textContent = 'ADD TO HOME SCREEN'; $('installBtn').classList.remove('hidden'); }
   $('installBtn').onclick = () => {
     if (deferred) { deferred.prompt(); deferred.userChoice.then(c => { if (c.outcome === 'accepted') $('installBtn').classList.add('hidden'); deferred = null; }); return; }
     const help = $('installHelp'); help.classList.remove('hidden');
@@ -4626,6 +4798,13 @@ $('ctBack').onclick = () => { if (ctStep === 'opp') { openCountries('me'); retur
 $('ctQuick').onclick = () => { if (ctStep === 'me') { myCountry = null; openCountries('opp'); return; } country = null; $('countries').classList.add('hidden'); initAudio(); goFull(); startMatch(); };
 $('againBtn').onclick = () => { if (watchMode) { nextWatch(); return; } if (utMode) { toMenu(); openUT('play'); return; } initAudio(); goFull(); if (NET.role === 'host') { $('end').classList.add('hidden'); hostStart(); } else startMatch(); };
 $('resumeBtn').onclick = () => togglePause();
+$('subBtn').onclick = () => {
+  if (NET.role || disc.R.subs >= 3) return;
+  disc.R.want = true; toast('SUB READY — HE COMES ON AT THE NEXT STOPPAGE', 2.2); togglePause();
+};
+['😂', '👍', '🔥', '⚽', '😮', '👏', '😡', '🎉', '😎', '🙏', '💀', 'GG'].forEach(em => { const b = document.createElement('button'); b.textContent = em; b.onmousedown = e => e.preventDefault();
+  b.onclick = () => { const i = $('chatIn'); i.value = (i.value + (i.value && !i.value.endsWith(' ') ? ' ' : '') + em).slice(0, 80); i.focus(); }; $('chatEmoji').appendChild(b); });
+paintPx();
 $('chatBtn').onclick = e => { e.currentTarget.blur(); chatOpen(!chat.open); };
 $('autoPlay').onclick = e => { e.currentTarget.blur(); if (!watchMode) setAuto(NET.role ? !NET.auto : !cpuRed); };
 $('quitBtn').onclick = () => { paused = false; $('pause').classList.add('hidden'); if (NET.role) leaveOnline(); toMenu(); };
@@ -4659,6 +4838,7 @@ window.__bb = {
   dbg() { return { taker: sp && sp.taker && sp.taker.id, spType: sp && sp.type, hc: [...humanCtrl.keys()].map(p => p.id), stateT, want: step.lastWant }; },
   comm: (kind, id, team) => comm(kind, id ? P[id] : null, team), get commText() { return $('commBox').textContent; },
   boothCam() { const b = booth.pos(); camOverride = { at: [b.x + 2.2, b.y + 0.4, b.z + 5.5], look: [b.x, b.y - 0.1, b.z] }; },
+  card: (id, c) => giveCard(P[id], c), sub: (team) => doSub(team, mostTired(team)), get disc() { return { R: disc.R.subs, B: disc.B.subs, off: ROSTER.filter(r => P[r.id].sentOff).map(r => r.id), stam: players.map(p => p.id + ':' + Math.round((p.stamina ?? 1) * 100)) }; },
   get shotCamT() { return shotCam.t; },
   get camLook() { return [+cam.t.x.toFixed(1), +cam.t.z.toFixed(1)]; },
   fakeHost(on) { NET.role = on ? 'host' : null; if (!on) { LOCAL.auto = false; NET.auto = false; } }, autoBtn() { $('autoPlay').click(); return { net: NET.auto, local: LOCAL.auto, player: LOCAL.player && LOCAL.player.id, tag: $('autoTag').textContent }; },
