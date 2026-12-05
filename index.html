@@ -170,6 +170,15 @@
   @media (max-width: 760px), (max-height: 520px) { #ctGrid { grid-template-columns: repeat(4, minmax(0, 118px)); gap: 6px; } .ctc .flag { height: 34px; } .ctc .cn { font-size: 10px; } }
   .mv { font: inherit; font-size: 9px; background: #2c3442; color: #fff; border: 2px solid #0d0f14; padding: 2px 6px; margin-left: 6px; cursor: pointer; pointer-events: auto; }
   .csel { width: 190px; font-size: 12px; letter-spacing: 0; cursor: pointer; } .csel:disabled { opacity: .8; cursor: default; }
+  .mgrid { display: grid; grid-template-columns: repeat(3, 220px); gap: 12px; margin-top: 16px; justify-content: center; }
+  .mt { --c: #2c3442; pointer-events: auto; cursor: pointer; background: var(--c); color: #fff; border: 3px solid #0d0f14; box-shadow: 0 6px 0 #0d0f14; font: inherit;
+    padding: 12px 10px; display: flex; flex-direction: column; align-items: center; gap: 4px; transition: transform .08s; }
+  .mt:hover { transform: translateY(-3px); } .mt:active { transform: translateY(3px); box-shadow: 0 2px 0 #0d0f14; }
+  .mt i { font-style: normal; font-size: 30px; } .mt b { font-size: 16px; letter-spacing: 1px; } .mt small { font-size: 10px; opacity: .85; letter-spacing: 0; }
+  .mt.play { grid-column: 1 / -1; background: #2fa84a; padding: 16px; } .mt.play i { font-size: 40px; } .mt.play b { font-family: 'Press Start 2P', monospace; font-size: 26px; }
+  #ctrlBox { margin-top: 6px; }
+  @media (max-width: 760px), (max-height: 520px) { .mgrid { grid-template-columns: repeat(3, 150px); gap: 8px; margin-top: 8px; } .mt { padding: 7px 6px; } .mt i { font-size: 20px; } .mt b { font-size: 12px; } .mt small { font-size: 8px; }
+    .mt.play { padding: 9px; } .mt.play i { font-size: 26px; } .mt.play b { font-size: 18px; } }
   .lb { position: fixed; left: 0; right: 0; height: 0; background: #000; transition: height .35s ease; z-index: 3; pointer-events: none; }
   #lbT { top: 0; } #lbB { bottom: 0; } body.cine .lb { height: 9vh; }
   body.watching #autoTag, body.watching #help, body.watching #bars, body.watching #carrier, body.watching #ptag, body.watching .htag,
@@ -236,7 +245,22 @@
 
 <div id="menu" class="overlay hidden">
   <div class="logo">BLOCK BALL</div>
-  <div class="sub">5-A-SIDE BLOCKY FOOTBALL · YOU ARE RED · DRAWS GO TO PENALTIES</div>
+  <div class="sub">5-A-SIDE BLOCKY FOOTBALL</div>
+  <div class="mgrid">
+    <button class="mt play" id="playBtn"><i>⚽</i><b>PLAY</b><small>WORLD TOUR — PICK YOUR COUNTRY &amp; OPPONENT</small></button>
+    <button class="mt" id="onlineBtn" style="--c:#2f74e0"><i>🌐</i><b>PLAY ONLINE</b><small>WITH FRIENDS</small></button>
+    <button class="mt" id="utBtn" style="--c:#c9971c"><i>🃏</i><b>ULTIMATE TEAM</b><small>CARDS · PACKS · SQUAD</small></button>
+    <button class="mt" id="trainBtn" style="--c:#e8732a"><i>🎯</i><b>TRAINING</b><small>PRACTISE YOUR SKILLS</small></button>
+    <button class="mt" id="watchBtn" style="--c:#7a3fc4"><i>📺</i><b>WATCH MODE</b><small>THE GAME PLAYS ITSELF</small></button>
+    <button class="mt" id="skillsBtn" style="--c:#a07ae8"><i>🌀</i><b>SKILLS</b><small>SHOP · EQUIP · KEYS</small></button>
+    <button class="mt" id="settingsBtn" style="--c:#3b4454"><i>⚙️</i><b>SETTINGS</b><small id="menuSummary">NORMAL · 3 MIN</small></button>
+  </div>
+  <button class="btn hidden" id="installBtn" style="margin-top:12px;background:#e8a321">📲 INSTALL APP</button>
+  <div class="sub hidden" id="installHelp" style="margin:8px 0 0;max-width:520px;line-height:1.5;color:#ffcf2e"></div>
+</div>
+<div id="settingsUI" class="overlay hidden">
+  <div class="logo" style="font-size:30px">SETTINGS</div>
+  <div class="sub" style="margin:6px 0 12px">MAP AND FIELD CHANGES RELOAD THE STADIUM FOR A SECOND</div>
   <div class="opts"><span>DIFFICULTY</span>
     <button class="btn" data-diff="easy">EASY</button><button class="btn sel" data-diff="normal">NORMAL</button><button class="btn" data-diff="hard">HARD</button></div>
   <div class="opts"><span>MATCH</span>
@@ -249,14 +273,8 @@
     <button class="btn" data-map="park">PARK</button><button class="btn" data-map="arena">ARENA</button><button class="btn" data-map="snow">SNOW</button><button class="btn" data-map="beach">BEACH</button></div>
   <div class="opts"><span>FIELD</span>
     <button class="btn" data-field="small">SMALL</button><button class="btn" data-field="normal">NORMAL</button><button class="btn" data-field="big">BIG</button><button class="btn" data-field="huge">HUGE</button></div>
-  <button class="btn big" id="playBtn">KICK OFF</button>
-  <button class="btn" id="watchBtn" style="margin-top:12px;background:#7a3fc4">📺 WATCH MODE — THE GAME PLAYS ITSELF, NONSTOP</button>
-  <button class="btn" id="trainBtn" style="margin-top:10px;background:#e8732a">🎯 TRAINING ARENA — PRACTISE YOUR SKILL MOVES</button>
-  <button class="btn" id="skillsBtn" style="margin-top:10px;background:#a07ae8">🌀 SKILLS &amp; CONTROLS — SHOP, EQUIP, KEYBINDS</button>
-  <button class="btn" id="utBtn" style="margin-top:10px;background:#c9971c">🃏 ULTIMATE TEAM — CARDS, PACKS, SQUAD</button>
-  <button class="btn" id="onlineBtn" style="margin-top:10px;background:#2f74e0">PLAY ONLINE WITH FRIENDS</button>
-  <button class="btn hidden" id="installBtn" style="margin-top:10px;background:#e8a321">📲 INSTALL APP</button>
-  <div class="sub hidden" id="installHelp" style="margin:8px 0 0;max-width:520px;line-height:1.5;color:#ffcf2e"></div>
+  <div class="opts" style="margin-top:12px"><button class="btn" id="ctrlBtn">🎮 CONTROLS</button><button class="btn" id="setBack" style="background:#2fa84a">DONE</button></div>
+  <div id="ctrlBox" class="hidden">
   <div class="touchkeys">
     <b>LEFT THUMB</b><span>drag anywhere on the left to run (push far = sprint)</span>
     <b>SHOOT</b><span>hold for power, release to shoot · no ball: TACKLE</span>
@@ -280,6 +298,7 @@
     <b>IN GOAL</b><span>right click throw · L lob · hold left click to kick long</span>
     <b>P / AUTO button</b><span>auto play — the computer plays for you; any key takes back control</span>
     <b>C / ESC</b><span>camera · pause</span>
+  </div>
   </div>
 </div>
 
@@ -3841,6 +3860,17 @@ function startTraining() {
 function stopTraining() { trainingMode = false; if (trainSaved) { opts.len = trainSaved.len; opts.diff = trainSaved.diff; } cones.forEach(c => c.visible = false); $('trainUI').classList.add('hidden'); applyMode(opts.mode || '5v5'); document.body.classList.remove('training'); }
 $('trainBtn').onclick = () => startTraining();
 addEventListener('keydown', e => { if (trainingMode && e.code === 'KeyR' && !paused) resetTraining(); if (trainingMode && e.code === 'KeyT' && !paused) { const o = ['off', 'still', 'passive', 'active']; setTrainDef(o[(o.indexOf(trainDef) + 1) % 4]); } });
+
+// ============================================================================ SETTINGS screen + the summary on the menu tile
+function updateMenuSummary() {
+  const sel = attr => { const b = document.querySelector('#settingsUI .btn.sel[' + attr + ']'); return b ? b.textContent.trim() : ''; };
+  $('menuSummary').textContent = [sel('data-diff'), sel('data-len'), sel('data-mode').replace(/ /g, ''), MAPS[MAP], FIELD.toUpperCase() + ' FIELD'].filter(Boolean).join(' · ');
+}
+$('settingsBtn').onclick = () => { $('menu').classList.add('hidden'); $('settingsUI').classList.remove('hidden'); };
+$('setBack').onclick = () => { $('settingsUI').classList.add('hidden'); $('ctrlBox').classList.add('hidden'); $('menu').classList.remove('hidden'); updateMenuSummary(); };
+$('ctrlBtn').onclick = () => $('ctrlBox').classList.toggle('hidden');
+document.querySelectorAll('#settingsUI .opts .btn').forEach(b => b.addEventListener('click', () => setTimeout(updateMenuSummary, 0)));
+setTimeout(updateMenuSummary, 0);
 
 // ============================================================================ SKILLS & CONTROLS screen
 let skSel = 0, skWait = null;
