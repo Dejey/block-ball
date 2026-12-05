@@ -908,6 +908,17 @@ const ROSTER = [
 const NAMES = { R7: 'ROCKET', R9: 'BLAZE', R2: 'BRICK', R4: 'STONE', RGK: 'WALL', BGK: 'GLOVE', B6: 'FROST', B8: 'COBALT', B3: 'TIDE', B5: 'STORM' };
 ROSTER.forEach(r => r.name = NAMES[r.id]);
 const DEFAULT_ST = { pac: 75, sho: 75, pas: 75, def: 75, phy: 75, gk: 75 };     // a normal player; cards change these
+function backNameTex(name, fg) {      // the name printed across the back of the shirt
+  const c = document.createElement('canvas'); c.width = 256; c.height = 48; const g = c.getContext('2d');
+  const txt = String(name || '').toUpperCase(); let fs2 = 30; g.font = fs2 + 'px "Press Start 2P", monospace';
+  while (fs2 > 10 && g.measureText(txt).width > 244) { fs2 -= 2; g.font = fs2 + 'px "Press Start 2P", monospace'; }
+  g.fillStyle = '#' + fg.toString(16).padStart(6, '0'); g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(txt, 128, 26);
+  const t = new THREE.CanvasTexture(c); t.magFilter = THREE.NearestFilter; return t;
+}
+function updateBackName(p) {
+  if (!p.nameMesh) return; const m = p.nameMesh.material;
+  if (m.map) m.map.dispose(); m.map = backNameTex(p.name, (p.kit && p.kit.trim) || 0xffffff); m.needsUpdate = true;
+}
 function numberTex(num, fg, bg) {
   const rows = DIGITS[num];
   return pixelTex(5, 7, (x, y) => (x >= 1 && x <= 3 && y >= 1 && y <= 5 && rows[y - 1][x - 1] === '#') ? '#' + fg.toString(16).padStart(6, '0') : '#' + bg.toString(16).padStart(6, '0'));
@@ -933,8 +944,10 @@ class Player {
     box(0.25, 0.72, 0.5, M(kit.shirt), 0, 0.39, 0, spine, true);
     box(0.26, 0.1, 0.51, M(kit.shorts), 0, 0.05, 0, spine, true);
     box(0.25, 0.06, 0.2, M(kit.trim), 0.004, 0.7, 0, spine);
-    const num = new THREE.Mesh(new THREE.PlaneGeometry(0.33, 0.42), new THREE.MeshLambertMaterial({ map: numberTex(spec.num, kit.trim, kit.shirt) }));
-    num.rotation.y = -Math.PI / 2; num.position.set(-0.127, 0.42, 0); spine.add(num);
+    const num = new THREE.Mesh(new THREE.PlaneGeometry(0.3, 0.36), new THREE.MeshLambertMaterial({ map: numberTex(spec.num, kit.trim, kit.shirt) }));
+    num.rotation.y = -Math.PI / 2; num.position.set(-0.127, 0.36, 0); spine.add(num);
+    const nm = new THREE.Mesh(new THREE.PlaneGeometry(0.46, 0.1), new THREE.MeshLambertMaterial({ transparent: true }));
+    nm.rotation.y = -Math.PI / 2; nm.position.set(-0.1275, 0.6, 0); spine.add(nm); this.nameMesh = nm;   // surname across the back
     this.numMesh = num; this.kit = kit; this.st = Object.assign({}, DEFAULT_ST);
     const head = this.head = new THREE.Group(); head.position.y = 0.75; spine.add(head);
     box(0.5, 0.5, 0.5, M(spec.skin), 0, 0.25, 0, head, true);
@@ -987,6 +1000,8 @@ class Player {
 function darken(h) { const c = new THREE.Color(h); c.multiplyScalar(0.88); return c.getHex(); }
 
 const players = ROSTER.map((s, k) => new Player(s, k));
+players.forEach(updateBackName);
+if (document.fonts) document.fonts.load('20px "Press Start 2P"').then(() => players.forEach(updateBackName)).catch(() => {});
 const P = {}; players.forEach(p => P[p.id] = p);
 const teamOf = t => players.filter(p => p.team === t);
 const keeperOf = t => P[t + 'GK'];
@@ -3488,6 +3503,7 @@ function dressPlayer(p, look) {
   }
   if (look.num !== p.num) { p.num = look.num; p.numMesh.material = new THREE.MeshLambertMaterial({ map: numberTex(look.num, p.kit.trim, p.kit.shirt) }); }
   p.name = look.name; p.role = look.role; p.side = look.side; p.st = look.st;
+  updateBackName(p);
 }
 // WORLD TOUR: national teams with star ratings. Blue wears their colours and plays at their level.
 const COUNTRIES = [
@@ -3534,7 +3550,7 @@ function recolorBlue(kit) {          // repaint Blue's outfield kits (shirt, sle
     const p = P[id], sh = M(kit.shirt), so = M(kit.shorts), sk = M(kit.socks), tr = M(kit.trim);
     p.spine.children[0].material = sh; p.spine.children[1].material = so; p.spine.children[2].material = tr;
     for (const s of ['L', 'R']) { p.arm[s].children[0].material = sh; p.leg[s].children[0].material = so; p.knee[s].children[1].material = sk; }
-    p.kit = Object.assign({}, p.kit, kit); p.numMesh.material = new THREE.MeshLambertMaterial({ map: numberTex(p.num, kit.trim, kit.shirt) });
+    p.kit = Object.assign({}, p.kit, kit); p.numMesh.material = new THREE.MeshLambertMaterial({ map: numberTex(p.num, kit.trim, kit.shirt) }); updateBackName(p);
   }
 }
 const BLUE_KIT = { shirt: TEAMS.B.shirt, shorts: TEAMS.B.shorts, socks: TEAMS.B.socks, trim: TEAMS.B.trim };
@@ -3544,7 +3560,7 @@ function paintKit(ids, kit) {
     const p = P[id], sh = M(kit.shirt), so = M(kit.shorts), sk = M(kit.socks), tr = M(kit.trim);
     p.spine.children[0].material = sh; p.spine.children[1].material = so; p.spine.children[2].material = tr;
     for (const s of ['L', 'R']) { p.arm[s].children[0].material = sh; p.leg[s].children[0].material = so; p.knee[s].children[1].material = sk; }
-    p.kit = Object.assign({}, p.kit, kit); p.numMesh.material = new THREE.MeshLambertMaterial({ map: numberTex(p.num, kit.trim, kit.shirt) });
+    p.kit = Object.assign({}, p.kit, kit); p.numMesh.material = new THREE.MeshLambertMaterial({ map: numberTex(p.num, kit.trim, kit.shirt) }); updateBackName(p);
   }
 }
 function kitClash(a, b) { const d = (x, y, s) => ((x >> s) & 255) - ((y >> s) & 255); return Math.hypot(d(a, b, 16), d(a, b, 8), d(a, b, 0)) < 90; }
