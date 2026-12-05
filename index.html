@@ -358,7 +358,7 @@
 <div class="lb" id="lbT"></div><div class="lb" id="lbB"></div>
 <div id="scorerCard" class="hidden"><canvas id="scFace" width="10" height="10"></canvas><div class="scTxt"><div id="scTop">GOAL</div><div id="scName"></div><div id="scSub"></div></div></div>
 <div id="chatBox"><div id="chatLog"></div><input id="chatIn" maxlength="80" autocomplete="off" placeholder="Say something… (Enter = send, Esc = close)"><div id="chatEmoji"></div></div>
-<button id="voiceBtn" class="btn" title="Voice chat: turn your microphone on/off"><i data-px="mic"></i> <span id="voiceLbl">VOICE OFF</span></button>
+<button id="voiceBtn" class="btn" title="Voice chat: turn your microphone on/off (V)"><i data-px="mic"></i> <span id="voiceLbl">VOICE OFF</span></button>
 <div id="voiceList"></div>
 <button id="chatBtn" class="btn" title="Chat"><i data-px="chat"></i></button>
 <div id="reelTag"><span class="rdot"></span><span id="reelTxt">HIGHLIGHTS</span></div>
@@ -2410,6 +2410,7 @@ function updateShootoutHUD() {
 const K = {}, prev = {};
 addEventListener('keydown', e => {
   if (e.target && e.target.id === 'chatIn') { if (e.code === 'Enter' || e.code === 'NumpadEnter') { e.preventDefault(); chatSend(); } else if (e.code === 'Escape') { e.preventDefault(); chatOpen(false); } return; }
+  if (NET.role && !chat.open && e.code === 'KeyV' && !e.repeat && !(e.target && /INPUT|TEXTAREA|SELECT/.test(e.target.tagName)) && !Object.values(skills.keys).includes('KeyV')) { voiceToggle(); return; }   // V = mute / unmute yourself
   if (NET.role && !chat.open && (e.code === 'KeyT' || e.code === 'Enter') && !(e.target && /INPUT|TEXTAREA|SELECT/.test(e.target.tagName))) { e.preventDefault(); chatOpen(true); return; }
   if (['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.code)) e.preventDefault();
   K[e.code] = true;
@@ -4219,7 +4220,7 @@ async function voiceToggle() {
     if (VOICE.fake) { const ac = voiceCtx(), o = ac.createOscillator(), g = ac.createGain(), d = ac.createMediaStreamDestination(); g.gain.value = 0.3; o.connect(g); g.connect(d); o.start(); VOICE.stream = d.stream; }
     else VOICE.stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } });
   } catch (e) { toast('MICROPHONE BLOCKED — ALLOW IT IN YOUR BROWSER', 2.6); return; }
-  VOICE.on = true; VOICE.selfAn = voiceAnalyser(VOICE.stream); voiceSync(); voiceUI(); toast('MIC ON — YOUR PARTY CAN HEAR YOU', 1.6);
+  VOICE.on = true; VOICE.selfAn = voiceAnalyser(VOICE.stream); voiceSync(); voiceUI(); toast('MIC ON — YOUR PARTY CAN HEAR YOU' + (TOUCH ? '' : ' · V TO MUTE'), 1.6);
 }
 function voiceSync() {                       // call anyone we aren't talking to yet; hang up on people who left
   if (!NET.peer) return;
@@ -4255,7 +4256,7 @@ function voiceMute(id) {                     // mute / unmute one person, just f
 }
 function voiceUI() {
   const b = $('voiceBtn'); if (!b) return;
-  b.classList.toggle('on', VOICE.on); $('voiceLbl').textContent = VOICE.on ? 'VOICE ON' : 'VOICE OFF';
+  b.classList.toggle('on', VOICE.on); $('voiceLbl').textContent = (VOICE.on ? 'VOICE ON' : 'VOICE OFF') + (TOUCH ? '' : ' (V)');
   const names = Object.fromEntries(voiceIds()), list = $('voiceList');
   const rows = [];
   if (VOICE.on) rows.push('<div class="vp' + (VOICE.selfTalk ? ' talk' : '') + '" data-vp="me">' + pxIcon('mic') + ' YOU</div>');
