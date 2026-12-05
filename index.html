@@ -786,39 +786,33 @@ const booth = (() => {
     add(0.7, 0.44, 0.06, M(0x15181e), s * 1.45, 1.22, Dp / 2 - 0.75); add(0.08, 0.25, 0.08, M(0x15181e), s * 1.45, 1.0, Dp / 2 - 0.75);
     add(0.62, 0.36, 0.02, new THREE.MeshBasicMaterial({ color: s < 0 ? 0x2fa84a : 0x3a7be0 }), s * 1.45, 1.22, Dp / 2 - 0.79);
   }
-  // two commentators: seated, facing the pitch
-  function person(x, skin, hair, shirt) {
-    const p = new THREE.Group(); p.position.set(x, 0, -0.2); g.add(p);
-    const body = new THREE.Group(); p.add(body);
-    add(0.56, 0.6, 0.32, M(shirt), 0, 1.2, 0, body);                               // torso
-    add(0.5, 0.35, 0.36, M(0x2d3340), 0, 0.72, 0.1, body);                           // lap (sitting)
-    const head = new THREE.Group(); head.position.set(0, 1.5, 0); body.add(head);
-    add(0.42, 0.42, 0.42, M(skin), 0, 0.21, 0, head);
-    add(0.45, 0.12, 0.45, M(hair), 0, 0.44, -0.01, head); add(0.45, 0.3, 0.1, M(hair), 0, 0.3, -0.19, head);
-    for (const s of [-1, 1]) add(0.07, 0.07, 0.02, M(0x15181e), s * 0.09, 0.26, 0.215, head);   // eyes
-    const mouth = add(0.14, 0.04, 0.02, M(0x6b1f1f), 0, 0.12, 0.215, head);
-    add(0.48, 0.05, 0.08, M(0x15181e), 0, 0.46, 0, head);                                       // headset band
-    for (const s of [-1, 1]) add(0.07, 0.15, 0.15, M(0x15181e), s * 0.235, 0.22, 0, head);      // ear cups
-    add(0.03, 0.03, 0.24, M(0x15181e), 0.2, 0.12, 0.13, head); add(0.06, 0.06, 0.06, M(0x444b57), 0.17, 0.12, 0.26, head);   // mic boom
-    const arms = [];
-    for (const s of [-1, 1]) { const a = new THREE.Group(); a.position.set(s * 0.34, 1.44, 0); body.add(a); add(0.16, 0.5, 0.16, M(shirt), 0, -0.22, 0, a); add(0.15, 0.12, 0.15, M(skin), 0, -0.5, 0, a); a.rotation.x = -1.05; arms.push(a); }
-    return { p, body, head, mouth, arms, talk: 0, hype: 0, ph: Math.random() * 6 };
-  }
-  const folk = [person(-0.85, 0xe0ac7e, 0x2a1d14, 0x24395e), person(0.85, 0x8d5a3b, 0x111111, 0x6b2430)];
-  let turn = 0;
+  // the commentators are real player models (BRICK and WALL in tuxedos), seated once the players exist — see seatCommentators()
+  let folk = [], turn = 0;
+  const seatPose = (c, Q) => {
+    c.spine.rotation.set(0, 0, -rad(Q.lean || 0)); c.head.rotation.set(0, Q.hy || 0, -rad(Q.hp || 0));
+    c.arm.L.rotation.set(-rad(Q.armLs || 0), 0, rad(Q.armL)); c.arm.R.rotation.set(rad(Q.armRs || 0), 0, rad(Q.armR));
+    c.leg.L.rotation.set(-rad(4), 0, rad(Q.legL)); c.leg.R.rotation.set(rad(4), 0, rad(Q.legR));
+    c.knee.L.rotation.z = -rad(Q.kneeL); c.knee.R.rotation.z = -rad(Q.kneeR); c.elbow.L.rotation.z = rad(Q.elbL); c.elbow.R.rotation.z = rad(Q.elbR);
+  };
   return {
-    talk(big) { const f = folk[turn++ % 2]; f.talk = big ? 3.4 : 2.4; if (big) for (const q of folk) q.hype = 2.6; },
+    g, deskZ: Dp / 2 - 0.55,
+    seat(list) { folk = list.map(c => ({ c, talk: 0, hype: 0, ph: Math.random() * 6, hy: 0 })); },
+    talk(big) { if (!folk.length) return; const f = folk[turn++ % folk.length]; f.talk = big ? 3.4 : 2.4; if (big) for (const q of folk) q.hype = 2.6; },
     update(dt) {
-      const t = performance.now() / 1000, bx = ball.x - 0, bz = ball.z - zc;
+      const t = performance.now() / 1000;
       for (const f of folk) {
-        f.talk = Math.max(0, f.talk - dt); f.hype = Math.max(0, f.hype - dt);
-        const look = Math.atan2(bx - f.p.position.x, bz);                            // heads follow the ball
-        f.head.rotation.y += (clamp(look, -1.1, 1.1) - f.head.rotation.y) * Math.min(1, dt * 4);
+        const c = f.c; f.talk = Math.max(0, f.talk - dt); f.hype = Math.max(0, f.hype - dt);
         const up = f.hype > 0 ? Math.min(1, f.hype * 2) : 0;
-        f.body.position.y = up * (0.28 + 0.06 * Math.abs(Math.sin(t * 9)));             // jump up on a goal
-        f.head.rotation.x = f.talk > 0 ? Math.sin(t * 7 + f.ph) * 0.08 - up * 0.25 : Math.sin(t * 0.8 + f.ph) * 0.03;
-        f.mouth.scale.y = f.talk > 0 ? 1 + 2.4 * Math.abs(Math.sin(t * 17 + f.ph)) : 1;
-        f.arms.forEach((a, i) => { const want = up ? -2.7 + Math.sin(t * 10 + i * 2) * 0.35 : f.talk > 0 && i === 1 ? -1.25 + Math.sin(t * 5 + f.ph) * 0.3 : -1.05; a.rotation.x += (want - a.rotation.x) * Math.min(1, dt * 10); });
+        const look = clamp(Math.atan2(ball.x - c.root.position.x, ball.z - zc), -1.0, 1.0);   // heads follow the ball (rig: +x forward, turned to face the pitch)
+        f.hy += (look - f.hy) * Math.min(1, dt * 4);
+        const bob = Math.abs(Math.sin(t * 9 + f.ph));
+        c.root.position.y = -0.22 + up * (0.28 + 0.06 * bob);                                     // seated; leaps up for a goal
+        const wave = Math.sin(t * 10 + f.ph);
+        seatPose(c, up ? { lean: -6, hy: f.hy * 0.4, hp: -12, armL: 170 + wave * 10, armR: 170 - wave * 10, armLs: 14, armRs: 14, elbL: 15, elbR: 15, legL: 90 - up * 85, legR: 90 - up * 85, kneeL: 90 - up * 85, kneeR: 90 - up * 85 }
+          : { lean: 8, hy: f.hy, hp: f.talk > 0 ? Math.sin(t * 7 + f.ph) * 5 : Math.sin(t * 0.8 + f.ph) * 2,
+              armL: 48, armR: f.talk > 0 ? 62 + Math.sin(t * 5 + f.ph) * 14 : 48, armLs: -8, armRs: -8, elbL: 55, elbR: f.talk > 0 ? 40 + Math.sin(t * 5 + f.ph) * 15 : 55,
+              legL: 90, legR: 90, kneeL: 90, kneeR: 90 });
+        c.setFace(up ? 'joy' : f.talk > 0 ? (Math.sin(t * 16 + f.ph) > 0 ? 'calling' : 'happy') : 'neutral');   // talking: mouth flaps open and shut
       }
     },
     pos: () => new THREE.Vector3(0, y0 + 1.4, zc),
@@ -1116,6 +1110,23 @@ const players = ROSTER.map((s, k) => new Player(s, k));
 players.forEach(updateBackName);
 if (document.fonts) document.fonts.load('20px "Press Start 2P"').then(() => players.forEach(updateBackName)).catch(() => {});
 const P = {}; players.forEach(p => P[p.id] = p);
+(function seatCommentators() {
+  const tux = { shirt: 0x17191f, shorts: 0x17191f, socks: 0x17191f, trim: 0xf4f4f4, shoes: 0x0b0b0b };
+  const list = [['R2', 'BRICK', -0.85], ['RGK', 'WALL', 0.85]].map(([src, name, x], i) => {
+    const s = ROSTER.find(r => r.id === src);
+    const c = new Player({ id: 'COMM_' + name, team: 'R', num: '1', role: 'fwd', side: 0, skin: s.skin, hair: s.hair, name, kit: Object.assign({ hand: s.skin }, tux) }, 30 + i);
+    c.numMesh.visible = false; c.nameMesh.visible = false;
+    box(0.02, 0.42, 0.16, M(0xf4f4f4), 0.128, 0.46, 0, c.spine);                       // white shirt front
+    for (const sd of [-1, 1]) box(0.02, 0.36, 0.07, M(0x2a2d35), 0.129, 0.5, sd * 0.11, c.spine);   // satin lapels
+    box(0.04, 0.07, 0.18, M(0x0b0b0b), 0.14, 0.68, 0, c.spine);                       // bow tie
+    box(0.05, 0.05, 0.05, M(0x0b0b0b), 0.15, 0.68, 0, c.spine);
+    for (let b = 0; b < 3; b++) box(0.01, 0.03, 0.03, M(0x111111), 0.14, 0.52 - b * 0.1, 0, c.spine);   // studs
+    scene.remove(c.root); booth.g.add(c.root);
+    c.root.position.set(x, -0.22, -0.3); c.root.rotation.y = -Math.PI / 2;            // seated at the desk, facing the pitch
+    return c;
+  });
+  booth.seat(list);
+})();
 const teamOf = t => players.filter(p => p.team === t);
 const keeperOf = t => P[t + 'GK'];
 const marker = new THREE.Mesh(new THREE.ConeGeometry(0.22, 0.4, 4), new THREE.MeshBasicMaterial({ color: 0xffe14d }));
