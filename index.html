@@ -1818,6 +1818,7 @@ function shoot(p, charge, aimZ, opt = {}) {
   kickBall(p, v[0], v[1], v[2], clamp(v[3] / 22, 0.6, 1.25), opt.anim === undefined ? 'kick' : opt.anim);
   ball.spin = v[4] || 0;
   shotWatch = { team: p.team, t: 0, shooter: p };
+  if (p === meCtrl() && state !== 'shootout') shotCam.t = 2.5;                  // SHOT CAM: only real shots, never passes
   if (state !== 'shootout') { stats[p.team].shots++; if (Math.abs(atkGoalX(p.team) - p.x) < 22) comm('shot', p); }
 }
 function tryAerial(p, wantShot) {
@@ -3642,7 +3643,7 @@ let menuAng = 0, camOverride = null;
 const shotCam = { t: 0, prevOwner: null };
 function shotCamTick(dt) {                 // starts when YOUR player strikes the ball hard; ends when someone has it or after ~2.5 s
   const mine = meCtrl(), bs = hyp(ball.vx, ball.vy, ball.vz);
-  if (mine && shotCam.prevOwner === mine && !owner && !held && bs > 11 && (state === 'play' || state === 'setpiece')) shotCam.t = 2.5;
+  if (NET.role === 'guest' && mine && shotCam.prevOwner === mine && !owner && !held && bs > 16 && Math.sign(ball.vx) === mine.dirSign && Math.abs(atkGoalX(mine.team) - ball.x) < 24) shotCam.t = 2.5;   // friends: a hard strike at goal (passes don't count)
   shotCam.prevOwner = owner;
   if (shotCam.t > 0) { shotCam.t -= dt; if (owner || held || state === 'goal' || state === 'kickoff') shotCam.t = 0; }
 }
