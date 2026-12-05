@@ -161,6 +161,13 @@
   .trDef button.sel { background: #e8732a; }
   .trI { font-size: 11px; margin: 3px 0; color: #dfefff; } .trI.done { color: #5ce65c; } .trI b { color: #ffcf2e; }
   body.training #clock, body.training #autoPlay, body.training #radar { display: none !important; }
+  #ctGrid { display: grid; grid-template-columns: repeat(4, 170px); gap: 10px; justify-content: center; }
+  .ctc { background: #1d2029; border: 3px solid #0d0f14; box-shadow: 0 5px 0 #0d0f14; padding: 8px; text-align: center; cursor: pointer; pointer-events: auto; position: relative; }
+  .ctc:hover { border-color: #ffcf2e; }
+  .ctc .flag { height: 52px; border: 2px solid #0d0f14; image-rendering: pixelated; }
+  .ctc .cn { font-size: 13px; margin: 6px 0 2px; } .ctc .stars { color: #ffcf2e; font-size: 14px; letter-spacing: 1px; } .ctc .stars span { color: #3a4150; }
+  .ctc .bt { position: absolute; top: 4px; right: 4px; background: #2fa84a; font-size: 9px; padding: 2px 5px; }
+  @media (max-width: 760px), (max-height: 520px) { #ctGrid { grid-template-columns: repeat(4, 118px); gap: 6px; } .ctc .flag { height: 34px; } .ctc .cn { font-size: 10px; } }
   .lb { position: fixed; left: 0; right: 0; height: 0; background: #000; transition: height .35s ease; z-index: 3; pointer-events: none; }
   #lbT { top: 0; } #lbB { bottom: 0; } body.cine .lb { height: 9vh; }
   body.watching #autoTag, body.watching #help, body.watching #bars, body.watching #carrier, body.watching #ptag, body.watching .htag,
@@ -286,6 +293,12 @@
   <div class="opts"><button class="btn" id="skReset">RESET KEYS</button><button class="btn" id="skBack">BACK</button></div>
 </div>
 <div id="trainUI" class="hidden"><div class="trH">🎯 TRAINING</div><div class="trDef">DEFENDER <span id="trDefBtns"><button data-tdef="off">OFF</button><button data-tdef="still">STILL</button><button data-tdef="passive">PASSIVE</button><button data-tdef="active">ACTIVE</button></span></div><div id="trList"></div><div class="trF">T change defender · R reset ball · ESC menu</div></div>
+<div id="countries" class="overlay hidden">
+  <div class="logo" style="font-size:30px">WORLD TOUR</div>
+  <div class="sub" style="margin:6px 0 12px">PICK A COUNTRY TO PLAY · MORE STARS = TOUGHER TEAM = MORE COINS</div>
+  <div id="ctGrid"></div>
+  <div class="opts" style="margin-top:12px"><button class="btn" id="ctQuick">QUICK MATCH (CLASSIC BLUE)</button><button class="btn" id="ctBack">BACK</button></div>
+</div>
 <div id="ut" class="overlay hidden">
   <div class="uthead"><div class="logo" style="font-size:40px">ULTIMATE BLOCK</div><div id="utCoins" class="coins">🪙 0</div></div>
   <div class="opts uttabs"><button class="btn sel" data-ut="squad">SQUAD</button><button class="btn" data-ut="shop">SHOP</button><button class="btn" data-ut="club">MY CARDS</button><button class="btn" data-ut="play" style="background:#2fa84a">▶ PLAY MATCH</button></div>
@@ -1246,12 +1259,14 @@ function applyMode(mode) {          // takes players off the pitch for 1v1 / tra
 function curMode() { return trainingMode ? 'training' : utMode ? '5v5' : opts.mode || '5v5'; }
 function startMatch() {
   setTimeout(() => refreshSigns(), 0);
+  if (NET.role || watchMode || utMode || trainingMode) country = null;
   if (!utMode) resetDefaultTeams();
   applyMode(curMode());
+  if (!utMode) applyCountry(country); else setTeamLabels();
   resetStats(); parts.length = 0;
   user = P.R7; cpuRed = false; autoLock = false; $('autoPlay').classList.remove('on'); $('autoPlay').textContent = 'AUTO'; $('autoTag').classList.add('hidden');
   timers = []; so = null; $('shootout').classList.add('hidden');
-  D = DIFF[opts.diff]; score = { R: 0, B: 0 }; clock = opts.len;
+  D = country ? countryD(country) : DIFF[opts.diff]; score = { R: 0, B: 0 }; clock = opts.len;
   ['hud'].forEach(id => $(id).classList.remove('hidden'));
   ['menu', 'end', 'pause'].forEach(id => $(id).classList.add('hidden'));
   updateScore();
@@ -1381,7 +1396,7 @@ function onGoal(team) {
   goalInfo.cel = cel;
   FX.confetti(Math.sign(ball.x) * 19.5, 2.4, ball.z, 150, team); shake = Math.max(shake, 0.45);
   if (!own) stats[team].on++;
-  toast(own ? 'OOPS…' : (scorer.team === 'R' ? 'RED #' : 'BLUE #') + scorer.num + ' SCORES!', 2.2);
+  toast(own ? 'OOPS…' : (scorer.team === 'R' ? 'RED #' : oppName() + ' #') + scorer.num + ' SCORES!', 2.2);
 }
 function updateScore() { $('sR').textContent = score.R; $('sB').textContent = score.B; }
 function fullTime() {
@@ -1400,9 +1415,10 @@ function finishMatch(w, pens) {
   const S = stats, tot = (S.R.poss + S.B.poss) || 1, row = (lbl, a, b) => '<tr><td class="r">' + a + '</td><th>' + lbl + '</th><td class="b">' + b + '</td></tr>';
   $('stats').innerHTML = '<table>' + row('POSSESSION', Math.round(S.R.poss / tot * 100) + '%', Math.round(S.B.poss / tot * 100) + '%') + row('SHOTS', S.R.shots, S.B.shots)
     + row('ON TARGET', S.R.on, S.B.on) + row('TACKLES', S.R.tackles, S.B.tackles) + row('FOULS', S.R.fouls, S.B.fouls) + '</table>';
-  $('endMsg').textContent = (w === 'R' ? 'YOU WIN! RED ARE CHAMPIONS' : w === 'B' ? 'BLUE TAKE IT… REMATCH?' : 'A DRAW — HONOURS EVEN') + pens;
+  $('endMsg').textContent = (w === 'R' ? (country ? 'YOU BEAT ' + country.name + '!' : 'YOU WIN! RED ARE CHAMPIONS') : w === 'B' ? oppName() + ' TAKE IT… REMATCH?' : 'A DRAW — HONOURS EVEN') + pens;
+  if (country && w === 'R' && !NET.role) { beaten.add(country.id); try { localStorage.setItem(CKEY, JSON.stringify([...beaten])); } catch (e) {} }
   if (!utMode && !NET.role && !watchMode && !autoLock) {            // quick matches earn a few coins for the skill shop
-    loadClub(); const coins = (w === 'R' ? 150 : w ? 30 : 75) + score.R * 20; club.coins += coins; saveClub();
+    loadClub(); const coins = Math.round(((w === 'R' ? 150 : w ? 30 : 75) + score.R * 20) * (country ? 0.5 + country.stars * 0.3 : 1)); club.coins += coins; saveClub();
     $('endMsg').textContent += '  ·  +' + coins + ' COINS 🪙';
   }
   if (utMode && utOpp) {
@@ -1580,7 +1596,7 @@ function setAuto(on) {
   else {
     if (owner && owner.team === 'R') user = owner;
     else if (state === 'shootout' && so) user = so.turn === 'R' ? so.taker : so.keeper;
-    else if (user.role === 'gk' && held !== user) switchUser(true);
+    else if (user.role === 'gk' && held !== user && owner !== user) switchUser(true);
     toast("YOU'RE IN CONTROL", 1.0);
   }
 }
@@ -1798,15 +1814,19 @@ function userControl(inp, dt) {
 const KEEPER_HINT = "YOU'RE IN GOAL — right click throw · L lob · hold left click to kick long";
 function keeperUser(k, inp, dt, t) {
   lastInp = inp;
+  if (owner === k) return userControl(inp, dt);                  // keeper on the ball at his feet: dribble him anywhere on the pitch
   if ((state === 'setpiece' || state === 'kickoff') && sp && sp.taker === k) return userControl(inp, dt);
   if (held === k && state === 'play') {
     k.holdT = (k.holdT || 0) + dt;
     let mx = inp.mx, mz = inp.mz; const m = hyp(mx, mz); if (m) { mx /= m; mz /= m; }
     const gx = ownGoalX(k.team), s = k.dirSign;
     let vx = mx * 4.2, vz = mz * 4.2;
-    const nx = k.x + vx * dt, nz = k.z + vz * dt;          // stay inside your box
-    if ((nx - gx) * s > BOX_D - 0.5 || (nx - gx) * s < 0.2) vx = 0;
-    if (Math.abs(nz) > BOX_HW - 0.5) vz = 0;
+    const nx = k.x + vx * dt, nz = k.z + vz * dt;
+    if ((nx - gx) * s < 0.2) vx = 0;
+    if (((nx - gx) * s > BOX_D - 0.4 || Math.abs(nz) > BOX_HW - 0.4) && k.holdT > 0.4) {   // walk out of the box: drop it to your feet and go
+      held = null; owner = k; k.dribPh = 0; k.holdT = 0; lastTouch = k; prompt(null); toast('KEEPER ON THE BALL! 🧤⚽', 1.2);
+      return userControl(inp, dt);
+    }
     if (inp.passDown) { const m2 = bestMate(k, mx || s, mz, false) || bestMate(k, 0, 0, false); if (m2) { setAct(k, 'throw', 0.6); passTo(k, m2, true); } else keeperKick(k, inp, 0.5); }
     else if (inp.lobDown) { const m2 = bestMate(k, mx || s, mz, true) || bestMate(k, s, 0, true); if (m2) { setAct(k, 'kick', 0.42); lobPass(k, m2.x + s * 2, m2.z); m2.receiving = 2; } else keeperKick(k, inp, 0.8); }
     else if (inp.shoot) k.charge = Math.min(1.15, (k.charge || 0) + dt / 0.9);
@@ -2004,7 +2024,7 @@ function formation(p, t) {
 }
 function aiOutfield(p, dt, t) {
   if (p.down > 0 || ['slide', 'dive', 'bike', 'trip'].includes(p.act)) return { vx: p.vx, vz: p.vz };
-  let tx, tz, spd = 6.3 * D.spd * (p.team === 'R' ? 1 : 1);
+  let tx, tz, spd = 6.3 * DX(p).spd * (p.team === 'R' ? 1 : 1);
   const s = p.dirSign;
   if (state === 'kickoff' || state === 'setpiece') {
     if (sp.taker === p) return aiTaker(p, dt);
@@ -2030,17 +2050,17 @@ function aiOutfield(p, dt, t) {
     else if (p.attackBall > 0 && ball.y > 0.4) { const pb = predictBall(0.35); tx = pb.x; tz = pb.z; spd = 7.2; }
     else if (opp) {
       if (p === chaser) {
-        tx = owner.x + owner.vx * 0.25; tz = owner.z + owner.vz * 0.25; spd = 7.2 * D.spd;
+        tx = owner.x + owner.vx * 0.25; tz = owner.z + owner.vz * 0.25; spd = 7.2 * DX(p).spd;
         const d = hyp(owner.x - p.x, owner.z - p.z);
-        if (d < 1.05 && p.tackleCd <= 0) standTackle(p, owner, D.tackle);
-        else if (d < 2.6 && d > 1.3 && p.tackleCd <= 0 && Math.random() < 0.006 * (1 + D.tackle)) {
+        if (d < 1.05 && p.tackleCd <= 0) standTackle(p, owner, DX(p).tackle);
+        else if (d < 2.6 && d > 1.3 && p.tackleCd <= 0 && Math.random() < 0.006 * (1 + DX(p).tackle)) {
           setAct(p, 'slide', 0.65); const ux = (owner.x + owner.vx * 0.2 - p.x) / d, uz = (owner.z + owner.vz * 0.2 - p.z) / d;
           p.yaw = Math.atan2(uz, ux); p.vx = ux * 7.8; p.vz = uz * 7.8; p.slideHit = false; p.tackleCd = 2.0; return { vx: p.vx, vz: p.vz };
         }
-      } else if (p === cover) { tx = lerp(b.x, ownGoalX(p.team), 0.32); tz = b.z * 0.7; spd = 6.6 * D.spd; }
+      } else if (p === cover) { tx = lerp(b.x, ownGoalX(p.team), 0.32); tz = b.z * 0.7; spd = 6.6 * DX(p).spd; }
       else [tx, tz] = formation(p, t);
     } else if (!owner && !held) {
-      if (p === chaser || (p === cover && hyp(b.x - p.x, b.z - p.z) < 4)) { const pb = predictBall(0.3); tx = pb.x; tz = pb.z; spd = 7.2 * D.spd; }
+      if (p === chaser || (p === cover && hyp(b.x - p.x, b.z - p.z) < 4)) { const pb = predictBall(0.3); tx = pb.x; tz = pb.z; spd = 7.2 * DX(p).spd; }
       else [tx, tz] = formation(p, t);
       // attackers go for headers / volleys near goal
       if (ball.y > 0.55 && ball.y < 2.9 && hyp(ball.x - p.x, ball.z - p.z) < 1.4 && p.ctrlCd <= 0 && p !== user) {
@@ -2060,11 +2080,11 @@ function aiCarrier(p, dt) {
   for (const o of players) { if (o.team === p.team || o.down > 0) continue; const d = hyp(o.x - p.x, o.z - p.z); if (d < press) { press = d; presser = o; } }
   p.decT -= dt;
   if (p.decT <= 0) {
-    p.decT = D.react + rnd(0, 0.25);
+    p.decT = DX(p).react + rnd(0, 0.25);
     const angOk = Math.abs(p.z) < 8.5;
     if (dG < 13 && angOk && Math.random() < (dG < 8.5 ? 0.6 : 0.22) + (press < 1.6 ? 0.12 : 0)) {
       const k = keeperOf(other(p.team));
-      shoot(p, rnd(0.45, 0.95), k.z > 0 ? -rnd(0.4, 1) : rnd(0.4, 1), { acc: D.shot }); return { vx: p.vx * 0.5, vz: p.vz * 0.5 };
+      shoot(p, rnd(0.45, 0.95), k.z > 0 ? -rnd(0.4, 1) : rnd(0.4, 1), { acc: DX(p).shot }); return { vx: p.vx * 0.5, vz: p.vz * 0.5 };
     }
     if (Math.abs(p.x - gx) < 7 && Math.abs(p.z) > 6.5 && Math.random() < 0.6) {
       const tgt = teamOf(p.team).filter(q => q !== p && q.role !== 'gk').sort((a, b) => Math.abs(a.x - gx) - Math.abs(b.x - gx))[0];
@@ -2091,7 +2111,7 @@ function aiCarrier(p, dt) {
     if (rd < 3.2 && rx * dx + rz * dz > 0) { const side = (rx * -dz + rz * dx) > 0 ? -1 : 1; dx += -dz * side * (3.2 - rd) * 0.45; dz += dx * side * (3.2 - rd) * 0.45; }
   }
   const n = hyp(dx, dz) || 1;
-  const spd = 6.1 * D.spd;
+  const spd = 6.1 * DX(p).spd;
   return { vx: dx / n * spd, vz: dz / n * spd };
 }
 function takerSpot(p) {     // just behind the ball, facing the goal being attacked
@@ -2208,7 +2228,8 @@ function keeperAI(k, dt, t) {
   const dx = tx - k.x, dz = tz - k.z, d = hyp(dx, dz);
   return d > 0.05 ? { vx: dx / d * Math.min(spd, d * 4), vz: dz / d * Math.min(spd, d * 4) } : { vx: 0, vz: 0 };
 }
-function keeperSkill(k) { return clamp((utMode ? 0.66 : Math.max(D.keeper, 0.72))   /* both keepers equally solid on every difficulty (card ratings still differ in Ultimate Team) */ + ((k.st && k.st.gk) || 75) * 0.012 - 0.9, 0.15, 0.97); }
+const DX = p => country && p.team === 'R' ? DIFF.normal : D;   // a country's level only changes THEIR players; your teammates stay normal
+function keeperSkill(k) { return clamp((utMode ? 0.66 : country && k.team === 'B' ? D.keeper + 0.08 : Math.max(D.keeper, 0.72))   /* both keepers equally solid on every difficulty (card ratings still differ in Ultimate Team) */ + ((k.st && k.st.gk) || 75) * 0.012 - 0.9, 0.15, 0.97); }
 function planSave(k, tt, cz, cy) {
   const s = k.dirSign, gx = ownGoalX(k.team);
   const reach = Math.abs(cz - k.z), sp2 = hyp(ball.vx, ball.vz);
@@ -3468,6 +3489,56 @@ function dressPlayer(p, look) {
   if (look.num !== p.num) { p.num = look.num; p.numMesh.material = new THREE.MeshLambertMaterial({ map: numberTex(look.num, p.kit.trim, p.kit.shirt) }); }
   p.name = look.name; p.role = look.role; p.side = look.side; p.st = look.st;
 }
+// WORLD TOUR: national teams with star ratings. Blue wears their colours and plays at their level.
+const COUNTRIES = [
+  { id: 'smr', name: 'SAN MARINO', code: 'SMR', stars: 1, kit: { shirt: 0x7ec8f0, shorts: 0xffffff, socks: 0x7ec8f0, trim: 0x1d4f91 }, flag: 'linear-gradient(#ffffff 50%, #5eb6e4 50%)' },
+  { id: 'and', name: 'ANDORRA', code: 'AND', stars: 1, kit: { shirt: 0x1b3f9e, shorts: 0xffd200, socks: 0x1b3f9e, trim: 0xffd200 }, flag: 'linear-gradient(90deg, #10069f 33%, #fedd00 33% 66%, #d50032 66%)' },
+  { id: 'isl', name: 'ICELAND', code: 'ISL', stars: 2, kit: { shirt: 0x0b4ea2, shorts: 0xffffff, socks: 0x0b4ea2, trim: 0xffffff }, flag: 'linear-gradient(#02529c 40%, #ffffff 40% 45%, #dc1e35 45% 55%, #ffffff 55% 60%, #02529c 60%)' },
+  { id: 'sco', name: 'SCOTLAND', code: 'SCO', stars: 2, kit: { shirt: 0x16235e, shorts: 0xffffff, socks: 0x16235e, trim: 0xffffff }, flag: 'linear-gradient(35deg, #005eb8 45%, #ffffff 45% 55%, #005eb8 55%)' },
+  { id: 'nzl', name: 'NEW ZEALAND', code: 'NZL', stars: 2, kit: { shirt: 0xf4f4f4, shorts: 0x111111, socks: 0xf4f4f4, trim: 0x111111 }, flag: 'linear-gradient(#012169 60%, #ffffff 60% 64%, #012169 64%)' },
+  { id: 'jpn', name: 'JAPAN', code: 'JPN', stars: 3, kit: { shirt: 0x1d2f8a, shorts: 0xffffff, socks: 0x1d2f8a, trim: 0xffffff }, flag: 'radial-gradient(circle, #bc002d 28%, #ffffff 29%)' },
+  { id: 'usa', name: 'USA', code: 'USA', stars: 3, kit: { shirt: 0xf4f4f4, shorts: 0x1d2a5a, socks: 0xf4f4f4, trim: 0x1d2a5a }, flag: 'linear-gradient(#b22234 15%, #ffffff 15% 30%, #b22234 30% 45%, #ffffff 45% 60%, #b22234 60% 75%, #ffffff 75% 90%, #b22234 90%)' },
+  { id: 'mex', name: 'MEXICO', code: 'MEX', stars: 3, kit: { shirt: 0x0a6b3a, shorts: 0xffffff, socks: 0x0a6b3a, trim: 0xffffff }, flag: 'linear-gradient(90deg, #006847 33%, #ffffff 33% 66%, #ce1126 66%)' },
+  { id: 'nga', name: 'NIGERIA', code: 'NGA', stars: 3, kit: { shirt: 0x16a34a, shorts: 0xffffff, socks: 0x16a34a, trim: 0xffffff }, flag: 'linear-gradient(90deg, #008751 33%, #ffffff 33% 66%, #008751 66%)' },
+  { id: 'ned', name: 'NETHERLANDS', code: 'NED', stars: 4, kit: { shirt: 0xff7a00, shorts: 0x111111, socks: 0xff7a00, trim: 0x111111 }, flag: 'linear-gradient(#ae1c28 33%, #ffffff 33% 66%, #21468b 66%)' },
+  { id: 'ger', name: 'GERMANY', code: 'GER', stars: 4, kit: { shirt: 0xf4f4f4, shorts: 0x111111, socks: 0xf4f4f4, trim: 0x111111 }, flag: 'linear-gradient(#000000 33%, #dd0000 33% 66%, #ffce00 66%)' },
+  { id: 'ita', name: 'ITALY', code: 'ITA', stars: 4, kit: { shirt: 0x1e5bc6, shorts: 0xffffff, socks: 0x1e5bc6, trim: 0xffffff }, flag: 'linear-gradient(90deg, #009246 33%, #ffffff 33% 66%, #ce2b37 66%)' },
+  { id: 'bra', name: 'BRAZIL', code: 'BRA', stars: 5, kit: { shirt: 0xffd900, shorts: 0x1a49c4, socks: 0xffffff, trim: 0x0a8a3a }, flag: 'radial-gradient(circle, #002776 22%, #ffdf00 23% 45%, #009c3b 46%)' },
+  { id: 'arg', name: 'ARGENTINA', code: 'ARG', stars: 5, kit: { shirt: 0x8fd3ff, shorts: 0x111111, socks: 0xffffff, trim: 0xffffff }, flag: 'linear-gradient(#74acdf 33%, #ffffff 33% 66%, #74acdf 66%)' },
+  { id: 'fra', name: 'FRANCE', code: 'FRA', stars: 5, kit: { shirt: 0x1b2a6b, shorts: 0xffffff, socks: 0x1b2a6b, trim: 0xffffff }, flag: 'linear-gradient(90deg, #0055a4 33%, #ffffff 33% 66%, #ef4135 66%)' },
+  { id: 'esp', name: 'SPAIN', code: 'ESP', stars: 5, kit: { shirt: 0xf6f1e0, shorts: 0xf6f1e0, socks: 0xf6f1e0, trim: 0xc60b1e }, flag: 'linear-gradient(#aa151b 25%, #f1bf00 25% 75%, #aa151b 75%)' },
+];
+let country = null;
+const CKEY = 'blockball_countries_v1';
+let beaten = (() => { try { return new Set(JSON.parse(localStorage.getItem(CKEY)) || []); } catch (e) { return new Set(); } })();
+function countryD(c) { const t = (c.stars - 1) / 4; return { spd: 0.74 + 0.32 * t, tackle: 0.08 + 0.38 * t, keeper: 0.3 + 0.48 * t, react: 0.66 - 0.48 * t, shot: 0.35 + 0.57 * t }; }   // 1★ minnows … 5★ giants
+function recolorBlue(kit) {          // repaint Blue's outfield kits (shirt, sleeves, shorts, socks, collar, number)
+  for (const id of ['B3', 'B5', 'B6', 'B8']) {
+    const p = P[id], sh = M(kit.shirt), so = M(kit.shorts), sk = M(kit.socks), tr = M(kit.trim);
+    p.spine.children[0].material = sh; p.spine.children[1].material = so; p.spine.children[2].material = tr;
+    for (const s of ['L', 'R']) { p.arm[s].children[0].material = sh; p.leg[s].children[0].material = so; p.knee[s].children[1].material = sk; }
+    p.kit = Object.assign({}, p.kit, kit); p.numMesh.material = new THREE.MeshLambertMaterial({ map: numberTex(p.num, kit.trim, kit.shirt) });
+  }
+}
+const BLUE_KIT = { shirt: TEAMS.B.shirt, shorts: TEAMS.B.shorts, socks: TEAMS.B.socks, trim: TEAMS.B.trim };
+function oppName() { return country ? country.name : 'BLUE'; }
+function setTeamLabels() {
+  const tn = document.querySelectorAll('#scorebox .tn'), tc = document.querySelector('#scorebox .tc.b');
+  if (tn[1]) tn[1].textContent = country ? country.code : 'BLU';
+  if (tc) tc.style.background = country ? '#' + country.kit.shirt.toString(16).padStart(6, '0') : '';
+}
+function applyCountry(c) {
+  recolorBlue(c ? c.kit : BLUE_KIT);
+  const lvl = c ? 54 + c.stars * 6 : 75;
+  for (const id of ['B3', 'B5', 'B6', 'B8']) P[id].st = { pac: lvl, sho: lvl, pas: lvl, def: lvl, phy: lvl, gk: 75 };
+  P.BGK.st = Object.assign({}, DEFAULT_ST);
+  setTeamLabels();
+}
+function openCountries() {
+  $('menu').classList.add('hidden'); $('countries').classList.remove('hidden');
+  $('ctGrid').innerHTML = COUNTRIES.map(c => '<div class="ctc" data-c="' + c.id + '"><div class="flag" style="background:' + c.flag + '"></div><div class="cn">' + c.name + '</div><div class="stars">' + '★'.repeat(c.stars) + '<span>' + '★'.repeat(5 - c.stars) + '</span></div>' + (beaten.has(c.id) ? '<div class="bt">✓ BEATEN</div>' : '') + '</div>').join('');
+  document.querySelectorAll('#ctGrid .ctc').forEach(el => el.onclick = () => { country = COUNTRIES.find(c => c.id === el.dataset.c); $('countries').classList.add('hidden'); initAudio(); goFull(); startMatch(); toast('RED vs ' + country.name + ' ' + '★'.repeat(country.stars), 2.2); });
+}
 function resetDefaultTeams() {
   for (const spec of ROSTER) dressPlayer(P[spec.id], { name: NAMES[spec.id], num: spec.num, skin: spec.skin, hair: spec.hair, role: spec.role, side: spec.side, st: Object.assign({}, DEFAULT_ST) });
 }
@@ -3627,7 +3698,7 @@ function updateScorerCard() {
   $('scorerCard').style.borderLeftColor = col;
   $('scTop').textContent = goalInfo.own ? '😬 OWN GOAL' : goalInfo.deflected ? '⚽ GOAL · DEFLECTED' : '⚽ GOAL';
   $('scName').textContent = who.name;
-  $('scSub').textContent = '#' + who.num + ' · ' + (who.team === 'R' ? 'RED' : 'BLUE') + (goalInfo.own || !n ? '' : ' · ' + ord + ' GOAL OF THE MATCH');
+  $('scSub').textContent = '#' + who.num + ' · ' + (who.team === 'R' ? 'RED' : oppName()) + (goalInfo.own || !n ? '' : ' · ' + ord + ' GOAL OF THE MATCH');
 }
 
 // ============================================================================ TRAINING ARENA
@@ -3758,7 +3829,9 @@ document.querySelectorAll('[data-map]').forEach(b => {
 });
 try { const o = JSON.parse(localStorage.getItem('blockball_opts') || 'null'); if (o) { const d = document.querySelector('[data-diff="' + o.diff + '"]'), l = document.querySelector('[data-len="' + o.len + '"]'); if (d) d.click(); if (l) l.click(); if (o.replays === false) document.querySelector('[data-rep="0"]').click(); if (o.mode === '1v1') document.querySelector('[data-mode="1v1"]').click(); } } catch (e) {}
 function goFull() { if (!TOUCH) return; try { const d = document.documentElement; const r = (d.requestFullscreen || d.webkitRequestFullscreen || (() => {})).call(d); if (r && r.catch) r.catch(() => {}); if (screen.orientation && screen.orientation.lock) screen.orientation.lock('landscape').catch(() => {}); } catch (e) {} }
-$('playBtn').onclick = () => { initAudio(); goFull(); startMatch(); };
+$('playBtn').onclick = () => { initAudio(); openCountries(); };
+$('ctBack').onclick = () => { $('countries').classList.add('hidden'); $('menu').classList.remove('hidden'); };
+$('ctQuick').onclick = () => { country = null; $('countries').classList.add('hidden'); initAudio(); goFull(); startMatch(); };
 $('againBtn').onclick = () => { if (watchMode) { nextWatch(); return; } if (utMode) { toMenu(); openUT('play'); return; } initAudio(); goFull(); if (NET.role === 'host') { $('end').classList.add('hidden'); hostStart(); } else startMatch(); };
 $('resumeBtn').onclick = () => togglePause();
 $('autoPlay').onclick = e => { e.currentTarget.blur(); if (!watchMode) setAuto(!cpuRed); };
@@ -3766,6 +3839,7 @@ $('quitBtn').onclick = () => { paused = false; $('pause').classList.add('hidden'
 $('menuBtn').onclick = () => { if (NET.role) leaveOnline(); toMenu(); $('againBtn').classList.remove('hidden'); $('menuBtn').textContent = 'MENU'; };
 function toMenu() {
   if (watchMode) stopWatch();
+  if (country) { country = null; applyCountry(null); }
   if (trainingMode) stopTraining();
   utMode = false; $('againBtn').textContent = 'PLAY AGAIN';
   timers = []; so = null; $('shootout').classList.add('hidden');
@@ -3787,7 +3861,7 @@ window.__bb = {
   faceCam: id => { camOverride = id ? P[id] : null; },
   get replay() { return rp ? { i: +rp.i.toFixed(1), n: rp.frames.length, goalI: rp.goalI } : null; }, rpLen: () => rpBuf.length,
   setLast: id => { lastTouch = id ? P[id] : null; shotWatch = id ? { team: P[id].team, t: 0, shooter: P[id] } : null; }, get lastTouch() { return lastTouch && lastTouch.id; },
-  skills: () => skills, openSkills: () => openSkills(), training: () => startTraining(), get trainDone() { return [...trainDone]; }, setTrainDef: v => setTrainDef(v), get playersOn() { return players.map(p => p.id); }, get lastInp() { return lastInp; },
+  skills: () => skills, openSkills: () => openSkills(), training: () => startTraining(), get trainDone() { return [...trainDone]; }, country: id => { country = id ? COUNTRIES.find(c => c.id === id) : null; }, get countryNow() { return country && country.id; }, get D() { return D; }, setTrainDef: v => setTrainDef(v), get playersOn() { return players.map(p => p.id); }, get lastInp() { return lastInp; },
   camAt: (at, look) => { camOverride = at ? { at, look: look || [0, 0, 0] } : null; },
   skill: (id, name, side = 1) => doSkill(__bbP(id), [name, side]), SKILLS,
   start(o) { Object.assign(opts, o || {}); initAudio(); startMatch(); setAuto(!!(o && o.cpuRed)); autoLock = !!(o && o.cpuRed); },
