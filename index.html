@@ -156,6 +156,9 @@
   #trainUI { position: fixed; top: 70px; right: 14px; z-index: 6; background: #0d1117e6; padding: 10px 12px; border-left: 5px solid #e8732a; width: 270px; pointer-events: none; }
   #trainUI.hidden { display: none; }
   .trH { font-family: 'Press Start 2P', monospace; font-size: 13px; color: #ffcf2e; margin-bottom: 8px; } .trF { font-size: 10px; color: #9fc7e8; margin-top: 8px; }
+  .trDef { font-size: 10px; color: #9fc7e8; margin-bottom: 8px; pointer-events: auto; }
+  .trDef button { font: inherit; font-size: 9px; background: #2c3442; color: #fff; border: 2px solid #0d0f14; padding: 3px 5px; margin: 2px 1px; cursor: pointer; }
+  .trDef button.sel { background: #e8732a; }
   .trI { font-size: 11px; margin: 3px 0; color: #dfefff; } .trI.done { color: #5ce65c; } .trI b { color: #ffcf2e; }
   body.training #clock, body.training #autoPlay, body.training #radar { display: none !important; }
   .lb { position: fixed; left: 0; right: 0; height: 0; background: #000; transition: height .35s ease; z-index: 3; pointer-events: none; }
@@ -282,7 +285,7 @@
   <div class="sub" style="margin:10px 0 2px">WIN MATCHES TO EARN COINS (ULTIMATE TEAM PAYS MOST) · SPRINT + AUTO KEY = RAINBOW FLICK ONCE YOU OWN IT</div>
   <div class="opts"><button class="btn" id="skReset">RESET KEYS</button><button class="btn" id="skBack">BACK</button></div>
 </div>
-<div id="trainUI" class="hidden"><div class="trH">🎯 TRAINING</div><div id="trList"></div><div class="trF">R reset ball · ESC menu</div></div>
+<div id="trainUI" class="hidden"><div class="trH">🎯 TRAINING</div><div class="trDef">DEFENDER <span id="trDefBtns"><button data-tdef="off">OFF</button><button data-tdef="still">STILL</button><button data-tdef="passive">PASSIVE</button><button data-tdef="active">ACTIVE</button></span></div><div id="trList"></div><div class="trF">T change defender · R reset ball · ESC menu</div></div>
 <div id="ut" class="overlay hidden">
   <div class="uthead"><div class="logo" style="font-size:40px">ULTIMATE BLOCK</div><div id="utCoins" class="coins">🪙 0</div></div>
   <div class="opts uttabs"><button class="btn sel" data-ut="squad">SQUAD</button><button class="btn" data-ut="shop">SHOP</button><button class="btn" data-ut="club">MY CARDS</button><button class="btn" data-ut="play" style="background:#2fa84a">▶ PLAY MATCH</button></div>
@@ -1232,9 +1235,9 @@ function resetPositions(kt) {
     p.yaw = p.team === 'R' ? 0 : Math.PI; p.down = 0; p.act = null; p.receiving = 0; p.charge = 0;
   }
 }
-let trainingMode = false;
+let trainingMode = false, trainDef = (() => { try { return localStorage.getItem('blockball_train_def') || 'active'; } catch (e) { return 'active'; } })();
 function applyMode(mode) {          // takes players off the pitch for 1v1 / training (everyone back for 5v5)
-  const ids = mode === '1v1' ? ['R7', 'RGK', 'B6', 'BGK'] : mode === 'training' ? ['R7', 'B3', 'BGK'] : ROSTER.map(s => s.id);
+  const ids = mode === '1v1' ? ['R7', 'RGK', 'B6', 'BGK'] : mode === 'training' ? (trainDef === 'off' ? ['R7', 'BGK'] : ['R7', 'B3', 'BGK']) : ROSTER.map(s => s.id);
   players.length = 0;
   for (const s of ROSTER) { const p = P[s.id], on = ids.includes(s.id); p.root.visible = on; p.act = null; if (on) players.push(p); else { p.x = 0; p.z = 80; p.vx = p.vz = 0; } }
   if (mode !== '5v5') { P.R7.side = 0; P.B6.side = 0; P.B3.side = 0; }
@@ -1466,14 +1469,14 @@ function soKick(charge, aim) {
   so.phase = 'flight'; so.t = 0; prompt(null);
   const tt = (gl - ball.x) / ball.vx, cz = ball.z + ball.vz * tt, cy = ball.y + ball.vy * tt - 0.5 * G * tt * tt;
   let dir;
-  if (!humanCtrl.has(kp)) { const r = Math.random(); dir = r < 0.42 ? -1 : r < 0.84 ? 1 : 0; }   // computer keeper guesses
+  if (!humanCtrl.has(kp)) { const r = Math.random(); dir = Math.random() < 0.3 ? (Math.sign(cz) || 1) : r < 0.42 ? -1 : r < 0.84 ? 1 : 0; }   // computer keeper reads it ~45% of the time, otherwise guesses
   else dir = (so.guess || 0) * s;                                                                // a human picked a side
   const onTarget = Math.abs(cz) < GOAL_HW - 0.1 && cy < GOAL_H - 0.1 && cy > 0;
   const topCorner = Math.abs(cz) > 2.0 && cy > 1.55;
   let save = false;
   if (onTarget) {
     if (dir === 0) save = Math.abs(cz) < 0.9 && Math.random() < 0.85;
-    else save = Math.sign(cz) === dir && Math.abs(cz) > 0.35 && !topCorner && Math.random() < (tk.team === 'R' ? 0.45 + keeperSkill(kp) * 0.4 : 0.85);
+    else save = Math.sign(cz) === dir && Math.abs(cz) > 0.35 && Math.random() < (topCorner ? 0.25 : tk.team === 'R' ? 0.74 : 0.85);   // right way: usually saved (even top corners sometimes)
   }
   so.save = save;
   if (dir !== 0) {
@@ -1615,7 +1618,7 @@ if (TOUCH) {
         } else { T.id = null; T.mx = T.mz = 0; T.joySprint = false; knob.style.transform = ''; joy.style.display = 'none'; }
       }
     }
-    if (e.cancelable && !(e.target.closest && e.target.closest('.overlay, #autoPlay'))) e.preventDefault();
+    if (e.cancelable && !(e.target.closest && e.target.closest('.overlay, #autoPlay, #trainUI'))) e.preventDefault();
   };
   for (const ev of ['touchstart', 'touchmove', 'touchend', 'touchcancel']) addEventListener(ev, onTouch, { passive: false });
   const bind = (id, down, up) => {
@@ -2172,6 +2175,12 @@ function keeperAI(k, dt, t) {
     if (body || (inReach && (!k.shotPlan || k.shotPlan.save || hyp(ball.vx, ball.vy, ball.vz) < 10))) keeperTouch(k);
   }
   if (k.act === 'dive') return { vx: k.vx, vz: k.vz };
+  if (k.pendDive) {                                                 // side-step across, then launch the dive at the right moment
+    const pd = k.pendDive; pd.t -= dt;
+    if (owner || held || !k.shotPlan) k.pendDive = null;
+    else if (pd.t <= 0) { k.pendDive = null; startDive(k, pd.tz, 0.42, pd.cy, pd.diveSpd); return { vx: k.vx, vz: k.vz }; }
+    else return { vx: (gx + s * 0.6 - k.x) * 2, vz: clamp((pd.tz - k.z) * 2.6, -3.6, 3.6) };
+  }
   // ---- positioning
   const b = predictBall(0.15), bs = hyp(ball.vx, ball.vz);
   let tx, tz, spd = 5.2 + keeperSkill(k) * 1.6;
@@ -2209,20 +2218,28 @@ function planSave(k, tt, cz, cy) {
   // well placed + hit hard = can beat him; anything near him he stops. Difficulty sets how good he is.
   const corner = clamp((reach - 0.7) / 1.5, 0, 1);                       // 0 = near him … 1 = far corner
   if (reach < 0.55 && cy < 2.1) pSave = 0.9 + keeperSkill(k) * 0.12;                                            // straight at him
-  else if (canReach) pSave = 0.25 + keeperSkill(k) * 0.8 - corner * 0.42 - (cy > 1.85 && corner > 0.5 ? 0.18 : 0) - Math.max(0, sp2 - 19) * 0.025;
+  else if (canReach) pSave = 0.4 + keeperSkill(k) * 0.7 - corner * 0.3 - (cy > 1.85 && corner > 0.5 ? 0.12 : 0) - Math.max(0, sp2 - 21) * 0.02;   // corners are still his hardest save, but no free goals
   else pSave = 0;                                                                                         // out of reach: he still tries
   const pen = sp && sp.type === 'penalty' && state === 'play' && stateT < 1.5;
   let tz = cz;
-  if (pen) { const g = k.penGuess || 0; pSave = (Math.sign(cz) === g && Math.abs(cz) < 2.2) ? 0.75 : (g === 0 && Math.abs(cz) < 0.8 ? 0.8 : 0.03); tz = g ? g * 1.6 : 0; }
+  if (pen) { if (Math.random() < 0.3) k.penGuess = Math.sign(cz) || 1; const g = k.penGuess || 0;   // reads the taker ~40% of the time
+    pSave = (Math.sign(cz) === g && Math.abs(cz) < 2.2) ? 0.76 : (g === 0 && Math.abs(cz) < 0.8 ? 0.8 : 0.03); tz = g ? g * 1.6 : 0; }
   const save = Math.random() < clamp(pSave, 0, 0.98);
   if (!pen && !save && pSave > 0) tz = cz - Math.sign(cz - k.z || 1) * rnd(0.8, 1.15);       // right way… just not quite far enough (a real miss now that his dive covers its height)
   k.shotPlan = { save, t: tt, cz, cy };
+  k.pendDive = null;
   if (Math.abs(tz - k.z) > 0.5 || cy > 1.95) {
-    setAct(k, 'dive', 1.3, { dir: Math.sign(tz - k.z) || 1, high: cy > 1.0, h: clamp(cy, 0.45, 2.2) });   // dive to the height the ball is coming in at
-    k.vz = clamp((tz - k.z) / Math.max(tt - 0.05, 0.22), -diveSpd * 1.4, diveSpd * 1.4);
-    k.vx = (gx + s * 0.45 - k.x) * 2;
-    k.yaw = s > 0 ? 0 : Math.PI;
+    const LEAD = 0.42;                                              // time the dive: be in the air when the ball arrives, not lying down already
+    if (tt > LEAD + 0.12) k.pendDive = { t: tt - LEAD, tz, cy, diveSpd };
+    else startDive(k, tz, tt, cy, diveSpd);
   }
+}
+function startDive(k, tz, tt, cy, diveSpd) {
+  const s = k.dirSign, gx = ownGoalX(k.team);
+  setAct(k, 'dive', 1.3, { dir: Math.sign(tz - k.z) || 1, high: cy > 1.0, h: clamp(cy, 0.45, 2.2) });   // dive to the height the ball is coming in at
+  k.vz = clamp((tz - k.z) / Math.max(tt - 0.05, 0.22), -diveSpd * 1.4, diveSpd * 1.4);
+  k.vx = (gx + s * 0.45 - k.x) * 2;
+  k.yaw = s > 0 ? 0 : Math.PI;
 }
 function keeperTouch(k) {
   const s = k.dirSign, bs = hyp(ball.vx, ball.vy, ball.vz), wasShot = bs > 9 && shotWatch && shotWatch.team !== k.team;
@@ -2252,7 +2269,7 @@ function step(dt, inp) {
   if (cpuRed && !autoLock && (inp.mx || inp.mz || inp.pass || inp.shoot || inp.lob || inp.slide || inp.swap || inp.skill)) setAuto(false);   // touch anything = take over
   if (state === 'play' || state === 'setpiece' || state === 'kickoff' || (state === 'goal' && stateT < 1.2)) rpRecord();
   if (state === 'shootout') { assignControl(); stepShootout(dt, inp); return; }
-  if (trainingMode) { clock = 9999; if (state === 'setpiece' || state === 'kickoff') resetTraining(); if (owner === P.B3 || held === P.BGK) { if (!step.trT) step.trT = 0.9; step.trT -= dt; if (step.trT <= 0) { step.trT = 0; resetTraining(); } } }
+  if (trainingMode) { clock = 9999; if (state === 'setpiece' || state === 'kickoff') resetTraining(); if ((owner === P.B3 && trainDef !== 'off') || held === P.BGK) { if (!step.trT) step.trT = 0.9; step.trT -= dt; if (step.trT <= 0) { step.trT = 0; resetTraining(); } } }
   if (state === 'play' || state === 'setpiece' || state === 'kickoff') {
     clock -= dt;
     if (clock <= 0) { clock = 0; if (state === 'play' || state === 'setpiece') fullTime(); }
@@ -2270,7 +2287,8 @@ function step(dt, inp) {
     if (hm && (p.role === 'gk' || (state !== 'goal' && state !== 'fulltime'))) {
       user = p;
       want[p.id] = p.role === 'gk' ? keeperUser(p, hm.inp, dt, t) : userControl(hm.inp, dt);
-    } else want[p.id] = p.role === 'gk' ? keeperAI(p, dt, t) : aiOutfield(p, dt, stateT);
+    } else if (trainingMode && p === P.B3 && trainDef !== 'active') want[p.id] = trainDefender(p, dt);
+    else want[p.id] = p.role === 'gk' ? keeperAI(p, dt, t) : aiOutfield(p, dt, stateT);
   }
   if (LOCAL.player) user = LOCAL.player;
   lastInp = LOCAL.inp || lastInp;
@@ -3634,14 +3652,27 @@ function trainEvent(kind, id) {    // called when you beat the defender with a m
   loadClub(); club.coins += 50; saveClub(); SFX.roar(); toast('CHALLENGE DONE! +50 🪙', 1.6); drawTrainUI();
   if (trainList().every(d => trainDone.has(d.id)) && trainDone.has('goal')) later(1.6, () => toast('ALL SKILLS MASTERED! 🏆', 2.4));
 }
+function trainDefender(p, dt) {      // STILL: stands his ground · PASSIVE: shadows you goal-side but never tackles
+  p.tackleCd = 9; const u = P.R7;
+  if (trainDef === 'still') { p.yaw = Math.atan2(ball.z - p.z, ball.x - p.x); return { vx: 0, vz: 0 }; }
+  const gx = ownGoalX(p.team), d = hyp(gx - u.x, -u.z) || 1, tx = u.x + (gx - u.x) / d * 1.9, tz = u.z + (-u.z) / d * 1.9;
+  const dx = tx - p.x, dz = tz - p.z, dd = hyp(dx, dz); const sp = Math.min(5.2, dd * 3);
+  return dd > 0.05 ? { vx: dx / dd * sp, vz: dz / dd * sp } : { vx: 0, vz: 0 };
+}
+function setTrainDef(v) {
+  trainDef = v; try { localStorage.setItem('blockball_train_def', v); } catch (e) {}
+  document.querySelectorAll('[data-tdef]').forEach(b => b.classList.toggle('sel', b.dataset.tdef === v));
+  if (trainingMode) { applyMode('training'); resetTraining(); toast('DEFENDER: ' + v.toUpperCase(), 1.0); }
+}
+document.querySelectorAll('[data-tdef]').forEach(b => { b.onclick = e => { e.stopPropagation(); setTrainDef(b.dataset.tdef); }; b.addEventListener('touchstart', e => { e.stopPropagation(); }, { passive: true }); });
 function startTraining() {
   trainingMode = true; trainSaved = { len: opts.len, diff: opts.diff }; opts.len = 9999; opts.diff = 'easy';
-  initAudio(); startMatch(); cones.forEach(c => c.visible = true); $('trainUI').classList.remove('hidden'); drawTrainUI(); resetTraining();
+  initAudio(); startMatch(); cones.forEach(c => c.visible = true); $('trainUI').classList.remove('hidden'); drawTrainUI(); setTrainDef(trainDef); resetTraining();
   toast('TRAINING ARENA — TRY YOUR MOVES ON THE DEFENDER', 2.4);
 }
 function stopTraining() { trainingMode = false; if (trainSaved) { opts.len = trainSaved.len; opts.diff = trainSaved.diff; } cones.forEach(c => c.visible = false); $('trainUI').classList.add('hidden'); applyMode(opts.mode || '5v5'); document.body.classList.remove('training'); }
 $('trainBtn').onclick = () => startTraining();
-addEventListener('keydown', e => { if (trainingMode && e.code === 'KeyR' && !paused) resetTraining(); });
+addEventListener('keydown', e => { if (trainingMode && e.code === 'KeyR' && !paused) resetTraining(); if (trainingMode && e.code === 'KeyT' && !paused) { const o = ['off', 'still', 'passive', 'active']; setTrainDef(o[(o.indexOf(trainDef) + 1) % 4]); } });
 
 // ============================================================================ SKILLS & CONTROLS screen
 let skSel = 0, skWait = null;
@@ -3752,7 +3783,7 @@ window.__bb = {
   faceCam: id => { camOverride = id ? P[id] : null; },
   get replay() { return rp ? { i: +rp.i.toFixed(1), n: rp.frames.length, goalI: rp.goalI } : null; }, rpLen: () => rpBuf.length,
   setLast: id => { lastTouch = id ? P[id] : null; shotWatch = id ? { team: P[id].team, t: 0, shooter: P[id] } : null; }, get lastTouch() { return lastTouch && lastTouch.id; },
-  skills: () => skills, openSkills: () => openSkills(), training: () => startTraining(), get trainDone() { return [...trainDone]; }, get playersOn() { return players.map(p => p.id); }, get lastInp() { return lastInp; },
+  skills: () => skills, openSkills: () => openSkills(), training: () => startTraining(), get trainDone() { return [...trainDone]; }, setTrainDef: v => setTrainDef(v), get playersOn() { return players.map(p => p.id); }, get lastInp() { return lastInp; },
   camAt: (at, look) => { camOverride = at ? { at, look: look || [0, 0, 0] } : null; },
   skill: (id, name, side = 1) => doSkill(__bbP(id), [name, side]), SKILLS,
   start(o) { Object.assign(opts, o || {}); initAudio(); startMatch(); setAuto(!!(o && o.cpuRed)); autoLock = !!(o && o.cpuRed); },
