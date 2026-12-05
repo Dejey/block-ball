@@ -2432,7 +2432,7 @@ function keeperAI(k, dt, t) {
   return d > 0.05 ? { vx: dx / d * Math.min(spd, d * 4), vz: dz / d * Math.min(spd, d * 4) } : { vx: 0, vz: 0 };
 }
 const DX = p => p.team === 'R' && myCountry ? countryD(myCountry) : country && p.team === 'R' ? DIFF.normal : D;   // a country's level only changes THEIR players; your teammates stay normal
-function keeperSkill(k) { return clamp((reel ? 0.12 : utMode ? 0.7 : country && k.team === 'B' ? Math.max(D.keeper + 0.12, 0.62) : myCountry && k.team === 'R' ? Math.max(countryD(myCountry).keeper + 0.12, 0.62) : Math.max(D.keeper, 0.78))   /* both keepers equally solid on every difficulty (card ratings still differ in Ultimate Team) */ + ((k.st && k.st.gk) || 75) * 0.012 - 0.9, 0.15, 0.97); }
+function keeperSkill(k) { return clamp((reel ? 0.4 : utMode ? 0.7 : country && k.team === 'B' ? Math.max(D.keeper + 0.12, 0.62) : myCountry && k.team === 'R' ? Math.max(countryD(myCountry).keeper + 0.12, 0.62) : Math.max(D.keeper, 0.78))   /* both keepers equally solid on every difficulty (card ratings still differ in Ultimate Team) */ + ((k.st && k.st.gk) || 75) * 0.012 - 0.9, 0.15, 0.97); }
 function planSave(k, tt, cz, cy) {
   const s = k.dirSign, gx = ownGoalX(k.team);
   const reach = Math.abs(cz - k.z), sp2 = hyp(ball.vx, ball.vz);
