@@ -1290,7 +1290,7 @@ function passTo(p, m, lob) {
 function shotVel(p, charge, aimZ, opt = {}, noisy = true) {
   const gx = atkGoalX(p.team) + p.dirSign * 0.4;
   const k = keeperOf(other(p.team));
-  let tz = aimZ != null && aimZ !== 0 ? aimZ * 1.95 : (k.z > ball.z * 0.15 ? -1.7 : 1.7);
+  let tz = aimZ != null && Math.abs(aimZ) > 0.12 ? Math.sign(aimZ) * (1.5 + Math.min(1, Math.abs(aimZ)) * 0.45) : (k.z > ball.z * 0.15 ? -1.75 : 1.75);   // corners, away from the keeper
   let ty = opt.ty != null ? opt.ty : 0.3 + charge * 1.45;
   const dist = hyp(gx - ball.x, tz - ball.z);
   const acc = Math.max(0.4, (opt.acc != null ? opt.acc : 1) * (1 + (p.st.sho - 75) * 0.02));
@@ -1850,15 +1850,16 @@ const v3 = new THREE.Vector3();
 let lastCarrier = '';
 function updateFCHud() {
   const show = !reel && !['menu', 'fulltime', 'replay'].includes(state);          // replays are clean: no rings, tags or banners
-  ring.visible = show && !cpuRed && state !== 'goal';
+  const me = meCtrl();
+  ring.visible = show && !!me && state !== 'goal';
   $('bars').style.visibility = state === 'replay' ? 'hidden' : '';
-  if (ring.visible) ring.position.set(user.x, 0.025, user.z);
+  if (ring.visible) ring.position.set(me.x, 0.025, me.z);
   // name tag over the player you control
   const tag = $('ptag');
   if (ring.visible && state !== 'shootout') {
-    v3.set(user.x, 3.15 + user.root.position.y, user.z).project(camera);
-    if (NET.role) tag.style.borderLeftColor = user.team === 'R' ? '#ff5a4c' : '#55a8ff';
-    if (v3.z < 1) { tag.classList.remove('hidden'); tag.style.left = ((v3.x + 1) / 2 * innerWidth) + 'px'; tag.style.top = ((1 - v3.y) / 2 * innerHeight) + 'px'; tag.textContent = NET.role ? NET.myName + ' · ' + user.num : user.num + ' ' + user.name; }
+    v3.set(me.x, 3.15 + me.root.position.y, me.z).project(camera);
+    if (NET.role) tag.style.borderLeftColor = me.team === 'R' ? '#ff5a4c' : '#55a8ff';
+    if (v3.z < 1) { tag.classList.remove('hidden'); tag.style.left = ((v3.x + 1) / 2 * innerWidth) + 'px'; tag.style.top = ((1 - v3.y) / 2 * innerHeight) + 'px'; tag.textContent = NET.role ? NET.myName + ' · ' + me.num : me.num + ' ' + me.name; }
     else tag.classList.add('hidden');
   } else tag.classList.add('hidden');
   // online: a name tag over every friend's player
@@ -2285,7 +2286,8 @@ function aiCarrier(p, dt) {
     const angOk = Math.abs(p.z) < 8.5;
     if (dG < (reel ? 18 : 13) && angOk && Math.random() < (dG < 8.5 ? 0.6 : reel ? 0.45 : 0.22) + (press < 1.6 ? 0.12 : 0)) {
       const k = keeperOf(other(p.team));
-      shoot(p, rnd(0.45, 0.95), k.z > 0 ? -rnd(0.4, 1) : rnd(0.4, 1), { acc: DX(p).shot }); return { vx: p.vx * 0.5, vz: p.vz * 0.5 };
+      const far = k.z > ball.z * 0.15 ? -1 : 1, side = Math.random() < 0.8 ? far : -far;   // usually the side he isn't covering
+      shoot(p, rnd(0.45, 0.95), side * rnd(0.7, 1), { acc: DX(p).shot }); return { vx: p.vx * 0.5, vz: p.vz * 0.5 };
     }
     if (Math.abs(p.x - gx) < 7 && Math.abs(p.z) > 6.5 && Math.random() < 0.6) {
       const tgt = teamOf(p.team).filter(q => q !== p && q.role !== 'gk').sort((a, b) => Math.abs(a.x - gx) - Math.abs(b.x - gx))[0];
@@ -3133,7 +3135,7 @@ function updateCamera(dt) {
     P2 = new THREE.Vector3(Math.cos(menuAng) * 16, 6, Math.sin(menuAng) * 12 + 6); T2 = new THREE.Vector3(0, 1, 0); tau = 0.6;
   } else {
     let lk = look;                                                           // the camera follows YOUR player (leaning a little towards the ball)
-    if (user && !cpuRed && !NET.auto && user.root.visible) lk = { x: lerp(user.x, look.x, 0.25), z: lerp(user.z, look.z, 0.25) };
+    const mine = meCtrl(); if (mine && mine.root.visible) lk = { x: lerp(mine.x, look.x, 0.25), z: lerp(mine.z, look.z, 0.25) };
     const fx = clamp(lk.x, -(GL - 5), GL - 5), fz = lk.z;
     const cfg = [[10.5, 17.5, 0.35], [6.5, 11.5, 0.4], [18, 23, 0.3]][camMode];
     P2 = new THREE.Vector3(fx, cfg[0], fz * cfg[2] + cfg[1]);
@@ -3303,12 +3305,12 @@ function render(dt) {
   if (!paused) for (const p of players) if (p.runk > 0.6 && Math.random() < 0.04) FX.dust(p.x, p.z, 1);
   ballMesh.position.set(ball.x, ball.y, ball.z); ballMesh.quaternion.copy(ball.q);
   ballShadow.position.set(ball.x, 0.012, ball.z); ballShadow.scale.setScalar(clamp(1 - ball.y * 0.15, 0.4, 1));
-  const showMarker = !cpuRed && state !== 'menu' && state !== 'goal' && state !== 'fulltime' && state !== 'replay';
+  const meP = meCtrl(), showMarker = !!meP && state !== 'menu' && state !== 'goal' && state !== 'fulltime' && state !== 'replay';
   marker.visible = showMarker;
   if (showMarker) {
-    marker.position.set(user.x, (NET.role ? 3.0 : 2.75) + Math.sin(performance.now() / 180) * (NET.role ? 0.16 : 0.08) + user.root.position.y, user.z);
+    marker.position.set(meP.x, (NET.role ? 3.0 : 2.75) + Math.sin(performance.now() / 180) * (NET.role ? 0.16 : 0.08) + meP.root.position.y, meP.z);
     marker.scale.setScalar(NET.role ? 1.7 : 1); marker.rotation.y += NET.role ? 0.05 : 0;
-    const mc = NET.role ? (user.team === 'R' ? 0xff4b3e : 0x4aa3ff) : 0xffe14d; marker.material.color.setHex(mc); ring.material.color.setHex(mc);
+    const mc = NET.role ? (meP.team === 'R' ? 0xff4b3e : 0x4aa3ff) : 0xffe14d; marker.material.color.setHex(mc); ring.material.color.setHex(mc);
   }
   for (const s of [-1, 1]) { const n = nets[s]; n.userData.wob *= Math.exp(-dt * 3); n.position.x = s * n.userData.wob * 0.25 * Math.abs(Math.sin(performance.now() / 60)); }
   updateCrowd(dt);
@@ -3606,6 +3608,12 @@ function guestFrame(dt) {
   stateT += dt;
 }
 // tags over friends' players + your prompt
+function meCtrl() {
+  if (!NET.role) return cpuRed ? null : user;
+  if (NET.auto) return null;
+  if (NET.role === 'host') return LOCAL.player || null;
+  const m = (NET.ctrl || []).find(c => c[0] === NET.myKey); return m && m[1] ? P[m[1]] : null;
+}
 const friendTagEls = [];
 function drawFriendTags(show) {
   if (state === 'replay') show = false;
