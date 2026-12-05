@@ -2151,7 +2151,7 @@ function keeperAI(k, dt, t) {
     if (tt > 0 && tt < 1.5) {
       const cz = ball.z + ball.vz * tt - 0.5 * 0.01 * ball.spin * ball.vx * tt * tt * 0.85; let cy = ball.y + ball.vy * tt - 0.5 * G * tt * tt; if (cy < R) cy = R + Math.abs(cy - R) * 0.4;
       const onFrame = Math.abs(cz) < GOAL_HW + 0.5 && cy < GOAL_H + 0.4;
-      const realShot = (shotWatch && shotWatch.team !== k.team) || hyp(ball.vx, ball.vy, ball.vz) > 11;   // passes, back-passes and rolling balls: no dive, he just collects
+      const realShot = shotWatch && shotWatch.team !== k.team && hyp(ball.vx, ball.vy, ball.vz) > 7;   // only real shots: passes, crosses, back-passes and rolling balls get collected, never dived at
       const changed = k.shotPlan && Math.abs(k.shotPlan.cz - cz) > 0.6 && (k.replans || 0) < 1 && k.shotPlan.t > 0.2;
       if (onFrame && realShot && (!k.shotPlan || changed)) { k.replans = k.shotPlan ? (k.replans || 0) + 1 : 0; planSave(k, tt, cz, cy); }
     }
@@ -2194,7 +2194,7 @@ function keeperAI(k, dt, t) {
     tx = opp.x + opp.vx * 0.2; tz = opp.z + opp.vz * 0.2; spd = 7;
     if (hyp(ball.x - k.x, ball.z - k.z) < 1.3 && k.tackleCd <= 0) {
       standTackle(k, opp, 0.3 + keeperSkill(k) * 0.5); k.tackleCd = 1.6;
-      setAct(k, 'dive', 1.3, { dir: Math.sign(ball.z - k.z) || 1 }); k.vx = (ball.x - k.x) * 3; k.vz = (ball.z - k.z) * 3;
+      setAct(k, 'dive', 1.3, { dir: Math.sign(ball.z - k.z) || 1, why: 'smother', smother: true });   // forward belly-flop at the attacker's feet k.vx = (ball.x - k.x) * 3; k.vz = (ball.z - k.z) * 3;
       if (owner === k) { owner = null; held = k; k.holdT = 0; SFX.thud(0.6); toast('SMOTHERED!', 1.1); }
     }
   } else {
@@ -2236,7 +2236,7 @@ function planSave(k, tt, cz, cy) {
 }
 function startDive(k, tz, tt, cy, diveSpd) {
   const s = k.dirSign, gx = ownGoalX(k.team);
-  setAct(k, 'dive', 1.3, { dir: Math.sign(tz - k.z) || 1, high: cy > 1.0, h: clamp(cy, 0.45, 2.2) });   // dive to the height the ball is coming in at
+  setAct(k, 'dive', 1.3, { dir: Math.sign(tz - k.z) || 1, high: cy > 1.0, h: clamp(cy, 0.45, 2.2), why: 'shot', sw: !!(shotWatch && shotWatch.team !== k.team), v: +hyp(ball.vx, ball.vy, ball.vz).toFixed(1), lt: lastTouch && lastTouch.id });   // dive to the height the ball is coming in at
   k.vz = clamp((tz - k.z) / Math.max(tt - 0.05, 0.22), -diveSpd * 1.4, diveSpd * 1.4);
   k.vx = (gx + s * 0.45 - k.x) * 2;
   k.yaw = s > 0 ? 0 : Math.PI;
@@ -2668,6 +2668,10 @@ function computePose(p, dt) {
     if (a === 'kick') { Q.legR = kf([[0, -45], [0.08, 80], [0.42, 0]], t); Q.legL = kf([[0, 8], [0.1, -10], [0.42, 0]], t); Q.armL = kf([[0, 40], [0.1, -30], [0.42, 0]], t); Q.armLs = Q.armRs = kf([[0, 38], [0.42, 6]], t); Q.lean = kf([[0, -6], [0.1, 12], [0.42, 5]], t); }
     else if (a === 'poke') { Q.legR = kf([[0, 0], [0.12, 60], [0.35, 0]], t); Q.lean = 14; }
     else if (a === 'slide') { const e = kf([[0, 0], [0.15, 1], [0.6, 1], [0.95, 0]], t); Q.pitch = -60 * e; Q.y = -0.55 * e; Q.legR = 28 * e; Q.legL = 15 * e; Q.armL = -35 * e; Q.armR = 45 * e; Q.armLs = 40 * e; Q.armRs = 30 * e; Q.lean = 15 * e; }
+    else if (a === 'dive' && p.actP.smother) {                                   // smother: throws himself forward onto the ball
+      Q.pitch = kf([[0, 0], [0.18, 72], [0.9, 72], [1.3, 0]], t); Q.y = kf([[0, 0], [0.22, -0.45], [0.9, -0.45], [1.3, 0]], t);
+      Q.armL = Q.armR = kf([[0, 30], [0.18, 150], [0.9, 150], [1.3, 10]], t); Q.armLs = Q.armRs = -10; Q.legL = Q.legR = -10; Q.lean = 0;
+    }
     else if (a === 'dive') {
       const dir = p.actP.dir || 1, side = (p.team === 'R' ? 1 : -1) * dir;
       const tl = Math.max(0.55, p.actDur - 0.6), up = p.actDur;
