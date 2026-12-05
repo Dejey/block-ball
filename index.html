@@ -2436,6 +2436,7 @@ function stepMove(dt, want) {
     }
     const spd = p.speed;
     p.x = clamp(p.x + p.vx * dt, -(GL + 2.5), GL + 2.5); p.z = clamp(p.z + p.vz * dt, -(GW + 1.5), GW + 1.5);
+    if (p.role === 'gk' && state !== 'shootout' && p.x * p.dirSign > -0.3) { p.x = -0.3 * p.dirSign; if (p.vx * p.dirSign > 0) p.vx = 0; }   // keepers never cross halfway (tricks, lunges, momentum included)
     // facing
     let face = null;
     if (owner === p || spd > 1.0) face = Math.atan2(p.vz, p.vx);
