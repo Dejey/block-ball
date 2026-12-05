@@ -20,9 +20,9 @@
   canvas { display: block; touch-action: none; }
   /* ---------- touch controls (phones / tablets) ---------- */
   #touchUI { position: fixed; inset: 0; z-index: 12; pointer-events: none; }
-  #joy { position: absolute; width: 130px; height: 130px; margin: -65px 0 0 -65px; border-radius: 50%; background: #ffffff22; border: 3px solid #ffffff66; display: none; }
-  #joyKnob { position: absolute; left: 50%; top: 50%; width: 58px; height: 58px; margin: -29px 0 0 -29px; border-radius: 50%; background: #ffffffaa; border: 3px solid #fff; }
-  #joyHint { position: absolute; left: 6%; bottom: 14%; width: 120px; height: 120px; border-radius: 50%; border: 3px dashed #ffffff44; }
+  #joy { position: absolute; width: 130px; height: 130px; margin: -65px 0 0 -65px; border-radius: 50%; background: #0d1117aa; border: 3px solid #ffffffdd; box-shadow: 0 0 0 2px #0008; display: none; }
+  #joyKnob { position: absolute; left: 50%; top: 50%; width: 58px; height: 58px; margin: -29px 0 0 -29px; border-radius: 50%; background: #f4f4f4; border: 3px solid #fff; box-shadow: 0 3px 0 #0009; }
+  #joyHint { position: absolute; left: 6%; bottom: 14%; width: 120px; height: 120px; border-radius: 50%; border: 3px dashed #ffffffbb; background: #0d111766; }
   .tb { position: absolute; pointer-events: auto; border-radius: 50%; border: 3px solid #0d0f14; color: #fff; font: inherit; font-weight: 900;
     letter-spacing: 1px; box-shadow: 0 5px 0 #0d0f14; touch-action: none; -webkit-tap-highlight-color: transparent; user-select: none; }
   .tb.down { transform: translateY(4px); box-shadow: 0 1px 0 #0d0f14; filter: brightness(1.25); }
@@ -35,7 +35,6 @@
     box-shadow: 0 4px 0 #0d0f14; touch-action: none; -webkit-tap-highlight-color: transparent; padding: 0; }
   .tt.down { transform: translateY(3px); box-shadow: 0 1px 0 #0d0f14; }
   #tbSkill { right: calc(126px + env(safe-area-inset-right)); bottom: 112px; width: 66px; height: 66px; background: #7d4fd6; font-size: 12px; }
-  #tbSprint { left: calc(26px + env(safe-area-inset-left)); bottom: 26px; width: 66px; height: 66px; background: #2fa84a; font-size: 11px; }
   #tbPause { position: absolute; top: 14px; left: calc(14px + env(safe-area-inset-left)); pointer-events: auto; width: 44px; height: 44px; font-size: 18px; padding: 0; }
   #rotate { position: fixed; inset: 0; z-index: 40; display: flex; align-items: center; justify-content: center; text-align: center; padding: 30px;
     background: #0b1119f5; color: #fff; font-size: 24px; font-weight: 900; letter-spacing: 2px; }
@@ -250,7 +249,7 @@
   <button class="tb" id="tbShoot">SHOOT</button><button class="tb" id="tbPass">PASS</button>
   <button class="tb" id="tbLob">LOB</button><button class="tb" id="tbSkill">SKILL</button>
   <div id="tbTricks" class="hidden"><button class="tt" data-pick="1"></button><button class="tt" data-pick="2"></button><button class="tt" data-pick="3"></button><button class="tt" data-pick="4"></button></div>
-  <button class="tb" id="tbSprint">SPRINT</button><button class="btn" id="tbPause">II</button>
+  <button class="btn" id="tbPause">II</button>
 </div>
 <div id="rotate" class="hidden">↻ TURN YOUR PHONE SIDEWAYS TO PLAY</div>
 
@@ -1836,7 +1835,6 @@ if (TOUCH) {
   bind('tbPass', () => T.pass = true, () => T.pass = false);
   bind('tbLob', () => { if (owner === user && user.role !== 'gk') T.through = true; else T.lob = true; }, () => { T.lob = false; T.through = false; });
   bind('tbSkill', () => { if (owner === user) T.skill = true; else T.slide = true; }, () => { T.skill = false; T.slide = false; });
-  bind('tbSprint', () => T.sprint = true, () => T.sprint = false);
   document.querySelectorAll('#tbTricks .tt').forEach(b => {
     b.addEventListener('touchstart', e => { e.preventDefault(); e.stopPropagation(); b.classList.add('down'); T.pick = +b.dataset.pick; }, { passive: false });
     const up = e => { e.preventDefault(); b.classList.remove('down'); T.pick = 0; };
