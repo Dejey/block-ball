@@ -168,6 +168,7 @@
   .ctc .cn { font-size: 13px; margin: 6px 0 2px; } .ctc .stars { color: #ffcf2e; font-size: 14px; letter-spacing: 1px; } .ctc .stars span { color: #3a4150; }
   .ctc .bt { position: absolute; top: 4px; right: 4px; background: #2fa84a; font-size: 9px; padding: 2px 5px; }
   @media (max-width: 760px), (max-height: 520px) { #ctGrid { grid-template-columns: repeat(4, minmax(0, 118px)); gap: 6px; } .ctc .flag { height: 34px; } .ctc .cn { font-size: 10px; } }
+  .mv.kick { background: #8a2020; } .mv.kick:hover { background: #b02a2a; }
   .mv { font: inherit; font-size: 9px; background: #2c3442; color: #fff; border: 2px solid #0d0f14; padding: 2px 6px; margin-left: 6px; cursor: pointer; pointer-events: auto; }
   .topBack { position: fixed; top: 14px; left: 14px; z-index: 30; background: #2c3442; pointer-events: auto; }
   .overlay:has(> .topBack) { padding-top: 64px !important; }   /* room for the pinned BACK so it never covers a title */
@@ -3322,7 +3323,8 @@ function render(dt) {
 let humans = [], humanCtrl = new Map();
 const LOCAL = { key: 'host', name: 'PLAYER', team: 'R', inp: null, player: null };
 humans = [LOCAL];
-const NET = { role: null, peer: null, conns: new Map(), hostConn: null, code: '', myKey: 'host', myName: 'PLAYER', myTeam: 'R', lobby: [], events: [], sendT: 0, inT: 0, started: false, snapAt: 0, pc: [0, 0, 0, 0, 0, 0, 0], rc: [0, 0, 0, 0, 0, 0, 0] };
+const CLIENT_ID = (() => { try { let c = sessionStorage.getItem('blockball_cid'); if (!c) { c = Math.random().toString(36).slice(2, 12); sessionStorage.setItem('blockball_cid', c); } return c; } catch (e) { return Math.random().toString(36).slice(2, 12); } })();
+const NET = { banned: new Set(), role: null, peer: null, conns: new Map(), hostConn: null, code: '', myKey: 'host', myName: 'PLAYER', myTeam: 'R', lobby: [], events: [], sendT: 0, inT: 0, started: false, snapAt: 0, pc: [0, 0, 0, 0, 0, 0, 0], rc: [0, 0, 0, 0, 0, 0, 0] };
 const PEER_PREFIX = 'blockball-dejey-room-';
 const r2 = v => Math.round(v * 100) / 100;
 function onStatus(m) { $('onStatus').textContent = m || ''; }
@@ -3343,7 +3345,7 @@ function createRoom() {
   loadPeer(() => {
     const code = makeCode(), peer = new Peer(PEER_PREFIX + code);
     peer.on('open', () => {
-      NET.role = 'host'; NET.peer = peer; NET.code = code; NET.myKey = 'host'; NET.started = false;
+      NET.role = 'host'; NET.peer = peer; NET.code = code; NET.myKey = 'host'; NET.started = false; NET.banned = new Set();
       Object.assign(LOCAL, { key: 'host', name: NET.myName, team: NET.myTeam, player: null }); humans = [LOCAL];
       showLobby(); refreshLobby(); onStatus('');
     });
@@ -3354,11 +3356,19 @@ function createRoom() {
 function hostConn(conn) {
   conn.on('data', d => {
     if (!d || typeof d !== 'object') return;
+    const hx = humans.find(q => q.key === conn.peer); if (hx) { hx.seen = performance.now(); if (d.t === 'ping') hx.pings = 1; }
     if (d.t === 'hello') {
-      if (NET.started || humans.length >= 8) { conn.send({ t: 'full', started: NET.started }); setTimeout(() => conn.close(), 400); return; }
+      const name = String(d.name || 'FRIEND').toUpperCase().replace(/[^A-Z0-9 ]/g, '').trim().slice(0, 10) || 'FRIEND', cid = typeof d.cid === 'string' ? d.cid.slice(0, 24) : '';
+      const refuse = m => { try { conn.send(m); } catch (e) {} setTimeout(() => { try { conn.close(); } catch (e) {} }, 400); };
+      if (NET.banned.has(name) || (cid && NET.banned.has('#' + cid))) { refuse({ t: 'kicked' }); return; }
+      for (const q of humans.slice()) if (q !== LOCAL && (q.key === conn.peer || (cid && q.cid === cid))) dropHuman(q, true);   // same person reconnecting: replace the old copy
+      const same = humans.find(q => q.name === name);
+      if (same && same !== LOCAL && !partyAlive(same)) dropHuman(same, true);                  // a leftover from a friend who already left
+      else if (same) { refuse({ t: 'nametaken', name }); return; }                              // usernames are unique in a party
+      if (NET.started || humans.length >= 8) { refuse({ t: 'full', started: NET.started }); return; }
       let team = d.team === 'B' ? 'B' : 'R';
       if (humans.filter(q => q.team === team).length >= 4) team = other(team);
-      const hm = { key: conn.peer, name: String(d.name || 'FRIEND').toUpperCase().replace(/[^A-Z0-9 ]/g, '').slice(0, 10) || 'FRIEND', team, raw: null, pv: {}, inp: null, player: null };
+      const hm = { key: conn.peer, cid, name, team, raw: null, pv: {}, inp: null, player: null, seen: performance.now() };
       humans.push(hm); NET.conns.set(conn.peer, conn); refreshLobby(); toast(hm.name + ' JOINED', 1.5);
     } else if (d.t === 'team') {
       // party leader picks the teams: players can't move themselves
@@ -3372,6 +3382,24 @@ function hostConn(conn) {
     if (hm) { humans = humans.filter(q => q !== hm); refreshLobby(); toast(hm.name + ' LEFT', 1.5); }
   });
 }
+function partyAlive(hm) { const c = NET.conns.get(hm.key); return !!(c && c.open) && !(hm.pings && performance.now() - hm.seen > 6000); }
+function dropHuman(hm, silent) {
+  humans = humans.filter(q => q !== hm);
+  const c = NET.conns.get(hm.key); NET.conns.delete(hm.key); if (c) { try { c.close(); } catch (e) {} }
+  if (NET.role === 'host') refreshLobby();
+  if (!silent) toast(hm.name + ' LEFT', 1.5);
+}
+function kickHuman(key) {                // party leader removes someone (and they can't just rejoin)
+  const hm = humans.find(q => q.key === key); if (!hm || hm === LOCAL) return;
+  NET.banned.add(hm.name); if (hm.cid) NET.banned.add('#' + hm.cid);
+  const c = NET.conns.get(key); if (c) { try { c.send({ t: 'kicked' }); } catch (e) {} NET.conns.delete(key); setTimeout(() => { try { c.close(); } catch (e) {} }, 300); }
+  humans = humans.filter(q => q !== hm); refreshLobby(); toast(hm.name + ' WAS REMOVED', 1.5);
+}
+setInterval(() => {                       // friends who closed their tab without saying bye
+  if (NET.role !== 'host') return;
+  const now = performance.now();
+  for (const hm of humans.slice()) if (hm !== LOCAL && hm.pings && now - hm.seen > 9000) dropHuman(hm);
+}, 2000);
 function broadcast(m) { for (const c of NET.conns.values()) if (c.open) { try { c.send(m); } catch (e) {} } }
 NET.cR = NET.cR || ''; NET.cB = NET.cB || '';
 function fillCountrySelects() {
@@ -3392,9 +3420,11 @@ function refreshLobby() {
 function renderLobby() {
   const col = t => '<div class="col"><div class="hd" style="color:' + (t === 'R' ? '#ff5a4c' : '#55a8ff') + '">' + (t === 'R' ? 'RED' : 'BLUE') + '</div>'
     + NET.lobby.filter(q => q.t === t).map(q => '<div class="pl" style="border-color:' + (t === 'R' ? '#e23b2e' : '#2d6fe0') + '">' + q.n + (q.host ? ' ★' : '') + (q.k === NET.myKey ? ' (YOU)' : '')
-      + (NET.role === 'host' ? ' <button class="mv" data-move="' + q.k + '">⇄ MOVE</button>' : '') + '</div>').join('')
+      + (NET.role === 'host' ? ' <button class="mv" data-move="' + q.k + '">⇄ MOVE</button>' : '')
+      + (NET.role === 'host' && !q.host ? ' <button class="mv kick" data-kick="' + q.k + '" title="Remove from party">✖ KICK</button>' : '') + '</div>').join('')
     + '</div>';
   $('onPlayers').innerHTML = col('R') + col('B');
+  document.querySelectorAll('#onPlayers [data-kick]').forEach(b => b.onclick = () => kickHuman(b.dataset.kick));
   document.querySelectorAll('#onPlayers [data-move]').forEach(b => b.onclick = () => {      // party leader moves a player to the other team
     const hm = humans.find(q => q.key === b.dataset.move); if (!hm) return;
     const t = hm.team === 'R' ? 'B' : 'R';
@@ -3425,7 +3455,8 @@ function joinRoom(code) {
       const conn = peer.connect(PEER_PREFIX + code, { reliable: true });
       NET.hostConn = conn;
       const to = setTimeout(() => { if (NET.role !== 'guest') onStatus('Could not find room ' + code + '. Check the code and try again.'); }, 9000);
-      conn.on('open', () => { clearTimeout(to); NET.role = 'guest'; conn.send({ t: 'hello', name: NET.myName, team: NET.myTeam }); showLobby(); onStatus(''); });
+      conn.on('open', () => { clearTimeout(to); NET.role = 'guest'; conn.send({ t: 'hello', name: NET.myName, team: NET.myTeam, cid: CLIENT_ID }); showLobby(); onStatus('');
+        clearInterval(NET.pingT); NET.pingT = setInterval(() => { if (NET.role === 'guest' && NET.hostConn && NET.hostConn.open) { try { NET.hostConn.send({ t: 'ping' }); } catch (e) {} } }, 2000); });
       conn.on('data', d => guestData(d));
       conn.on('close', () => { if (NET.role === 'guest') { leaveOnline(); toMenu(); $('menu').classList.add('hidden'); $('online').classList.remove('hidden'); onStatus('The host left the game.'); } });
     });
@@ -3445,12 +3476,19 @@ function guestData(d) {
   if (d.t === 'lobby') { NET.lobby = d.list; opts.diff = d.diff; opts.len = d.len; opts.mode = d.mode || '5v5'; opts.offside = d.off !== false; NET.cR = d.cR || ''; NET.cB = d.cB || ''; NET.code = d.code || NET.code; renderLobby(); }
   else if (d.t === 'start') { opts.len = d.len; startGuestMatch(); }
   else if (d.t === 's') applySnap(d);
+  else if (d.t === 'kicked' || d.t === 'nametaken') {
+    leaveOnline(); $('onStart').classList.remove('hidden'); $('onLobby').classList.add('hidden');
+    if ($('menu').classList.contains('hidden') && state !== 'menu') { toMenu(); $('menu').classList.add('hidden'); $('online').classList.remove('hidden'); }
+    onStatus(d.t === 'kicked' ? 'The party leader removed you from the party.' : 'The name ' + d.name + ' is already taken in that party. Pick a different name.');
+    if (d.t === 'nametaken') { try { $('onName').focus(); $('onName').select(); } catch (e) {} }
+  }
   else if (d.t === 'full') { onStatus(d.started ? 'That match has already started.' : 'That room is full.'); leaveOnline(); $('onStart').classList.remove('hidden'); $('onLobby').classList.add('hidden'); }
 }
 function leaveOnline() {
   try { if (NET.hostConn) NET.hostConn.close(); } catch (e) {}
   for (const c of NET.conns.values()) { try { c.close(); } catch (e) {} }
   try { if (NET.peer) NET.peer.destroy(); } catch (e) {}
+  clearInterval(NET.pingT);
   Object.assign(NET, { role: null, peer: null, hostConn: null, started: false, lobby: [], events: [] }); NET.conns.clear();
   Object.assign(LOCAL, { key: 'host', team: 'R', player: null, auto: false }); humans = [LOCAL]; NET.auto = false;
   $('autoPlay').classList.remove('hidden');
@@ -4158,6 +4196,7 @@ window.__bb = {
   get reel() { return { on: reel, state, score, shot: RL.shot, cuts: RL.cuts, slow: RL.slow, clock }; },
   watch: () => startWatch(), get watchInfo() { return { on: watchMode, n: watchN, tally: watchTally, cam: camMode }; },
   ut: { equipBest: () => equipBest(), slotOvr: (c, p) => slotOvr(c, p), club: () => club, load: () => loadClub(), openPack: k => openPack(k), reveal: () => revealNext(), play: i => utPlay(i), tab: t => utTab(t), reset: () => { localStorage.removeItem(UT_KEY); club = null; }, templates: () => TEMPLATES.length, open: t => openUT(t) },
+  partyTest: { hello: (key, name, cid) => { const sent = []; const c = { peer: key, open: true, on(ev, f) { this['_' + ev] = f; }, send(m) { sent.push(m); }, close() { this.open = false; if (this._close) this._close(); } }; hostConn(c); c._data({ t: 'hello', name, cid }); return { sent, c }; }, list: () => humans.map(q => q.name + (q === LOCAL ? '*' : '')), kick: name => { const q = humans.find(x => x.name === name); if (q) kickHuman(q.key); }, banned: () => [...NET.banned], age: (name, ms) => { const q = humans.find(x => x.name === name); if (q) q.seen -= ms; }, guest: m => { guestData(m); return $('onStatus').textContent; } },
   fakeHost(on) { NET.role = on ? 'host' : null; if (!on) { LOCAL.auto = false; NET.auto = false; } }, autoBtn() { $('autoPlay').click(); return { net: NET.auto, local: LOCAL.auto, player: LOCAL.player && LOCAL.player.id, tag: $('autoTag').textContent }; },
   net: () => ({ role: NET.role, code: NET.code, humans: humans.map(q => [q.key, q.name, q.team, q.player && q.player.id]), lobby: NET.lobby, started: NET.started }),
   faceCam: id => { camOverride = id ? P[id] : null; },
