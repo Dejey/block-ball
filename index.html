@@ -3132,8 +3132,8 @@ function updateCamera(dt) {
     menuAng += dt * 0.1;
     P2 = new THREE.Vector3(Math.cos(menuAng) * 16, 6, Math.sin(menuAng) * 12 + 6); T2 = new THREE.Vector3(0, 1, 0); tau = 0.6;
   } else {
-    let lk = look;                                                           // online: keep YOUR player in shot, not just the ball (Blue players too)
-    if (NET.role && user && !cpuRed) { const d = hyp(user.x - look.x, user.z - look.z); if (d > 4) { const w = clamp((d - 4) / 14, 0, 0.55); lk = { x: lerp(look.x, user.x, w), z: lerp(look.z, user.z, w) }; } }
+    let lk = look;                                                           // the camera follows YOUR player (leaning a little towards the ball)
+    if (user && !cpuRed && !NET.auto && user.root.visible) lk = { x: lerp(user.x, look.x, 0.25), z: lerp(user.z, look.z, 0.25) };
     const fx = clamp(lk.x, -(GL - 5), GL - 5), fz = lk.z;
     const cfg = [[10.5, 17.5, 0.35], [6.5, 11.5, 0.4], [18, 23, 0.3]][camMode];
     P2 = new THREE.Vector3(fx, cfg[0], fz * cfg[2] + cfg[1]);
@@ -4206,6 +4206,7 @@ window.__bb = {
   watch: () => startWatch(), get watchInfo() { return { on: watchMode, n: watchN, tally: watchTally, cam: camMode }; },
   ut: { equipBest: () => equipBest(), slotOvr: (c, p) => slotOvr(c, p), club: () => club, load: () => loadClub(), openPack: k => openPack(k), reveal: () => revealNext(), play: i => utPlay(i), tab: t => utTab(t), reset: () => { localStorage.removeItem(UT_KEY); club = null; }, templates: () => TEMPLATES.length, open: t => openUT(t) },
   partyTest: { hello: (key, name, cid) => { const sent = []; const c = { peer: key, open: true, on(ev, f) { this['_' + ev] = f; }, send(m) { sent.push(m); }, close() { this.open = false; if (this._close) this._close(); } }; hostConn(c); c._data({ t: 'hello', name, cid }); return { sent, c }; }, list: () => humans.map(q => q.name + (q === LOCAL ? '*' : '')), kick: name => { const q = humans.find(x => x.name === name); if (q) kickHuman(q.key); }, banned: () => [...NET.banned], age: (name, ms) => { const q = humans.find(x => x.name === name); if (q) q.seen -= ms; }, guest: m => { guestData(m); return $('onStatus').textContent; } },
+  get camLook() { return [+cam.t.x.toFixed(1), +cam.t.z.toFixed(1)]; },
   fakeHost(on) { NET.role = on ? 'host' : null; if (!on) { LOCAL.auto = false; NET.auto = false; } }, autoBtn() { $('autoPlay').click(); return { net: NET.auto, local: LOCAL.auto, player: LOCAL.player && LOCAL.player.id, tag: $('autoTag').textContent }; },
   net: () => ({ role: NET.role, code: NET.code, humans: humans.map(q => [q.key, q.name, q.team, q.player && q.player.id]), lobby: NET.lobby, started: NET.started }),
   faceCam: id => { camOverride = id ? P[id] : null; },
