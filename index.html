@@ -168,6 +168,7 @@
   .ctc .cn { font-size: 13px; margin: 6px 0 2px; } .ctc .stars { color: #ffcf2e; font-size: 14px; letter-spacing: 1px; } .ctc .stars span { color: #3a4150; }
   .ctc .bt { position: absolute; top: 4px; right: 4px; background: #2fa84a; font-size: 9px; padding: 2px 5px; }
   @media (max-width: 760px), (max-height: 520px) { #ctGrid { grid-template-columns: repeat(4, minmax(0, 118px)); gap: 6px; } .ctc .flag { height: 34px; } .ctc .cn { font-size: 10px; } }
+  .csel { width: 190px; font-size: 12px; letter-spacing: 0; cursor: pointer; } .csel:disabled { opacity: .8; cursor: default; }
   .lb { position: fixed; left: 0; right: 0; height: 0; background: #000; transition: height .35s ease; z-index: 3; pointer-events: none; }
   #lbT { top: 0; } #lbB { bottom: 0; } body.cine .lb { height: 9vh; }
   body.watching #autoTag, body.watching #help, body.watching #bars, body.watching #carrier, body.watching #ptag, body.watching .htag,
@@ -331,6 +332,7 @@
     <div class="opts"><button class="btn" id="onCopy">COPY INVITE LINK</button></div>
     <div id="onPlayers"></div>
     <div class="opts"><span>SWITCH TEAM</span><button class="btn" data-team2="R">RED</button><button class="btn" data-team2="B">BLUE</button></div>
+    <div class="opts" id="onCountries"><span>COUNTRIES</span><select id="onCR" class="tin csel"></select><span style="width:auto">VS</span><select id="onCB" class="tin csel"></select></div>
     <div class="sub" id="onInfo" style="margin:6px 0"></div>
     <button class="btn big" id="onGo">START MATCH</button>
     <div class="sub hidden" id="onWait" style="margin-top:14px">WAITING FOR THE HOST TO START…</div>
@@ -1274,7 +1276,8 @@ function applyMode(mode) {          // takes players off the pitch for 1v1 / tra
 function curMode() { return trainingMode ? 'training' : utMode ? '5v5' : opts.mode || '5v5'; }
 function startMatch() {
   setTimeout(() => refreshSigns(), 0);
-  if (NET.role || watchMode || utMode || trainingMode) { country = null; myCountry = null; }
+  if (NET.role) { myCountry = cById(NET.cR); country = cById(NET.cB); }                      // online: the countries the host picked in the lobby
+  else if (watchMode || utMode || trainingMode) { country = null; myCountry = null; }
   if (!utMode) resetDefaultTeams();
   applyMode(curMode());
   if (!utMode) applyCountry(country); else setTeamLabels();
@@ -1411,7 +1414,7 @@ function onGoal(team) {
   goalInfo.cel = cel;
   FX.confetti(Math.sign(ball.x) * 19.5, 2.4, ball.z, 150, team); shake = Math.max(shake, 0.45);
   if (!own) stats[team].on++;
-  toast(own ? 'OOPS…' : (scorer.team === 'R' ? myName() + ' #' : oppName() + ' #') + scorer.num + ' SCORES!', 2.2);
+  toast(own ? 'OOPS…' : (scorer.team === 'R' ? redName() + ' #' : oppName() + ' #') + scorer.num + ' SCORES!', 2.2);
 }
 function updateScore() { $('sR').textContent = score.R; $('sB').textContent = score.B; }
 function fullTime() {
@@ -1430,7 +1433,7 @@ function finishMatch(w, pens) {
   const S = stats, tot = (S.R.poss + S.B.poss) || 1, row = (lbl, a, b) => '<tr><td class="r">' + a + '</td><th>' + lbl + '</th><td class="b">' + b + '</td></tr>';
   $('stats').innerHTML = '<table>' + row('POSSESSION', Math.round(S.R.poss / tot * 100) + '%', Math.round(S.B.poss / tot * 100) + '%') + row('SHOTS', S.R.shots, S.B.shots)
     + row('ON TARGET', S.R.on, S.B.on) + row('TACKLES', S.R.tackles, S.B.tackles) + row('FOULS', S.R.fouls, S.B.fouls) + '</table>';
-  $('endMsg').textContent = (w === 'R' ? (country ? myName() + ' BEAT ' + country.name + '!' : 'YOU WIN! ' + myName() + ' ARE CHAMPIONS') : w === 'B' ? oppName() + ' TAKE IT… REMATCH?' : 'A DRAW — HONOURS EVEN') + pens;
+  $('endMsg').textContent = (w === 'R' ? (country ? redName() + ' BEAT ' + country.name + '!' : 'YOU WIN! ' + redName() + ' ARE CHAMPIONS') : w === 'B' ? oppName() + ' TAKE IT… REMATCH?' : 'A DRAW — HONOURS EVEN') + pens;
   if (country && w === 'R' && !NET.role) { beaten.add(country.id); try { localStorage.setItem(CKEY, JSON.stringify([...beaten])); } catch (e) {} }
   if (!utMode && !NET.role && !watchMode && !autoLock) {            // quick matches earn a few coins for the skill shop
     loadClub(); const coins = Math.round(((w === 'R' ? 150 : w ? 30 : 75) + score.R * 20) * (country ? 0.5 + country.stars * 0.3 : 1)); club.coins += coins; saveClub();
@@ -3189,10 +3192,21 @@ function hostConn(conn) {
   });
 }
 function broadcast(m) { for (const c of NET.conns.values()) if (c.open) { try { c.send(m); } catch (e) {} } }
+NET.cR = NET.cR || ''; NET.cB = NET.cB || '';
+function fillCountrySelects() {
+  const opt = (v, txt) => '<option value="' + v + '">' + txt + '</option>';
+  const list = COUNTRIES.slice().sort((a, b) => a.stars - b.stars || a.name.localeCompare(b.name));
+  if (!$('onCR').options.length) {
+    $('onCR').innerHTML = opt('', 'CLASSIC RED') + list.map(c => opt(c.id, c.name + ' ' + '★'.repeat(c.stars))).join('');
+    $('onCB').innerHTML = opt('', 'CLASSIC BLUE') + list.map(c => opt(c.id, c.name + ' ' + '★'.repeat(c.stars))).join('');
+  }
+  $('onCR').value = NET.cR || ''; $('onCB').value = NET.cB || '';
+  $('onCR').disabled = $('onCB').disabled = NET.role !== 'host';
+}
 function refreshLobby() {
   NET.lobby = humans.map(q => ({ k: q.key, n: q.name, t: q.team, host: q === LOCAL }));
   renderLobby();
-  if (NET.role === 'host') broadcast({ t: 'lobby', list: NET.lobby, diff: opts.diff, len: opts.len, code: NET.code, field: FIELD, map: MAP, mode: opts.mode || '5v5' });
+  if (NET.role === 'host') broadcast({ t: 'lobby', list: NET.lobby, diff: opts.diff, len: opts.len, code: NET.code, field: FIELD, map: MAP, mode: opts.mode || '5v5', cR: NET.cR || '', cB: NET.cB || '' });
 }
 function renderLobby() {
   const col = t => '<div class="col"><div class="hd" style="color:' + (t === 'R' ? '#ff5a4c' : '#55a8ff') + '">' + (t === 'R' ? 'RED' : 'BLUE') + '</div>'
@@ -3204,6 +3218,7 @@ function renderLobby() {
   const me = NET.lobby.find(q => q.k === NET.myKey);
   document.querySelectorAll('[data-team2]').forEach(b => b.classList.toggle('sel', !!me && b.dataset.team2 === me.t));
   $('onGo').classList.toggle('hidden', NET.role !== 'host');
+  fillCountrySelects();
   $('onWait').classList.toggle('hidden', NET.role !== 'guest');
 }
 function showLobby() { $('onStart').classList.add('hidden'); $('onLobby').classList.remove('hidden'); }
@@ -3236,7 +3251,7 @@ function guestData(d) {
     setTimeout(() => { leaveOnline(); location.href = location.pathname + '?room=' + NET.code + '&field=' + (d.field || FIELD) + '&map=' + (d.map || MAP); }, 600);
     return;
   }
-  if (d.t === 'lobby') { NET.lobby = d.list; opts.diff = d.diff; opts.len = d.len; opts.mode = d.mode || '5v5'; NET.code = d.code || NET.code; renderLobby(); }
+  if (d.t === 'lobby') { NET.lobby = d.list; opts.diff = d.diff; opts.len = d.len; opts.mode = d.mode || '5v5'; NET.cR = d.cR || ''; NET.cB = d.cB || ''; NET.code = d.code || NET.code; renderLobby(); }
   else if (d.t === 'start') { opts.len = d.len; startGuestMatch(); }
   else if (d.t === 's') applySnap(d);
   else if (d.t === 'full') { onStatus(d.started ? 'That match has already started.' : 'That room is full.'); leaveOnline(); $('onStart').classList.remove('hidden'); $('onLobby').classList.add('hidden'); }
@@ -3249,6 +3264,9 @@ function leaveOnline() {
   Object.assign(LOCAL, { key: 'host', team: 'R', player: null }); humans = [LOCAL];
   $('autoPlay').classList.remove('hidden');
 }
+$('onCR').onchange = () => { NET.cR = $('onCR').value; refreshLobby(); };
+$('onCB').onchange = () => { NET.cB = $('onCB').value; refreshLobby(); };
+const cById = id => COUNTRIES.find(c => c.id === id) || null;
 function hostStart() {
   NET.started = true; initAudio();
   broadcast({ t: 'start', len: opts.len });
@@ -3258,6 +3276,7 @@ function hostStart() {
 }
 function startGuestMatch() {
   initAudio(); utMode = false; trainingMode = false; resetDefaultTeams(); applyMode(opts.mode || '5v5');
+  myCountry = cById(NET.cR); country = cById(NET.cB); applyCountry(country);
   ['online', 'menu', 'end', 'pause'].forEach(id => $(id).classList.add('hidden'));
   $('hud').classList.remove('hidden'); $('autoPlay').classList.add('hidden'); $('againBtn').classList.add('hidden');
   so = null; $('shootout').classList.add('hidden'); parts.length = 0;
@@ -3564,7 +3583,7 @@ function paintKit(ids, kit) {
   }
 }
 function kitClash(a, b) { const d = (x, y, s) => ((x >> s) & 255) - ((y >> s) & 255); return Math.hypot(d(a, b, 16), d(a, b, 8), d(a, b, 0)) < 90; }
-function myName() { return myCountry ? myCountry.name : 'RED'; }
+function redName() { return myCountry ? myCountry.name : 'RED'; }
 function oppName() { return country ? country.name : 'BLUE'; }
 function setTeamLabels() {
   const tn = document.querySelectorAll('#scorebox .tn'), tc = document.querySelector('#scorebox .tc.b');
@@ -3595,7 +3614,7 @@ function openCountries(step) {
   $('ctGrid').innerHTML = COUNTRIES.slice().sort((a, b) => a.stars - b.stars || a.name.localeCompare(b.name)).map(c => '<div class="ctc" data-c="' + c.id + '"><div class="flag" style="background:' + c.flag + '"></div><div class="cn">' + c.name + '</div><div class="stars">' + '★'.repeat(c.stars) + '<span>' + '★'.repeat(5 - c.stars) + '</span></div>' + (beaten.has(c.id) ? '<div class="bt">✓ BEATEN</div>' : '') + '</div>').join('');
   document.querySelectorAll('#ctGrid .ctc').forEach(el => el.onclick = () => { const picked = COUNTRIES.find(c => c.id === el.dataset.c);
     if (ctStep === 'me') { myCountry = picked; openCountries('opp'); return; }
-    country = picked; $('countries').classList.add('hidden'); initAudio(); goFull(); startMatch(); toast(myName() + ' vs ' + country.name + ' ' + '★'.repeat(country.stars), 2.2); });
+    country = picked; $('countries').classList.add('hidden'); initAudio(); goFull(); startMatch(); toast(redName() + ' vs ' + country.name + ' ' + '★'.repeat(country.stars), 2.2); });
 }
 function resetDefaultTeams() {
   for (const spec of ROSTER) dressPlayer(P[spec.id], { name: NAMES[spec.id], num: spec.num, skin: spec.skin, hair: spec.hair, role: spec.role, side: spec.side, st: Object.assign({}, DEFAULT_ST) });
@@ -3756,7 +3775,7 @@ function updateScorerCard() {
   $('scorerCard').style.borderLeftColor = col;
   $('scTop').textContent = goalInfo.own ? '😬 OWN GOAL' : goalInfo.deflected ? '⚽ GOAL · DEFLECTED' : '⚽ GOAL';
   $('scName').textContent = who.name;
-  $('scSub').textContent = '#' + who.num + ' · ' + (who.team === 'R' ? myName() : oppName()) + (goalInfo.own || !n ? '' : ' · ' + ord + ' GOAL OF THE MATCH');
+  $('scSub').textContent = '#' + who.num + ' · ' + (who.team === 'R' ? redName() : oppName()) + (goalInfo.own || !n ? '' : ' · ' + ord + ' GOAL OF THE MATCH');
 }
 
 // ============================================================================ TRAINING ARENA
