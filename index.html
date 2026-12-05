@@ -451,7 +451,7 @@ function startGame() {
 'use strict';
 // ============================================================================ constants + helpers
 const MAPS = { park: 'PARK', arena: 'ARENA', snow: 'SNOW VALLEY', beach: 'BEACH' };
-const MAP = (() => { const q = /[?&]map=(park|arena|snow|beach)/.exec(location.search); let m = q && q[1]; try { if (!m) m = localStorage.getItem('blockball_map'); } catch (e) {} return MAPS[m] ? m : 'park'; })();
+const MAP = (() => { const q = /[?&]map=(park|arena|snow|beach)/.exec(location.search); let m = q && q[1]; try { if (!m) m = localStorage.getItem('blockball_map'); } catch (e) {} return MAPS[m] ? m : 'arena'; })();
 const THEME = {
   park: { sky: 0x86c5f4, fog: [90, 260], hemi: [0xdff1ff, 0x5b8a3a, 0.75], sun: [0xfff4e0, 0.85], sunPos: [18, 40, 26] },
   arena: { sky: 0x232b55, fog: [100, 300], hemi: [0xd6deff, 0x3a4a3a, 0.9], sun: [0xffffff, 0.95], sunPos: [6, 45, 14] },
@@ -461,6 +461,24 @@ const THEME = {
 const FIELDS = { small: [15, 10], normal: [20, 13], big: [25, 16], huge: [30, 19] };   // half length, half width (m)
 const FIELD = (() => { const q = /[?&]field=(small|normal|big|huge)/.exec(location.search); let f = q && q[1]; try { if (!f) f = localStorage.getItem('blockball_field'); } catch (e) {} return FIELDS[f] ? f : 'normal'; })();
 const [GL, GW] = FIELDS[FIELD], LS = GL / 20, WS = GW / 13;   // LS/WS: how much bigger than normal          // goal lines at x=±GL, touchlines at z=±GW
+// PARK map layout: a gravel loop round the ground with branches to a pond, a fountain, a playground and a picnic lawn
+const PARK = (() => {
+  const L = GL + 8, Zn = GW + 6, Zf = -(GW + 14);
+  const segs = [[-L, Zn, L, Zn], [-L, Zf, L, Zf], [-L, Zf, -L, Zn], [L, Zf, L, Zn],          // the loop
+    [0, Zn, 0, GW + 24], [-L, GW + 2, -(GL + 14), GW + 9], [L, -2, GL + 12, -2], [L, GW + 2, GL + 15, GW + 9]];   // branches
+  const pond = { x: -(GL + 21), z: GW + 13, rx: 7, rz: 4.5 }, fountain = { x: 0, z: GW + 15, r: 2.4 };
+  const play = { x0: GL + 12, x1: GL + 21, z0: -7, z1: 3 }, picnic = { x: GL + 17, z: GW + 12 };
+  const segD = (x, z, s) => { const [ax, az, bx, bz] = s, dx = bx - ax, dz = bz - az, L2 = dx * dx + dz * dz || 1, u = Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / L2)); return Math.hypot(x - (ax + dx * u), z - (az + dz * u)); };
+  function busy(x, z, pad = 0) {                  // is this spot taken by a path, the pond, the fountain or the playground?
+    if (segs.some(s => segD(x, z, s) < 1.6 + pad)) return true;
+    if (((x - pond.x) / (pond.rx + 1.5 + pad)) ** 2 + ((z - pond.z) / (pond.rz + 1.5 + pad)) ** 2 < 1) return true;
+    if (Math.hypot(x - fountain.x, z - fountain.z) < fountain.r + 1.5 + pad) return true;
+    if (x > play.x0 - 1 - pad && x < play.x1 + 1 + pad && z > play.z0 - 1 - pad && z < play.z1 + 1 + pad) return true;
+    if (Math.hypot(x - picnic.x, z - picnic.z) < 4 + pad) return true;
+    return false;
+  }
+  return { L, Zn, Zf, segs, pond, fountain, play, picnic, busy };
+})();
 const GOAL_HW = 2.575, GOAL_H = 2.375, GOAL_D = 1.2, POST_R = 0.075;
 const R = 0.18, G = 9.8, FRIC = 0.85;
 const BOX_D = 5, BOX_HW = 6;            // penalty box depth/half-width
@@ -708,12 +726,18 @@ if (MAP === 'arena') {
     if (Math.abs(x) <= GL + 5 && z < -(GW + 2) && z >= -(SB + 1)) continue;
     const r = Math.max(Math.abs(x) - (GL + 5), -z - (SB + 0.4), z - (GW + 4));
     let ht = 0;
-    if (MAP !== 'beach' && r > 3 && (z < GW + 2 || Math.abs(x) > GL + 11 || z > GW + 16)) ht = pick([0, 0, 1, 1, 1, 2, 2, 3]);
-    if (MAP !== 'beach' && r > 18) ht = Math.min(9, ht + Math.floor((r - 18) / 5) + ((Math.sin(x * 0.21) + Math.cos(z * 0.17)) > 0.6 ? 2 : 0));   // rolling hills further out
+    if (MAP === 'park') { if (r > 34) ht = Math.min(7, Math.floor((r - 34) / 6) + ((Math.sin(x * 0.11) + Math.cos(z * 0.09)) > 0.9 ? 1 : 0)); }   // PARK: flat lawns, gentle hills far out
+    else {
+      if (MAP !== 'beach' && r > 3 && (z < GW + 2 || Math.abs(x) > GL + 11 || z > GW + 16)) ht = pick([0, 0, 1, 1, 1, 2, 2, 3]);
+      if (MAP !== 'beach' && r > 18) ht = Math.min(9, ht + Math.floor((r - 18) / 5) + ((Math.sin(x * 0.21) + Math.cos(z * 0.17)) > 0.6 ? 2 : 0));   // rolling hills further out
+    }
     if (MAP === 'beach' && r > 22 && z < GW + 2) ht = Math.min(3, Math.floor((r - 22) / 8) + (Math.sin(x * 0.3 + z * 0.2) > 0.5 ? 1 : 0));    // dunes
     if (MAP === 'beach' && z > GW + 9) continue;                                   // the sea starts here
     blocks.push([x, z, ht]);
-    if (r > 1 && (z < GW + 1 || Math.abs(x) > GL + 11 || z > GW + 16) && Math.random() < (MAP === 'beach' ? 0.05 : r > 20 ? 0.06 : 0.09)) trees.push([x, z, ht]);
+    if (MAP === 'park') {                                                            // clumps of trees with open lawns between
+      const clump = Math.sin(x * 0.13) + Math.cos(z * 0.11) + Math.sin((x + z) * 0.07);
+      if (r > 2 && !PARK.busy(x, z, 1) && Math.random() < (clump > 0.9 ? 0.32 : 0.025)) trees.push([x, z, ht]);
+    } else if (r > 1 && (z < GW + 1 || Math.abs(x) > GL + 11 || z > GW + 16) && Math.random() < (MAP === 'beach' ? 0.05 : r > 20 ? 0.06 : 0.09)) trees.push([x, z, ht]);
   }
   const o = new THREE.Object3D(), tint = new THREE.Color();
   const tileUV = (g, sx, sy, sz) => {             // BoxGeometry faces: +x, -x, +y, -y, +z, -z — scale UVs to metres
@@ -1019,6 +1043,87 @@ const stadium = (() => {
     }
     s.tex.needsUpdate = true;
   }
+  // ---- PARK: gravel paths, benches, lamp posts, bins, flower beds, pond with ducks, fountain, playground, picnic lawn, walkers + dogs
+  const parkLife = { walkers: [], ducks: [], swings: [], spray: [] };
+  if (MAP === 'park') {
+    const P0 = PARK, gravel = pixelMat(['#cbb994', '#bfae88', '#d6c6a2', '#b8a57e'], 1, 1), edge = M(0x8a7a5a);
+    const wood = M(0x8a5a32), iron = M(0x2b313b), lampM = new THREE.MeshBasicMaterial({ color: 0xfff1b8 }), stone = M(0xb9bec6), water = new THREE.MeshLambertMaterial({ color: 0x3aa0d8, transparent: true, opacity: 0.85 });
+    const yaws = [];
+    for (const [ax, az, bx, bz] of P0.segs) {                                           // the paths, laid in 2 m slabs
+      const len = Math.hypot(bx - ax, bz - az), n = Math.max(1, Math.round(len / 2)), yaw = Math.atan2(bz - az, bx - ax);
+      for (let i = 0; i < n; i++) { const u = (i + 0.5) / n, x = ax + (bx - ax) * u, z = az + (bz - az) * u; const m = mk(len / n + 0.05, 0.04, 2.2, gravel, x, 0.02, z, scene); m.rotation.y = -yaw; m.castShadow = false; m.receiveShadow = true; }
+      // benches + lamps + bins along each path
+      for (let d = 5; d < len - 3; d += 11) {
+        const u = d / len, x = ax + (bx - ax) * u, z = az + (bz - az) * u, nx = -Math.sin(yaw), nz = Math.cos(yaw);
+        if (Math.abs(x) < GL + 4 && Math.abs(z) < GW + 11) continue;                     // not inside the stadium
+        const bx0 = x + nx * 1.9, bz0 = z + nz * 1.9, bg = new THREE.Group(); bg.position.set(bx0, 0, bz0); bg.rotation.y = -yaw; scene.add(bg);
+        mk(1.6, 0.08, 0.45, wood, 0, 0.45, 0, bg); mk(1.6, 0.4, 0.06, wood, 0, 0.72, 0.22, bg); for (const s of [-0.7, 0.7]) mk(0.08, 0.45, 0.45, iron, s, 0.22, 0, bg);   // bench
+        const lx = x - nx * 1.7, lz = z - nz * 1.7;
+        if ((d / 11) % 2 < 1) { mk(0.14, 3.2, 0.14, iron, lx, 1.6, lz, scene); mk(0.5, 0.12, 0.5, iron, lx, 3.25, lz, scene); mk(0.36, 0.3, 0.36, lampM, lx, 3.05, lz, scene); }   // lamp post
+        else { mk(0.4, 0.6, 0.4, M(0x2f6b3a), lx, 0.3, lz, scene); mk(0.44, 0.06, 0.44, iron, lx, 0.62, lz, scene); }   // bin
+      }
+    }
+    // flower beds dotted by the paths
+    const petals = [0xe2231a, 0xffcf2e, 0xffffff, 0xa07ae8, 0xff7ab8, 0xff9a2e];
+    for (let i = 0; i < 14; i++) {
+      const s = P0.segs[i % 4], u = 0.15 + (i * 0.37) % 0.7, x = s[0] + (s[2] - s[0]) * u, z = s[1] + (s[3] - s[1]) * u, side = i % 2 ? 1 : -1;
+      const yaw = Math.atan2(s[3] - s[1], s[2] - s[0]), fx = x - Math.sin(yaw) * 3.3 * side, fz = z + Math.cos(yaw) * 3.3 * side;
+      if (Math.abs(fx) < GL + 4 && Math.abs(fz) < GW + 11) continue;
+      mk(3, 0.18, 1.2, M(0x5e3a1e), fx, 0.09, fz, scene).rotation.y = -yaw;
+      for (let k = 0; k < 12; k++) { const ox = (k % 6 - 2.5) * 0.45, oz = (k < 6 ? -0.3 : 0.3); const c = Math.cos(-yaw), sn = Math.sin(-yaw); mk(0.18, 0.3, 0.18, M(petals[(i + k) % petals.length]), fx + ox * c + oz * sn, 0.33, fz - ox * sn + oz * c, scene).castShadow = false; }
+    }
+    // the pond: a sandy rim, water, lily pads and ducks paddling round
+    const pd = P0.pond;
+    for (let a = 0; a < 28; a++) { const t = a / 28 * Math.PI * 2; mk(1.4, 0.16, 1.4, M(0xd9c48e), pd.x + Math.cos(t) * (pd.rx + 0.5), 0.08, pd.z + Math.sin(t) * (pd.rz + 0.5), scene).rotation.y = t; }
+    const pondM = new THREE.Mesh(new THREE.CircleGeometry(1, 32), water); pondM.rotation.x = -Math.PI / 2; pondM.scale.set(pd.rx, pd.rz, 1); pondM.position.set(pd.x, 0.06, pd.z); scene.add(pondM);
+    for (let i = 0; i < 5; i++) { const lp = mk(0.6, 0.02, 0.6, M(0x3f8f2c), pd.x + Math.cos(i * 1.7) * pd.rx * 0.6, 0.08, pd.z + Math.sin(i * 1.7) * pd.rz * 0.6, scene); lp.castShadow = false; }
+    for (let i = 0; i < 4; i++) {
+      const dg = new THREE.Group(); dg.userData.dyn = true; scene.add(dg);
+      const body = M(i % 2 ? 0xffffff : 0x6b4a2f), head = M(i % 2 ? 0xffffff : 0x2f6b3a);
+      mk(0.45, 0.22, 0.28, body, 0, 0.16, 0, dg); mk(0.18, 0.2, 0.18, head, 0.2, 0.36, 0, dg); mk(0.12, 0.05, 0.1, M(0xff9a2e), 0.33, 0.34, 0, dg); mk(0.12, 0.12, 0.2, body, -0.24, 0.24, 0, dg);
+      parkLife.ducks.push({ g: dg, a: i * 1.6, sp: 0.18 + i * 0.05, r: 0.45 + (i % 3) * 0.18 });
+    }
+    // fountain where the paths meet
+    const fo = P0.fountain;
+    for (let a = 0; a < 16; a++) { const t = a / 16 * Math.PI * 2; mk(1.0, 0.55, 0.4, stone, fo.x + Math.cos(t) * fo.r, 0.27, fo.z + Math.sin(t) * fo.r, scene).rotation.y = -t + Math.PI / 2; }
+    const fw = new THREE.Mesh(new THREE.CircleGeometry(fo.r - 0.1, 24), water); fw.rotation.x = -Math.PI / 2; fw.position.set(fo.x, 0.4, fo.z); scene.add(fw);
+    mk(0.6, 1.6, 0.6, stone, fo.x, 0.8, fo.z, scene); mk(1.4, 0.2, 1.4, stone, fo.x, 1.6, fo.z, scene);
+    const sprayM = new THREE.MeshBasicMaterial({ color: 0xcfeeff, transparent: true, opacity: 0.8 });
+    for (let i = 0; i < 10; i++) { const s = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.12, 0.12), sprayM); s.userData.dyn = true; scene.add(s); parkLife.spray.push({ m: s, ph: i / 10, a: i * 0.63 }); }
+    // playground: swings (one kid swinging), a slide, a sandpit
+    const pl = P0.play, sand = M(0xe6cc92), red = M(0xe2231a), blue = M(0x2d6fe0), yel = M(0xffcf2e);
+    mk(pl.x1 - pl.x0, 0.05, pl.z1 - pl.z0, M(0x9a6436), (pl.x0 + pl.x1) / 2, 0.03, (pl.z0 + pl.z1) / 2, scene).castShadow = false;   // bark chippings
+    const sx0 = pl.x0 + 2.5, sz0 = pl.z0 + 2.5;
+    for (const s of [-1.6, 1.6]) { const a1 = mk(0.12, 2.6, 0.12, blue, sx0 + s, 1.3, sz0 - 0.6, scene); a1.rotation.x = 0.22; const a2 = mk(0.12, 2.6, 0.12, blue, sx0 + s, 1.3, sz0 + 0.6, scene); a2.rotation.x = -0.22; }
+    mk(3.4, 0.12, 0.12, blue, sx0, 2.55, sz0, scene);
+    for (const s of [-0.75, 0.75]) {
+      const pv = new THREE.Group(); pv.position.set(sx0 + s, 2.5, sz0); pv.userData.dyn = true; scene.add(pv);
+      for (const q of [-0.25, 0.25]) mk(0.03, 1.9, 0.03, iron, q, -0.95, 0, pv);
+      mk(0.6, 0.06, 0.3, red, 0, -1.9, 0, pv);
+      let kid = null; if (s < 0) { kid = person(0xffcf2e, 0x2d3340, 'sit', pv, -0.05, 0, Math.PI / 2, 41); kid.g.scale.setScalar(0.55); kid.g.position.y = -2.2; kid.g.rotation.y = -Math.PI / 2; for (const a of kid.arms) a.rotation.z = 2.6; }
+      parkLife.swings.push({ pv, ph: s < 0 ? 0 : 1.7, amp: s < 0 ? 0.55 : 0.12 });
+    }
+    const sg = new THREE.Group(); sg.position.set(pl.x1 - 3, 0, pl.z0 + 2.2); sg.rotation.y = -Math.PI / 2; scene.add(sg);   // slide: ladder, platform, sloping chute with rails
+    for (let i = 0; i < 5; i++) mk(0.8, 0.07, 0.12, yel, 0, 0.35 + i * 0.4, -0.75, sg);
+    for (const s of [-0.42, 0.42]) { mk(0.08, 2.4, 0.08, yel, s, 1.2, -0.75, sg); mk(0.08, 2.4, 0.08, yel, s, 1.2, 0.35, sg); }
+    mk(0.95, 0.1, 1.2, yel, 0, 2.1, -0.2, sg);
+    const chute = mk(0.8, 0.08, 3.6, red, 0, 1.12, 1.95, sg); chute.rotation.x = 0.6;
+    for (const s of [-0.42, 0.42]) { const rail = mk(0.06, 0.22, 3.6, red, s, 1.25, 1.95, sg); rail.rotation.x = 0.6; }
+    mk(3, 0.12, 3, sand, pl.x0 + 2.5, 0.08, pl.z1 - 2, scene).castShadow = false;       // sandpit
+    // picnic lawn: tables and blankets
+    const pc = P0.picnic;
+    for (let i = 0; i < 2; i++) { const tx = pc.x + (i ? 2.4 : -2.4), tz = pc.z; mk(1.8, 0.08, 0.8, wood, tx, 0.75, tz, scene); for (const s of [-0.7, 0.7]) mk(1.8, 0.06, 0.3, wood, tx, 0.45, tz + s, scene); for (const s of [-0.75, 0.75]) mk(0.08, 0.75, 0.6, wood, tx + s, 0.37, tz, scene); }
+    for (const [ox, oz, c] of [[-1, 2.6, 0xe2231a], [2, -2.4, 0x2d6fe0]]) { const bl = mk(2, 0.03, 1.6, M(c), pc.x + ox, 0.03, pc.z + oz, scene); bl.castShadow = false; mk(0.4, 0.3, 0.3, M(0x9a6436), pc.x + ox + 0.4, 0.18, pc.z + oz, scene); }
+    // people walking, jogging and walking dogs round the loop
+    const loop = [[-P0.L, P0.Zn], [P0.L, P0.Zn], [P0.L, P0.Zf], [-P0.L, P0.Zf]], per = 2 * (2 * P0.L) + 2 * (P0.Zn - P0.Zf);
+    for (let i = 0; i < 9; i++) {
+      const jog = i % 3 === 0, dog = i % 3 === 1;
+      const w = person([0xe2231a, 0x2d6fe0, 0x2fa84a, 0xffcf2e, 0xa07ae8, 0xf4f4f4, 0x1f2430, 0xe8732a, 0x8fd3ff][i], jog ? 0x15181e : 0x3a4150, 'stand', scene, 0, 0, 0, 50 + i);
+      let d = null;
+      if (dog) { d = new THREE.Group(); d.userData.dyn = true; scene.add(d); const fur = M([0x8a5a32, 0xf4f4f4, 0x15181e][i % 3]); mk(0.6, 0.28, 0.24, fur, 0, 0.36, 0, d); mk(0.26, 0.24, 0.22, fur, 0.36, 0.5, 0, d); for (const lx of [-0.2, 0.2]) for (const lz of [-0.08, 0.08]) mk(0.07, 0.24, 0.07, fur, lx, 0.12, lz, d); mk(0.22, 0.05, 0.05, fur, -0.38, 0.5, 0, d); }
+      parkLife.walkers.push({ p: w, dog: d, s: (i / 9) * per, sp: jog ? 2.6 : 1.1 + (i % 4) * 0.12, dir: i % 2 ? 1 : -1, lane: (i % 2 ? 0.5 : -0.5), jog, loop, per });
+    }
+  }
   // ---- full time: kids at the far touchline holding out shirts, balls and autograph books
   const kids = [], itemM = [M(0xffffff), M(0xf4f4f4), M(0xffcf2e)];
   for (let i = 0; i < 7; i++) {
@@ -1034,6 +1139,21 @@ const stadium = (() => {
     benchOut(team) { const s = subs.find(q => q.team === team && q.p.g.visible); if (s) s.p.g.visible = false; },
     benchReset() { for (const s of subs) s.p.g.visible = true; },
     update(dt) {
+      if (parkLife.walkers.length) {
+        const t = performance.now() / 1000;
+        for (const w of parkLife.walkers) {                                            // round and round the loop
+          w.s = (w.s + w.dir * w.sp * dt + w.per) % w.per; let s = w.s, x = 0, z = 0, yaw = 0;
+          for (let k = 0; k < 4; k++) { const [ax, az] = w.loop[k], [bx, bz] = w.loop[(k + 1) % 4], L = Math.hypot(bx - ax, bz - az); if (s <= L) { const u = s / L; x = ax + (bx - ax) * u; z = az + (bz - az) * u; yaw = Math.atan2(bz - az, bx - ax); break; } s -= L; }
+          const fy = w.dir > 0 ? yaw : yaw + Math.PI, nx = -Math.sin(yaw) * w.lane, nz = Math.cos(yaw) * w.lane;
+          const st = t * (w.jog ? 11 : 6.5) + w.s;
+          w.p.g.position.set(x + nx, Math.abs(Math.sin(st)) * (w.jog ? 0.12 : 0.04), z + nz); w.p.g.rotation.y = -fy;
+          w.p.arms[0].rotation.z = Math.sin(st) * (w.jog ? 0.9 : 0.45); w.p.arms[1].rotation.z = -Math.sin(st) * (w.jog ? 0.9 : 0.45);
+          if (w.dog) { const bx = x + nx - Math.cos(fy) * -1.1 + Math.sin(fy) * 0.6, bz = z + nz - Math.sin(fy) * -1.1 - Math.cos(fy) * 0.6; w.dog.position.set(bx, Math.abs(Math.sin(st * 1.6)) * 0.05, bz); w.dog.rotation.y = -fy; }
+        }
+        for (const d of parkLife.ducks) { d.a += d.sp * dt; const pd = PARK.pond; d.g.position.set(pd.x + Math.cos(d.a) * pd.rx * d.r * 1.6, 0.05 + Math.sin(t * 2 + d.a) * 0.02, pd.z + Math.sin(d.a) * pd.rz * d.r * 1.6); d.g.rotation.y = -(d.a + Math.PI / 2); }
+        for (const s of parkLife.swings) s.pv.rotation.z = Math.sin(t * 1.9 + s.ph) * s.amp;
+        for (const s of parkLife.spray) { const u = (t * 0.7 + s.ph) % 1, fo = PARK.fountain; s.m.position.set(fo.x + Math.cos(s.a) * u * 1.4, 1.75 + u * 1.6 - u * u * 2.6, fo.z + Math.sin(s.a) * u * 1.4); }
+      }
       const ft = state === 'fulltime' && !reel;
       for (const k of kids) {
         k.p.g.visible = ft; if (!ft) continue;
@@ -4335,7 +4455,7 @@ $('onCreate').onclick = () => { initAudio(); createRoom(); };
 $('onJoin').onclick = () => { initAudio(); joinRoom($('onCode').value); };
 $('onGo').onclick = () => hostStart();
 $('onCopy').onclick = () => {
-  const link = location.origin + location.pathname + '?room=' + NET.code + (FIELD !== 'normal' ? '&field=' + FIELD : '') + (MAP !== 'park' ? '&map=' + MAP : '');
+  const link = location.origin + location.pathname + '?room=' + NET.code + (FIELD !== 'normal' ? '&field=' + FIELD : '') + '&map=' + MAP;
   (navigator.clipboard ? navigator.clipboard.writeText(link) : Promise.reject()).then(() => onStatus('Invite link copied! Send it to your friends.'), () => onStatus('Invite link: ' + link));
 };
 $('onBack').onclick = () => { leaveOnline(); $('onStart').classList.remove('hidden'); $('onLobby').classList.add('hidden'); $('online').classList.add('hidden'); $('menu').classList.remove('hidden'); onStatus(''); };
