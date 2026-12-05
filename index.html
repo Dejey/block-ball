@@ -1832,7 +1832,11 @@ function userControl(inp, dt) {
 const KEEPER_HINT = "YOU'RE IN GOAL — right click throw · L lob · hold left click to kick long";
 function keeperUser(k, inp, dt, t) {
   lastInp = inp;
-  if (owner === k) return userControl(inp, dt);                  // keeper on the ball at his feet: dribble him anywhere on the pitch
+  if (owner === k) {                                                // keeper on the ball at his feet: free to roam HIS half, but not past halfway
+    const v = userControl(inp, dt), s = k.dirSign;
+    if ((k.x + v.vx * dt) * s > -0.4 && v.vx * s > 0) { v.vx = 0; if (!k.halfT || performance.now() - k.halfT > 2500) { k.halfT = performance.now(); toast('KEEPERS STAY IN THEIR HALF — PASS IT!', 1.4); } }
+    return v;
+  }
   if ((state === 'setpiece' || state === 'kickoff') && sp && sp.taker === k) return userControl(inp, dt);
   if (held === k && state === 'play') {
     k.holdT = (k.holdT || 0) + dt;
