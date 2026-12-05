@@ -169,6 +169,7 @@
   .ctc .bt { position: absolute; top: 4px; right: 4px; background: #2fa84a; font-size: 9px; padding: 2px 5px; }
   @media (max-width: 760px), (max-height: 520px) { #ctGrid { grid-template-columns: repeat(4, minmax(0, 118px)); gap: 6px; } .ctc .flag { height: 34px; } .ctc .cn { font-size: 10px; } }
   .mv { font: inherit; font-size: 9px; background: #2c3442; color: #fff; border: 2px solid #0d0f14; padding: 2px 6px; margin-left: 6px; cursor: pointer; pointer-events: auto; }
+  .topBack { position: fixed; top: 14px; left: 14px; z-index: 30; background: #2c3442; pointer-events: auto; }
   .csel { width: 190px; font-size: 12px; letter-spacing: 0; cursor: pointer; } .csel:disabled { opacity: .8; cursor: default; }
   .mgrid { display: grid; grid-template-columns: repeat(3, 220px); gap: 12px; margin-top: 16px; justify-content: center; }
   .mt { --c: #2c3442; pointer-events: auto; cursor: pointer; background: var(--c); color: #fff; border: 3px solid #0d0f14; box-shadow: 0 6px 0 #0d0f14; font: inherit;
@@ -315,6 +316,7 @@
 </div>
 <div id="trainUI" class="hidden"><div class="trH">🎯 TRAINING</div><div class="trDef">DEFENDER <span id="trDefBtns"><button data-tdef="off">OFF</button><button data-tdef="still">STILL</button><button data-tdef="passive">PASSIVE</button><button data-tdef="active">ACTIVE</button></span></div><div id="trList"></div><div class="trF">T change defender · R reset ball · ESC menu</div></div>
 <div id="countries" class="overlay hidden">
+  <button class="btn topBack" id="ctBackTop">← BACK</button>
   <div class="logo" style="font-size:30px">WORLD TOUR</div>
   <div class="sub" id="ctTitle" style="margin:6px 0 12px;font-size:17px;color:#ffcf2e">STEP 1 · CHOOSE YOUR TEAM</div>
   <div id="ctGrid"></div>
@@ -3953,6 +3955,7 @@ document.querySelectorAll('[data-map]').forEach(b => {
 try { const o = JSON.parse(localStorage.getItem('blockball_opts') || 'null'); if (o) { const d = document.querySelector('[data-diff="' + o.diff + '"]'), l = document.querySelector('[data-len="' + o.len + '"]'); if (d) d.click(); if (l) l.click(); if (o.replays === false) document.querySelector('[data-rep="0"]').click(); if (o.mode === '1v1') document.querySelector('[data-mode="1v1"]').click(); } } catch (e) {}
 function goFull() { if (!TOUCH) return; try { const d = document.documentElement; const r = (d.requestFullscreen || d.webkitRequestFullscreen || (() => {})).call(d); if (r && r.catch) r.catch(() => {}); if (screen.orientation && screen.orientation.lock) screen.orientation.lock('landscape').catch(() => {}); } catch (e) {} }
 $('playBtn').onclick = () => { initAudio(); openCountries(); };
+$('ctBackTop').onclick = () => $('ctBack').onclick();
 $('ctBack').onclick = () => { if (ctStep === 'opp') { openCountries('me'); return; } myCountry = null; $('countries').classList.add('hidden'); $('menu').classList.remove('hidden'); };
 $('ctQuick').onclick = () => { if (ctStep === 'me') { myCountry = null; openCountries('opp'); return; } country = null; $('countries').classList.add('hidden'); initAudio(); goFull(); startMatch(); };
 $('againBtn').onclick = () => { if (watchMode) { nextWatch(); return; } if (utMode) { toMenu(); openUT('play'); return; } initAudio(); goFull(); if (NET.role === 'host') { $('end').classList.add('hidden'); hostStart(); } else startMatch(); };
