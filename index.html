@@ -2363,7 +2363,7 @@ function formation(p, t) {
 }
 function aiOutfield(p, dt, t) {
   if (p.down > 0 || ['slide', 'dive', 'bike', 'trip'].includes(p.act)) return { vx: p.vx, vz: p.vz };
-  let tx, tz, spd = 6.3 * DX(p).spd * (p.team === 'R' ? 1 : 1);
+  let tx, tz, spd = 6.8 * DX(p).spd;
   const s = p.dirSign;
   if (state === 'kickoff' || state === 'setpiece') {
     if (sp.taker === p) return aiTaker(p, dt);
@@ -2389,7 +2389,7 @@ function aiOutfield(p, dt, t) {
     else if (p.attackBall > 0 && ball.y > 0.4) { const pb = predictBall(0.35); tx = pb.x; tz = pb.z; spd = 7.2; }
     else if (opp) {
       if (p === chaser) {
-        tx = owner.x + owner.vx * 0.25; tz = owner.z + owner.vz * 0.25; spd = 7.2 * DX(p).spd;
+        tx = owner.x + owner.vx * 0.25; tz = owner.z + owner.vz * 0.25; spd = 7.7 * DX(p).spd;
         const d = hyp(owner.x - p.x, owner.z - p.z);
         if (d < 1.05 && p.tackleCd <= 0) standTackle(p, owner, DX(p).tackle);
         else if (d < 2.6 && d > 1.3 && p.tackleCd <= 0 && Math.random() < 0.006 * (1 + DX(p).tackle)) {
@@ -2399,7 +2399,7 @@ function aiOutfield(p, dt, t) {
       } else if (p === cover) { tx = lerp(b.x, ownGoalX(p.team), 0.32); tz = b.z * 0.7; spd = 6.6 * DX(p).spd; }
       else [tx, tz] = formation(p, t);
     } else if (!owner && !held) {
-      if (p === chaser || (p === cover && hyp(b.x - p.x, b.z - p.z) < 4)) { const pb = predictBall(0.3); tx = pb.x; tz = pb.z; spd = 7.2 * DX(p).spd; }
+      if (p === chaser || (p === cover && hyp(b.x - p.x, b.z - p.z) < 4)) { const pb = predictBall(0.3); tx = pb.x; tz = pb.z; spd = 7.7 * DX(p).spd; }
       else [tx, tz] = formation(p, t);
       // attackers go for headers / volleys near goal
       if (ball.y > 0.55 && ball.y < 2.9 && hyp(ball.x - p.x, ball.z - p.z) < 1.4 && p.ctrlCd <= 0 && p !== user) {
@@ -2457,7 +2457,7 @@ function aiCarrier(p, dt) {
     if (rd < 3.2 && rx * dx + rz * dz > 0) { const side = (rx * -dz + rz * dx) > 0 ? -1 : 1; dx += -dz * side * (3.2 - rd) * 0.45; dz += dx * side * (3.2 - rd) * 0.45; }
   }
   const n = hyp(dx, dz) || 1;
-  const spd = 6.1 * DX(p).spd;
+  const spd = 6.7 * DX(p).spd;                                                // dribbling
   return { vx: dx / n * spd, vz: dz / n * spd };
 }
 function takerSpot(p) {     // just behind the ball, facing the goal being attacked
@@ -2757,7 +2757,7 @@ function stepMove(dt, want) {
         const sepR = (humanCtrl.has(p) && o.team !== p.team) ? 0.7 : 1.2;
         if (rd > 1e-3 && rd < sepR && !(state === 'setpiece' && p.wall)) { ax += rx / rd * (sepR - rd) * 6; az += rz / rd * (sepR - rd) * 6; }
       }
-      const acc = (sk ? 60 : humanCtrl.has(p) ? 34 : 15) * dt;
+      const acc = (sk ? 60 : humanCtrl.has(p) ? 34 : 26) * dt;                          // computer players get up to speed quickly too
       let dvx = ax - p.vx, dvz = az - p.vz; const dl = hyp(dvx, dvz);
       if (dl > acc) { dvx *= acc / dl; dvz *= acc / dl; }
       p.vx += dvx; p.vz += dvz;
@@ -3969,7 +3969,7 @@ const COUNTRIES = [
 let country = null, myCountry = null, ctStep = 'me';
 const CKEY = 'blockball_countries_v1';
 let beaten = (() => { try { return new Set(JSON.parse(localStorage.getItem(CKEY)) || []); } catch (e) { return new Set(); } })();
-function countryD(c) { const t = (c.stars - 1) / 4; return { spd: 0.74 + 0.32 * t, tackle: 0.08 + 0.38 * t, keeper: 0.3 + 0.48 * t, react: 0.66 - 0.48 * t, shot: 0.35 + 0.57 * t }; }   // 1★ minnows … 5★ giants
+function countryD(c) { const t = (c.stars - 1) / 4; return { spd: 0.86 + 0.2 * t, tackle: 0.08 + 0.38 * t, keeper: 0.3 + 0.48 * t, react: 0.66 - 0.48 * t, shot: 0.35 + 0.57 * t }; }   // 1★ minnows … 5★ giants
 function recolorBlue(kit) {          // repaint Blue's outfield kits (shirt, sleeves, shorts, socks, collar, number)
   for (const id of ['B3', 'B5', 'B6', 'B8']) {
     const p = P[id], sh = shirtMat(kit), so = M(kit.shorts), sk = M(kit.socks), tr = M(kit.trim);
