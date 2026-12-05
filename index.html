@@ -407,6 +407,16 @@
     <div class="opts" id="onSwitchRow"><span>SWITCH TEAM</span><button class="btn" data-team2="R">RED</button><button class="btn" data-team2="B">BLUE</button></div>
     <div class="sub hidden" id="onTeamNote" style="margin:4px 0">THE PARTY LEADER ★ PICKS THE TEAMS</div>
     <div class="opts" id="onCountries"><span>COUNTRIES</span><select id="onCR" class="tin csel"></select><span style="width:auto">VS</span><select id="onCB" class="tin csel"></select></div>
+    <div id="onHostSet" class="hidden">
+      <div class="sub" style="margin:8px 0 2px;color:#ffcf2e">MATCH SETTINGS — ONLY YOU (THE PARTY LEADER) CAN CHANGE THESE</div>
+      <div class="opts"><span>DIFFICULTY</span><button class="btn" data-hs="diff:easy">EASY</button><button class="btn" data-hs="diff:normal">NORMAL</button><button class="btn" data-hs="diff:hard">HARD</button></div>
+      <div class="opts"><span>MATCH</span><button class="btn" data-hs="len:120">2 MIN</button><button class="btn" data-hs="len:180">3 MIN</button><button class="btn" data-hs="len:300">5 MIN</button></div>
+      <div class="opts"><span>MODE</span><button class="btn" data-hs="mode:5v5">5 V 5</button><button class="btn" data-hs="mode:1v1">1 V 1</button></div>
+      <div class="opts"><span>OFFSIDES</span><button class="btn" data-hs="off:1">ON</button><button class="btn" data-hs="off:0">OFF</button><span style="width:auto;margin-left:10px">REPLAYS</span><button class="btn" data-hs="rep:1">ON</button><button class="btn" data-hs="rep:0">OFF</button></div>
+      <div class="opts"><span>MAP</span><button class="btn" data-hs="map:park">PARK</button><button class="btn" data-hs="map:arena">ARENA</button><button class="btn" data-hs="map:snow">SNOW</button><button class="btn" data-hs="map:beach">BEACH</button></div>
+      <div class="opts"><span>FIELD</span><button class="btn" data-hs="field:small">SMALL</button><button class="btn" data-hs="field:normal">NORMAL</button><button class="btn" data-hs="field:big">BIG</button><button class="btn" data-hs="field:huge">HUGE</button></div>
+      <div class="sub" style="margin:2px 0;font-size:11px;opacity:.75">CHANGING MAP OR FIELD RELOADS THE STADIUM — EVERYONE REJOINS AUTOMATICALLY</div>
+    </div>
     <div class="sub" id="onInfo" style="margin:6px 0"></div>
     <button class="btn big" id="onGo">START MATCH</button>
     <div class="sub hidden" id="onWait" style="margin-top:14px">WAITING FOR THE HOST TO START…</div>
@@ -4088,21 +4098,26 @@ function loadPeer(cb) {
 function cleanCode(s) { return String(s || '').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 8); }
 function makeCode() { const A = 'ABCDEFGHJKLMNPQRSTUVWXYZ'; let c = ''; for (let i = 0; i < 4; i++) c += A[Math.floor(Math.random() * A.length)]; return c; }
 function myName() { return ($('onName').value || 'PLAYER').toUpperCase().replace(/[^A-Z0-9 ]/g, '').trim().slice(0, 10) || 'PLAYER'; }
-function createRoom() {
+function createRoom(forced) {
   NET.myName = myName();
-  const wanted = cleanCode($('onMyCode') ? $('onMyCode').value : '');
+  const wanted = typeof forced === 'string' ? forced : cleanCode($('onMyCode') ? $('onMyCode').value : '');
   if (wanted && wanted.length < 3) { onStatus('Custom room codes need 3–8 letters or numbers'); return; }
-  try { localStorage.setItem('blockball_mycode', wanted); } catch (e) {}
+  if (typeof forced !== 'string') { try { localStorage.setItem('blockball_mycode', wanted); } catch (e) {} }
   loadPeer(() => {
     const code = wanted || makeCode(), peer = new Peer(PEER_PREFIX + code);
     peer.on('open', () => {
-      NET.role = 'host'; NET.peer = peer; NET.code = code; NET.myKey = 'host'; NET.started = false; NET.banned = new Set();
+      NET.role = 'host'; NET.peer = peer; NET.code = code; NET.myKey = 'host'; NET.started = false; NET.banned = new Set(); createRoom.tries = 0;
       Object.assign(LOCAL, { key: 'host', name: NET.myName, team: NET.myTeam, player: null }); humans = [LOCAL];
       showLobby(); refreshLobby(); onStatus('');
     });
     peer.on('connection', conn => hostConn(conn));
     peer.on('error', e => {
-      if (e.type === 'unavailable-id') { peer.destroy(); if (wanted) onStatus('Room code ' + wanted + ' is already taken — pick another one.'); else createRoom(); }
+      if (e.type === 'unavailable-id') {
+        peer.destroy();
+        if (!wanted) createRoom();
+        else if ((createRoom.tries = (createRoom.tries || 0) + 1) <= (typeof forced === 'string' ? 10 : 3)) { onStatus('Room code ' + wanted + ' is still being freed up… (' + createRoom.tries + ')'); setTimeout(() => createRoom(forced), 2000); }   // an old room with this code may still be closing
+        else { createRoom.tries = 0; onStatus('Room code ' + wanted + ' is already taken — pick another one.'); }
+      }
       else onStatus('Online problem: ' + e.type);
     });
   });
@@ -4231,7 +4246,12 @@ function renderLobby() {
   $('onSwitchRow').classList.toggle('hidden', !isHost);
   $('onTeamNote').classList.toggle('hidden', isHost);
   $('onRoom').textContent = 'ROOM ' + NET.code;
-  $('onInfo').textContent = (opts.diff.toUpperCase()) + ' · ' + (opts.len / 60) + ' MIN MATCH · ' + (is1v1() ? '1 V 1 — ONE PLAYER PER TEAM' : 'THE COMPUTER FILLS ANY EMPTY SPOTS');
+  $('onInfo').textContent = (opts.diff.toUpperCase()) + ' · ' + (opts.len / 60) + ' MIN · ' + (is1v1() ? '1 V 1 — ONE PLAYER PER TEAM' : '5 V 5') + ' · OFFSIDES ' + (opts.offside !== false ? 'ON' : 'OFF') + ' · ' + MAPS[MAP] + ' · ' + FIELD.toUpperCase() + ' FIELD';
+  $('onHostSet').classList.toggle('hidden', NET.role !== 'host');
+  if (NET.role === 'host') {
+    const cur = { diff: opts.diff, len: String(opts.len), mode: opts.mode || '5v5', off: opts.offside !== false ? '1' : '0', rep: opts.replays !== false ? '1' : '0', map: MAP, field: FIELD };
+    document.querySelectorAll('[data-hs]').forEach(b => { const [k, v] = b.dataset.hs.split(':'); b.classList.toggle('sel', cur[k] === v); });
+  }
   const me = NET.lobby.find(q => q.k === NET.myKey);
   document.querySelectorAll('[data-team2]').forEach(b => b.classList.toggle('sel', !!me && b.dataset.team2 === me.t));
   $('onGo').classList.toggle('hidden', NET.role !== 'host');
@@ -4254,9 +4274,12 @@ function joinRoom(code) {
       conn.on('open', () => { clearTimeout(to); NET.role = 'guest'; conn.send({ t: 'hello', name: NET.myName, team: NET.myTeam, cid: CLIENT_ID }); showLobby(); onStatus('');
         clearInterval(NET.pingT); NET.pingT = setInterval(() => { if (NET.role === 'guest' && NET.hostConn && NET.hostConn.open) { try { NET.hostConn.send({ t: 'ping' }); } catch (e) {} } }, 2000); });
       conn.on('data', d => guestData(d));
-      conn.on('close', () => { if (NET.role === 'guest') { leaveOnline(); toMenu(); $('menu').classList.add('hidden'); $('online').classList.remove('hidden'); onStatus('The host left the game.'); } });
+      conn.on('close', () => { if (NET.role === 'guest' && !NET.remapping) { leaveOnline(); toMenu(); $('menu').classList.add('hidden'); $('online').classList.remove('hidden'); onStatus('The host left the game.'); } });
     });
-    peer.on('error', e => onStatus(e.type === 'peer-unavailable' ? 'Room ' + code + ' was not found. Check the code.' : 'Online problem: ' + e.type));
+    peer.on('error', e => {
+      if (e.type === 'peer-unavailable' && joinRoom.auto && (joinRoom.tries = (joinRoom.tries || 0) + 1) <= 8) { onStatus('Waiting for the room to come back… (' + joinRoom.tries + ')'); try { peer.destroy(); } catch (x) {} setTimeout(() => joinRoom(code), 2000); return; }
+      joinRoom.auto = false; onStatus(e.type === 'peer-unavailable' ? 'Room ' + code + ' was not found. Check the code.' : 'Online problem: ' + e.type);
+    });
   });
 }
 function guestData(d) {
@@ -4271,6 +4294,11 @@ function guestData(d) {
   }
   if (d.t === 'lobby') { NET.lobby = d.list; opts.diff = d.diff; opts.len = d.len; opts.mode = d.mode || '5v5'; opts.offside = d.off !== false; NET.cR = d.cR || ''; NET.cB = d.cB || ''; NET.code = d.code || NET.code; renderLobby(); }
   else if (d.t === 'start') { opts.len = d.len; startGuestMatch(); }
+  else if (d.t === 'remap' && MAPS[d.map] && FIELDS[d.field]) {
+    NET.remapping = true; onStatus('The party leader picked ' + MAPS[d.map] + ' · ' + d.field.toUpperCase() + ' FIELD — following…');
+    try { localStorage.setItem('blockball_map', d.map); localStorage.setItem('blockball_field', d.field); sessionStorage.setItem('blockball_rejoin', JSON.stringify({ code: d.code, name: $('onName') ? $('onName').value : '' })); } catch (e) {}
+    setTimeout(() => { leaveOnline(); location.href = location.pathname + '?room=' + d.code + '&field=' + d.field + '&map=' + d.map; }, 2500);
+  }
   else if (d.t === 's') applySnap(d);
   else if (d.t === 'chat') { if (d.sys) chatAdd('', chatClean(d.m), null, true); else chatAdd(String(d.n || 'FRIEND').slice(0, 12), chatClean(d.m), d.tm === 'B' ? 'B' : 'R'); }
   else if (d.t === 'kicked' || d.t === 'nametaken') {
@@ -4454,6 +4482,27 @@ document.querySelectorAll('[data-team2]').forEach(b => b.onclick = () => {
 $('onCreate').onclick = () => { initAudio(); createRoom(); };
 $('onJoin').onclick = () => { initAudio(); joinRoom($('onCode').value); };
 $('onGo').onclick = () => hostStart();
+document.querySelectorAll('[data-hs]').forEach(b => b.onclick = () => {             // party leader changes the match settings from the lobby
+  if (NET.role !== 'host' || NET.started) return;
+  const [k, v] = b.dataset.hs.split(':');
+  const main = { diff: '[data-diff="' + v + '"]', len: '[data-len="' + v + '"]', mode: '[data-mode="' + v + '"]', off: '[data-off="' + v + '"]', rep: '[data-rep="' + v + '"]' }[k];
+  if (main) {
+    const mb = document.querySelector(main); if (mb) mb.click();
+    if (k === 'mode' && v === '1v1' && humans.length > 2) onStatus('1 V 1 is for two players — kick someone before starting.'); else onStatus('');
+    refreshLobby(); return;
+  }
+  rehost(k === 'map' ? v : MAP, k === 'field' ? v : FIELD);
+});
+function rehost(map, field) {                // a new map / field means a new stadium: reload, reopen the same room, friends follow
+  if (map === MAP && field === FIELD) return;
+  try {
+    localStorage.setItem('blockball_map', map); localStorage.setItem('blockball_field', field);
+    sessionStorage.setItem('blockball_rehost', JSON.stringify({ code: NET.code, name: NET.myName, team: LOCAL.team, cR: NET.cR || '', cB: NET.cB || '' }));
+  } catch (e) {}
+  broadcast({ t: 'remap', map, field, code: NET.code });
+  onStatus('Moving the party to ' + MAPS[map] + ' · ' + field.toUpperCase() + ' FIELD…');
+  setTimeout(() => { leaveOnline(); location.href = location.pathname + '?map=' + map + '&field=' + field; }, 600);
+}
 $('onCopy').onclick = () => {
   const link = location.origin + location.pathname + '?room=' + NET.code + (FIELD !== 'normal' ? '&field=' + FIELD : '') + '&map=' + MAP;
   (navigator.clipboard ? navigator.clipboard.writeText(link) : Promise.reject()).then(() => onStatus('Invite link copied! Send it to your friends.'), () => onStatus('Invite link: ' + link));
@@ -4464,7 +4513,10 @@ $('onBack').onclick = () => { leaveOnline(); $('onStart').classList.remove('hidd
   try { const mc = localStorage.getItem('blockball_mycode'); if (mc && $('onMyCode')) $('onMyCode').value = mc; } catch (e) {}
   if (m) setTimeout(() => { $('menu').classList.add('hidden'); $('online').classList.remove('hidden'); $('onCode').value = m[1].toUpperCase(); onStatus('You were invited to room ' + m[1].toUpperCase() + ' — type your name, pick a team, then press JOIN'); }, 0);
   let rj = null; try { rj = JSON.parse(sessionStorage.getItem('blockball_rejoin') || 'null'); sessionStorage.removeItem('blockball_rejoin'); } catch (e) {}
-  if (m && rj && rj.code === m[1].toUpperCase()) setTimeout(() => { if (rj.name) $('onName').value = rj.name; onStatus('Field matched — rejoining room ' + rj.code + '…'); $('onJoin').click(); }, 400);   // came back after switching to the host's field
+  if (m && rj && rj.code === m[1].toUpperCase()) setTimeout(() => { if (rj.name) $('onName').value = rj.name; onStatus('Rejoining room ' + rj.code + '…'); joinRoom.auto = true; joinRoom.tries = 0; $('onJoin').click(); }, 400);
+  // the party leader coming back after a map/field change: reopen the same room
+  let rh = null; try { rh = JSON.parse(sessionStorage.getItem('blockball_rehost') || 'null'); sessionStorage.removeItem('blockball_rehost'); } catch (e) {}
+  if (rh && rh.code) setTimeout(() => { $('menu').classList.add('hidden'); $('online').classList.remove('hidden'); if (rh.name) $('onName').value = rh.name; NET.myTeam = rh.team || 'R'; NET.cR = rh.cR || ''; NET.cB = rh.cB || ''; createRoom.tries = 0; createRoom(rh.code); }, 300);   // came back after switching to the host's field
 }
 
 // ============================================================================ ULTIMATE BLOCK: player cards, packs, squads
