@@ -369,8 +369,9 @@
   <div id="onStart">
     <div class="opts"><span>YOUR NAME</span><input id="onName" class="tin" maxlength="10" value="PLAYER"></div>
     <div class="opts"><span>TEAM</span><button class="btn sel" data-team="R">RED</button><button class="btn" data-team="B">BLUE</button></div>
+    <div class="opts"><span>CUSTOM CODE</span><input id="onMyCode" class="tin" maxlength="8" placeholder="OPTIONAL" style="width:150px" title="3–8 letters or numbers — leave empty for a random code"></div>
     <button class="btn big" id="onCreate">CREATE ROOM</button>
-    <div class="opts" style="margin-top:18px"><span>ROOM CODE</span><input id="onCode" class="tin" maxlength="4" placeholder="ABCD" style="width:96px"><button class="btn" id="onJoin">JOIN</button></div>
+    <div class="opts" style="margin-top:18px"><span>ROOM CODE</span><input id="onCode" class="tin" maxlength="8" placeholder="CODE" style="width:150px"><button class="btn" id="onJoin">JOIN</button></div>
   </div>
   <div id="onLobby" class="hidden">
     <div class="endscore" id="onRoom" style="font-size:40px">ROOM ----</div>
@@ -3506,19 +3507,26 @@ function loadPeer(cb) {
   };
   onStatus('Connecting…'); next();
 }
+function cleanCode(s) { return String(s || '').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 8); }
 function makeCode() { const A = 'ABCDEFGHJKLMNPQRSTUVWXYZ'; let c = ''; for (let i = 0; i < 4; i++) c += A[Math.floor(Math.random() * A.length)]; return c; }
 function myName() { return ($('onName').value || 'PLAYER').toUpperCase().replace(/[^A-Z0-9 ]/g, '').trim().slice(0, 10) || 'PLAYER'; }
 function createRoom() {
   NET.myName = myName();
+  const wanted = cleanCode($('onMyCode') ? $('onMyCode').value : '');
+  if (wanted && wanted.length < 3) { onStatus('Custom room codes need 3–8 letters or numbers'); return; }
+  try { localStorage.setItem('blockball_mycode', wanted); } catch (e) {}
   loadPeer(() => {
-    const code = makeCode(), peer = new Peer(PEER_PREFIX + code);
+    const code = wanted || makeCode(), peer = new Peer(PEER_PREFIX + code);
     peer.on('open', () => {
       NET.role = 'host'; NET.peer = peer; NET.code = code; NET.myKey = 'host'; NET.started = false; NET.banned = new Set();
       Object.assign(LOCAL, { key: 'host', name: NET.myName, team: NET.myTeam, player: null }); humans = [LOCAL];
       showLobby(); refreshLobby(); onStatus('');
     });
     peer.on('connection', conn => hostConn(conn));
-    peer.on('error', e => { if (e.type === 'unavailable-id') { peer.destroy(); createRoom(); } else onStatus('Online problem: ' + e.type); });
+    peer.on('error', e => {
+      if (e.type === 'unavailable-id') { peer.destroy(); if (wanted) onStatus('Room code ' + wanted + ' is already taken — pick another one.'); else createRoom(); }
+      else onStatus('Online problem: ' + e.type);
+    });
   });
 }
 function hostConn(conn) {
@@ -3626,8 +3634,8 @@ function renderLobby() {
 }
 function showLobby() { $('onStart').classList.add('hidden'); $('onLobby').classList.remove('hidden'); }
 function joinRoom(code) {
-  code = (code || '').toUpperCase().replace(/[^A-Z]/g, '').slice(0, 4);
-  if (code.length !== 4) { onStatus('Type the 4-letter room code'); return; }
+  code = cleanCode(code);
+  if (code.length < 3) { onStatus('Type the room code (3–8 letters or numbers)'); return; }
   NET.myName = myName();
   loadPeer(() => {
     onStatus('Joining room ' + code + '…');
@@ -3836,7 +3844,8 @@ $('onCopy').onclick = () => {
 };
 $('onBack').onclick = () => { leaveOnline(); $('onStart').classList.remove('hidden'); $('onLobby').classList.add('hidden'); $('online').classList.add('hidden'); $('menu').classList.remove('hidden'); onStatus(''); };
 { // opened from an invite link?
-  const m = /[?&]room=([A-Za-z]{4})/.exec(location.search);
+  const m = /[?&]room=([A-Za-z0-9]{3,8})/.exec(location.search);
+  try { const mc = localStorage.getItem('blockball_mycode'); if (mc && $('onMyCode')) $('onMyCode').value = mc; } catch (e) {}
   if (m) setTimeout(() => { $('menu').classList.add('hidden'); $('online').classList.remove('hidden'); $('onCode').value = m[1].toUpperCase(); onStatus('You were invited to room ' + m[1].toUpperCase() + ' — type your name, pick a team, then press JOIN'); }, 0);
   let rj = null; try { rj = JSON.parse(sessionStorage.getItem('blockball_rejoin') || 'null'); sessionStorage.removeItem('blockball_rejoin'); } catch (e) {}
   if (m && rj && rj.code === m[1].toUpperCase()) setTimeout(() => { if (rj.name) $('onName').value = rj.name; onStatus('Field matched — rejoining room ' + rj.code + '…'); $('onJoin').click(); }, 400);   // came back after switching to the host's field
