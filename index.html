@@ -3535,7 +3535,8 @@ function hostConn(conn) {
       else if (same) { refuse({ t: 'nametaken', name }); return; }                              // usernames are unique in a party
       if (NET.started || humans.length >= 8) { refuse({ t: 'full', started: NET.started }); return; }
       let team = d.team === 'B' ? 'B' : 'R';
-      if (humans.filter(q => q.team === team).length >= 4) team = other(team);
+      if (humans.filter(q => q.team === team).length >= teamCap()) team = other(team);
+      if (humans.filter(q => q.team === team).length >= teamCap()) { refuse({ t: 'full', started: false }); return; }   // 1 V 1 is for two players
       const hm = { key: conn.peer, cid, name, team, raw: null, pv: {}, inp: null, player: null, seen: performance.now() };
       humans.push(hm); NET.conns.set(conn.peer, conn); refreshLobby(); toast(hm.name + ' JOINED', 1.5);
     } else if (d.t === 'team') {
@@ -3549,6 +3550,17 @@ function hostConn(conn) {
     NET.conns.delete(conn.peer);
     if (hm) { humans = humans.filter(q => q !== hm); refreshLobby(); toast(hm.name + ' LEFT', 1.5); }
   });
+}
+const is1v1 = () => (opts.mode || '5v5') === '1v1';
+function teamCap() { return is1v1() ? 1 : 4; }
+function enforce1v1() {                 // 1 V 1: the two players are always on opposite teams
+  if (!is1v1()) return false;
+  const r = humans.filter(q => q.team === 'R'), b = humans.filter(q => q.team === 'B');
+  let changed = false;
+  if (r.length > 1 && b.length === 0) { const m = r.find(q => q !== LOCAL) || r[1]; m.team = 'B'; changed = true; }
+  else if (b.length > 1 && r.length === 0) { const m = b.find(q => q !== LOCAL) || b[1]; m.team = 'R'; changed = true; }
+  NET.myTeam = LOCAL.team;
+  return changed;
 }
 function partyAlive(hm) { const c = NET.conns.get(hm.key); return !!(c && c.open) && !(hm.pings && performance.now() - hm.seen > 6000); }
 function dropHuman(hm, silent) {
@@ -3581,6 +3593,7 @@ function fillCountrySelects() {
   $('onCR').disabled = $('onCB').disabled = NET.role !== 'host';
 }
 function refreshLobby() {
+  if (NET.role === 'host') enforce1v1();
   NET.lobby = humans.map(q => ({ k: q.key, n: q.name, t: q.team, host: q === LOCAL }));
   renderLobby();
   if (NET.role === 'host') broadcast({ t: 'lobby', list: NET.lobby, diff: opts.diff, len: opts.len, code: NET.code, field: FIELD, map: MAP, mode: opts.mode || '5v5', off: opts.offside !== false, cR: NET.cR || '', cB: NET.cB || '' });
@@ -3596,6 +3609,7 @@ function renderLobby() {
   document.querySelectorAll('#onPlayers [data-move]').forEach(b => b.onclick = () => {      // party leader moves a player to the other team
     const hm = humans.find(q => q.key === b.dataset.move); if (!hm) return;
     const t = hm.team === 'R' ? 'B' : 'R';
+    if (is1v1()) { const o = humans.find(q => q.team === t); if (o) o.team = hm.team; hm.team = t; NET.myTeam = LOCAL.team; refreshLobby(); return; }   // 1 V 1: swap sides
     if (humans.filter(q => q.team === t).length >= 4) { onStatus('That team is full'); return; }
     hm.team = t; if (hm === LOCAL) NET.myTeam = t; refreshLobby();
   });
@@ -3603,7 +3617,7 @@ function renderLobby() {
   $('onSwitchRow').classList.toggle('hidden', !isHost);
   $('onTeamNote').classList.toggle('hidden', isHost);
   $('onRoom').textContent = 'ROOM ' + NET.code;
-  $('onInfo').textContent = (opts.diff.toUpperCase()) + ' · ' + (opts.len / 60) + ' MIN MATCH · THE COMPUTER FILLS ANY EMPTY SPOTS';
+  $('onInfo').textContent = (opts.diff.toUpperCase()) + ' · ' + (opts.len / 60) + ' MIN MATCH · ' + (is1v1() ? '1 V 1 — ONE PLAYER PER TEAM' : 'THE COMPUTER FILLS ANY EMPTY SPOTS');
   const me = NET.lobby.find(q => q.k === NET.myKey);
   document.querySelectorAll('[data-team2]').forEach(b => b.classList.toggle('sel', !!me && b.dataset.team2 === me.t));
   $('onGo').classList.toggle('hidden', NET.role !== 'host');
@@ -3665,6 +3679,8 @@ $('onCR').onchange = () => { NET.cR = $('onCR').value; refreshLobby(); };
 $('onCB').onchange = () => { NET.cB = $('onCB').value; refreshLobby(); };
 const cById = id => COUNTRIES.find(c => c.id === id) || null;
 function hostStart() {
+  if (is1v1() && humans.length > 2) { onStatus('1 V 1 is for two players — kick someone or switch the mode to 5 V 5.'); return; }
+  if (enforce1v1()) refreshLobby();
   NET.started = true; initAudio();
   broadcast({ t: 'start', len: opts.len });
   $('online').classList.add('hidden');
@@ -3805,7 +3821,10 @@ $('onlineBtn').onclick = () => { initAudio(); $('menu').classList.add('hidden');
 document.querySelectorAll('[data-team]').forEach(b => b.onclick = () => { NET.myTeam = b.dataset.team; document.querySelectorAll('[data-team]').forEach(x => x.classList.toggle('sel', x === b)); });
 document.querySelectorAll('[data-team2]').forEach(b => b.onclick = () => {
   const t = b.dataset.team2; NET.myTeam = t;
-  if (NET.role === 'host') { if (humans.filter(q => q.team === t && q !== LOCAL).length < 4) { LOCAL.team = t; refreshLobby(); } }
+  if (NET.role === 'host') {
+    if (is1v1()) { const o = humans.find(q => q !== LOCAL && q.team === t); if (o) o.team = LOCAL.team; LOCAL.team = t; refreshLobby(); }   // 1 V 1: swap with your opponent
+    else if (humans.filter(q => q.team === t && q !== LOCAL).length < 4) { LOCAL.team = t; refreshLobby(); }
+  }
   // guests can't switch: the party leader picks the teams
 });
 $('onCreate').onclick = () => { initAudio(); createRoom(); };
