@@ -170,6 +170,7 @@
   @media (max-width: 760px), (max-height: 520px) { #ctGrid { grid-template-columns: repeat(4, minmax(0, 118px)); gap: 6px; } .ctc .flag { height: 34px; } .ctc .cn { font-size: 10px; } }
   .mv { font: inherit; font-size: 9px; background: #2c3442; color: #fff; border: 2px solid #0d0f14; padding: 2px 6px; margin-left: 6px; cursor: pointer; pointer-events: auto; }
   .topBack { position: fixed; top: 14px; left: 14px; z-index: 30; background: #2c3442; pointer-events: auto; }
+  .overlay:has(> .topBack) { padding-top: 64px !important; }   /* room for the pinned BACK so it never covers a title */
   .csel { width: 190px; font-size: 12px; letter-spacing: 0; cursor: pointer; } .csel:disabled { opacity: .8; cursor: default; }
   .mgrid { display: grid; grid-template-columns: repeat(3, 220px); gap: 12px; margin-top: 16px; justify-content: center; }
   .mt { --c: #2c3442; pointer-events: auto; cursor: pointer; background: var(--c); color: #fff; border: 3px solid #0d0f14; box-shadow: 0 6px 0 #0d0f14; font: inherit;
@@ -260,6 +261,7 @@
   <div class="sub hidden" id="installHelp" style="margin:8px 0 0;max-width:520px;line-height:1.5;color:#ffcf2e"></div>
 </div>
 <div id="settingsUI" class="overlay hidden">
+  <button class="btn topBack" data-backfor="setBack">← BACK</button>
   <div class="logo" style="font-size:30px">SETTINGS</div>
   <div class="sub" style="margin:6px 0 12px">MAP AND FIELD CHANGES RELOAD THE STADIUM FOR A SECOND</div>
   <div class="opts"><span>DIFFICULTY</span>
@@ -307,6 +309,7 @@
 <div id="scorerCard" class="hidden"><canvas id="scFace" width="10" height="10"></canvas><div class="scTxt"><div id="scTop">⚽ GOAL</div><div id="scName"></div><div id="scSub"></div></div></div>
 <div id="replayTag" class="hidden"><span class="rdot"></span>REPLAY<small>tap or press any key to skip</small></div>
 <div id="skillsUI" class="overlay hidden">
+  <button class="btn topBack" data-backfor="skBack">← BACK</button>
   <div class="uthead"><div class="logo" style="font-size:30px">SKILLS</div><div id="skCoins" class="coins">🪙 0</div></div>
   <div class="sub" style="margin:6px 0">YOUR 4 EQUIPPED MOVES · TAP A SLOT, THEN EQUIP A MOVE INTO IT · TAP A KEY TO CHANGE IT</div>
   <div id="skSlots"></div>
@@ -323,6 +326,7 @@
   <div class="opts" style="margin-top:12px"><button class="btn" id="ctQuick">PLAY AS CLASSIC RED</button><button class="btn" id="ctBack">BACK</button></div>
 </div>
 <div id="ut" class="overlay hidden">
+  <button class="btn topBack" data-backfor="utBack">← BACK</button>
   <div class="uthead"><div class="logo" style="font-size:40px">ULTIMATE BLOCK</div><div id="utCoins" class="coins">🪙 0</div></div>
   <div class="opts uttabs"><button class="btn sel" data-ut="squad">SQUAD</button><button class="btn" data-ut="shop">SHOP</button><button class="btn" data-ut="club">MY CARDS</button><button class="btn" data-ut="play" style="background:#2fa84a">▶ PLAY MATCH</button></div>
   <div id="utBody"></div>
@@ -341,6 +345,7 @@
 </div>
 
 <div id="online" class="overlay hidden">
+  <button class="btn topBack" data-backfor="onBack">← BACK</button>
   <div class="logo" style="font-size:52px">PLAY ONLINE</div>
   <div class="sub">PLAY WITH FRIENDS ANYWHERE · PICK YOUR TEAM</div>
   <div id="onStart">
@@ -3956,6 +3961,7 @@ try { const o = JSON.parse(localStorage.getItem('blockball_opts') || 'null'); if
 function goFull() { if (!TOUCH) return; try { const d = document.documentElement; const r = (d.requestFullscreen || d.webkitRequestFullscreen || (() => {})).call(d); if (r && r.catch) r.catch(() => {}); if (screen.orientation && screen.orientation.lock) screen.orientation.lock('landscape').catch(() => {}); } catch (e) {} }
 $('playBtn').onclick = () => { initAudio(); openCountries(); };
 $('ctBackTop').onclick = () => $('ctBack').onclick();
+document.querySelectorAll('[data-backfor]').forEach(b => b.onclick = () => $(b.dataset.backfor).click());   // pinned top-left BACK on every menu screen
 $('ctBack').onclick = () => { if (ctStep === 'opp') { openCountries('me'); return; } myCountry = null; $('countries').classList.add('hidden'); $('menu').classList.remove('hidden'); };
 $('ctQuick').onclick = () => { if (ctStep === 'me') { myCountry = null; openCountries('opp'); return; } country = null; $('countries').classList.add('hidden'); initAudio(); goFull(); startMatch(); };
 $('againBtn').onclick = () => { if (watchMode) { nextWatch(); return; } if (utMode) { toMenu(); openUT('play'); return; } initAudio(); goFull(); if (NET.role === 'host') { $('end').classList.add('hidden'); hostStart(); } else startMatch(); };
