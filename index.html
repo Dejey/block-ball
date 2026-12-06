@@ -198,6 +198,13 @@
   .pxi { display: inline-block; width: 1em; height: 1em; background-size: contain; background-repeat: no-repeat; background-position: center; image-rendering: pixelated; vertical-align: -0.14em; font-style: normal; }
   #chatEmoji { display: none; gap: 3px; margin-top: 4px; pointer-events: auto; flex-wrap: wrap; } #chatBox.open #chatEmoji { display: flex; }
   #chatEmoji button { font-size: 18px; background: #0d1117e0; border: 2px solid #3a4150; color: #fff; padding: 2px 6px; cursor: pointer; line-height: 1.2; }
+  #skillHud { position: absolute; right: 14px; bottom: 54px; display: flex; gap: 5px; pointer-events: none; }
+  body.touch #skillHud, body.watching #skillHud, body.training #skillHud.hide { display: none; }
+  #skillHud .sc { position: relative; width: 58px; height: 44px; background: #0d1117d0; border: 2px solid #3a4150; overflow: hidden; text-align: center; font-size: 8px; font-weight: 900; color: #fff; letter-spacing: 0; }
+  #skillHud .sc .ic { display: block; font-size: 16px; margin-top: 3px; } #skillHud .sc .k { position: absolute; left: 2px; top: 1px; color: #ffcf2e; font-size: 8px; }
+  #skillHud .sc .cd { position: absolute; left: 0; right: 0; bottom: 0; background: #000b; } #skillHud .sc .t { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; font-size: 13px; color: #ffcf2e; }
+  #skillHud .sc.ready { border-color: #a07ae8; }
+  .tt.cool { filter: grayscale(.8) brightness(.6); }
   .mv.kick { background: #8a2020; } .mv.kick:hover { background: #b02a2a; }
   .mv { font: inherit; font-size: 9px; background: #2c3442; color: #fff; border: 2px solid #0d0f14; padding: 2px 6px; margin-left: 6px; cursor: pointer; pointer-events: auto; }
   .topBack { position: fixed; top: 14px; left: 14px; z-index: 30; background: #2c3442; pointer-events: auto; }
@@ -271,6 +278,7 @@
   <div id="autoTag" class="hidden">AUTO PLAY — press any key to take over</div>
   <div id="goalBanner">GOAL!</div>
   <div id="commBox"></div>
+  <div id="skillHud"></div>
   <div id="cardBanner"></div>
   <div id="subBanner"></div>
   <div id="prompt" class="hidden"></div>
@@ -1829,7 +1837,7 @@ function freeNum(team, out) {                // a shirt number nobody else on th
 }
 const disc = { R: { subs: 0, want: false }, B: { subs: 0, want: false } };
 function resetDiscipline() {
-  for (const s of ROSTER) { const p = P[s.id]; p.yellow = 0; p.sentOff = false; p.stamina = 1; p.subbedOn = false; }
+  for (const s of ROSTER) { const p = P[s.id]; p.moveCd = {}; p.yellow = 0; p.sentOff = false; p.stamina = 1; p.subbedOn = false; }
   disc.R = { subs: 0, want: false }; disc.B = { subs: 0, want: false };
   if (typeof stadium !== 'undefined' && stadium.benchReset) stadium.benchReset();
 }
@@ -1876,6 +1884,16 @@ function stepSubs() {                       // subs happen at stoppages: yours w
     const tired = mostTired(team);
     if (aiTeam && tired && (tired.stamina ?? 1) < 0.55 && clock < opts.len * 0.8) doSub(team, tired);
   }
+}
+function skillHudTick() {                    // the four equipped moves with their cooldowns
+  const me = meCtrl(), el = $('skillHud'); if (!el) return;
+  const show = !!me && !reel && ['play', 'setpiece', 'kickoff', 'stoppage'].includes(state);
+  if (!show) { if (el.innerHTML) { el.innerHTML = ''; el.dataset.k = ''; } return; }
+  const cells = skills.slots.map((id, i) => { const cd = id && me.moveCd ? Math.max(0, me.moveCd[id] || 0) : 0, max = SKILL_CD[id] || 1; return { id, i, cd, f: cd / max }; });
+  const key = cells.map(c => c.id + ':' + c.cd.toFixed(1)).join('|');
+  if (el.dataset.k === key) return; el.dataset.k = key;
+  el.innerHTML = cells.map(c => { const d = SKILL_DEFS.find(x => x.id === c.id); return '<div class="sc' + (c.cd > 0 ? '' : ' ready') + '"><span class="k">' + keyName(skills.keys['s' + (c.i + 1)]) + '</span><span class="ic">' + (d ? pxIcon(d.icon) : '') + '</span>' + (d ? d.name.split(' ')[0] : '-') + (c.cd > 0 ? '<i class="cd" style="height:' + Math.round(c.f * 100) + '%"></i><span class="t">' + c.cd.toFixed(1) + '</span>' : '') + '</div>'; }).join('');
+  document.querySelectorAll('#tbTricks .tt').forEach((b, i) => { const c = cells[i]; b.classList.toggle('cool', !!c && c.cd > 0); });
 }
 function release(p) { if (owner === p) owner = null; if (held === p) held = null; lastTouch = p; p.ctrlCd = 0.3; }
 function kickBall(p, vx, vy, vz, power, anim = 'kick') {
@@ -2635,8 +2653,17 @@ function userControl(inp, dt) {
     if (inp.passDown) doUserPass(p, inp, false);
     else if (inp.lobDown) doUserPass(p, inp, true);
     else if (inp.throughDown) doThroughPass(p, inp);
-    else if ((inp.skillDown || inp.pickDown) && !SKILLS[p.act] && (p.skillCd || 0) <= 0)
-      doSkill(p, inp.pickDown ? pickSkill(p, inp.pickDown) : canSprint && p.speed > 4.5 && skills.owned.includes('rainbow') ? ['rainbow', 1] : humanCtrl.get(p) === LOCAL ? autoSkill(p) : smartSkill(p));   // slot keys = that move · E = best equipped · sprint+E = rainbow (if owned)
+    else if ((inp.skillDown || inp.pickDown) && !SKILLS[p.act] && (p.skillCd || 0) <= 0) {
+      const eq = skills.slots.filter(Boolean);
+      if (inp.pickDown) {                                                          // a slot key: that exact move
+        const ch = pickSkill(p, inp.pickDown);
+        if (!skillReady(p, ch[0])) { if (p === user && !NET.role) toast((SKILLS[ch[0]] || {}).name + ' READY IN ' + p.moveCd[ch[0]].toFixed(1) + 's', 0.7); }
+        else doSkill(p, ch);
+      } else {
+        const want = canSprint && p.speed > 4.5 && skills.owned.includes('rainbow') && skillReady(p, 'rainbow') ? ['rainbow', 1] : humanCtrl.get(p) === LOCAL ? autoSkill(p) : smartSkill(p);
+        if (!doSkill(p, readySkill(p, want, eq.length ? eq : null)) && p === user && !NET.role) toast('MOVES COOLING DOWN', 0.6);
+      }
+    }   // slot keys = that move · E = best equipped · sprint+E = rainbow (if owned)
     if (inp.shoot && owner === p) p.charge = Math.min(1.15, (p.charge || 0) + dt / 0.9);
     if (inp.shootUp && p.charge > 0 && owner === p) { shoot(p, Math.max(0.15, p.charge), userAim()); p.charge = 0; }
   } else {
@@ -2816,12 +2843,25 @@ function autoSkill(p) {             // E: the best of YOUR equipped moves for th
   const best = smartSkill(p), eq = skills.slots.filter(Boolean);
   return eq.includes(best[0]) || !eq.length ? best : [pick(eq), best[1]];
 }
-function doSkill(p, [name, side]) {
-  const S = SKILLS[name];
+// every move has its own cooldown (quick moves come back fast, the flashy ones take longer)
+const SKILL_CD = { stepover: 2, dragback: 2, cruyff: 2.5, roll: 2, spin: 3.5, elastico: 3.5, fakeshot: 2.5, rainbow: 6, nutmeg: 6 };
+function skillReady(p, name) { return !p.moveCd || !(p.moveCd[name] > 0); }
+function readySkill(p, choice, pool) {        // the chosen move, or another one that's ready (null if everything is cooling down)
+  if (!choice) return null;
+  if (skillReady(p, choice[0])) return choice;
+  const alt = (pool || Object.keys(SKILLS)).find(n => SKILLS[n] && skillReady(p, n));
+  return alt ? [alt, choice[1]] : null;
+}
+function doSkill(p, choice) {
+  if (!choice) return false;
+  const [name, side] = choice, S = SKILLS[name];
+  if (!S || !skillReady(p, name)) return false;
+  (p.moveCd || (p.moveCd = {}))[name] = SKILL_CD[name] || 2.5;
   setAct(p, name, S.dur, { side, fx0: p.fx, fz0: p.fz });
   p.immune = S.dur + 0.15; p.skillCd = S.dur + 0.25; p.charge = 0;
   SFX.tap(0.35); FX.dust(ball.x, ball.z, 3);
   if (p === user && !cpuRed && !NET.role) toast(S.name, 0.8);
+  return true;
 }
 function skillBeat(p) {         // the moment of the trick: defenders close by may get their ankles broken
   const f0x = p.actP.fx0, f0z = p.actP.fz0, drib = ((p.st.pac + p.st.pas) / 2 - 75) * 0.02;
@@ -2976,7 +3016,7 @@ function aiCarrier(p, dt) {
     p.trickT = (p.trickT || 0) - dt;
     if (p.trickT <= 0) {
       p.trickT = 0.3;
-      if (Math.random() < (watchMode || reel ? 0.5 : 0.06)) { doSkill(p, p.speed > 5 && press > 1.8 && Math.random() < 0.3 ? ['rainbow', 1] : smartSkill(p)); p.skillCd += watchMode || reel ? 0.4 : 2.2; }
+      if (Math.random() < (watchMode || reel ? 0.5 : 0.06)) { doSkill(p, readySkill(p, p.speed > 5 && press > 1.8 && Math.random() < 0.3 ? ['rainbow', 1] : smartSkill(p))); p.skillCd += watchMode || reel ? 0.4 : 2.2; }
     }
   }
   let dx = gx - s * 3 - p.x, dz = clamp(p.z * 0.55, -4, 4) - p.z;
@@ -3181,6 +3221,7 @@ function step(dt, inp) {
   if (state === 'play') { if (owner) stats[owner.team].poss += dt; else if (held) stats[held.team].poss += dt; }
   const want = {};
   for (const p of players) {
+    if (p.moveCd) for (const k in p.moveCd) if (p.moveCd[k] > 0) p.moveCd[k] -= dt;
     p.ctrlCd -= dt; p.tackleCd -= dt; p.immune = (p.immune || 0) - dt; p.skillCd = (p.skillCd || 0) - dt; p.receiving = (p.receiving || 0) - dt; p.attackBall = (p.attackBall || 0) - dt;
     const hm = humanCtrl.get(p);
     const afk = hm && (state === 'kickoff' || state === 'setpiece') && sp && sp.taker === p && stateT > 6;
@@ -4074,6 +4115,7 @@ function render(dt) {
   if (offFx.t > 0) { offFx.t -= dt; offLineMesh.visible = true; offLineMesh.position.x = offFx.x; offLineMesh.scale.y = GW * 2; offLineMesh.material.opacity = Math.min(1, offFx.t) * (0.65 + 0.3 * Math.sin(performance.now() / 90)); }
   else offLineMesh.visible = false;
   shotCamTick(dt); voiceTick(dt);
+  skillHudTick();
   updateCamera(dt);
   if (reel) { reelTag(); document.body.classList.toggle('hideReelTag', $('menu').classList.contains('hidden')); }
   // HUD
