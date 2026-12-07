@@ -205,6 +205,11 @@
   #skillHud .sc .cd { position: absolute; left: 0; right: 0; bottom: 0; background: #000b; } #skillHud .sc .t { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; font-size: 13px; color: #ffcf2e; }
   #skillHud .sc.ready { border-color: #a07ae8; }
   .tt.cool { filter: grayscale(.8) brightness(.6); }
+  #worldHud #whTop { position: fixed; left: 12px; top: 12px; z-index: 6; background: #0d1117d8; padding: 7px 12px; font-family: 'Press Start 2P', monospace; font-size: 11px; color: #fff; border-left: 4px solid #2fa84a; }
+  #worldHud #whPrompt { position: fixed; left: 50%; bottom: 90px; transform: translateX(-50%); z-index: 6; background: #0d1117ee; border: 2px solid #ffcf2e; padding: 8px 16px; font-weight: 900; font-size: 15px; color: #ffcf2e; letter-spacing: 1px; display: none; white-space: nowrap; }
+  #worldHud #whPrompt.show { display: block; }
+  #worldHud #whHelp { position: fixed; left: 12px; bottom: 10px; z-index: 6; font-size: 11px; color: #fffd; text-shadow: 1px 1px 0 #000; }
+  body.touch #worldHud #whHelp { display: none; }
   .mv.kick { background: #8a2020; } .mv.kick:hover { background: #b02a2a; }
   .mv { font: inherit; font-size: 9px; background: #2c3442; color: #fff; border: 2px solid #0d0f14; padding: 2px 6px; margin-left: 6px; cursor: pointer; pointer-events: auto; }
   .topBack { position: fixed; top: 14px; left: 14px; z-index: 30; background: #2c3442; pointer-events: auto; }
@@ -300,6 +305,7 @@
   <div class="sub">5-A-SIDE BLOCKY FOOTBALL</div>
   <div class="mgrid">
     <button class="mt play" id="playBtn"><i data-px="ball"></i><b>PLAY</b><small>WORLD TOUR — PICK YOUR COUNTRY &amp; OPPONENT</small></button>
+    <button class="mt play" id="worldBtn" style="background:#1f7fb8;padding:10px"><i data-px="house"></i><b style="font-size:18px">OPEN WORLD</b><small>ROAM BLOCK TOWN · STREET 1V1s · COINS · SHOPS</small></button>
     <button class="mt" id="onlineBtn" style="--c:#2f74e0"><i data-px="globe"></i><b>PLAY ONLINE</b><small>WITH FRIENDS</small></button>
     <button class="mt" id="utBtn" style="--c:#c9971c"><i data-px="card"></i><b>ULTIMATE TEAM</b><small>CARDS · PACKS · SQUAD</small></button>
     <button class="mt" id="trainBtn" style="--c:#e8732a"><i data-px="target"></i><b>TRAINING</b><small>PRACTISE YOUR SKILLS</small></button>
@@ -369,6 +375,7 @@
 <button id="voiceBtn" class="btn" title="Voice chat: turn your microphone on/off (V)"><i data-px="mic"></i> <span id="voiceLbl">VOICE OFF</span></button>
 <div id="voiceList"></div>
 <button id="chatBtn" class="btn" title="Chat"><i data-px="chat"></i></button>
+<div id="worldHud" class="hidden"><div id="whTop"></div><div id="whPrompt"></div><div id="whHelp"></div></div>
 <div id="reelTag"><span class="rdot"></span><span id="reelTxt">HIGHLIGHTS</span></div>
 <div id="replayTag" class="hidden"><span class="rdot"></span>REPLAY<small>tap or press any key to skip</small></div>
 <div id="skillsUI" class="overlay hidden">
@@ -546,7 +553,7 @@ const camera = new THREE.PerspectiveCamera(42, innerWidth / innerHeight, 0.1, 90
 camera.position.set(0, 12, 20);
 addEventListener('resize', () => { camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); renderer.setSize(innerWidth, innerHeight); });
 
-scene.add(new THREE.HemisphereLight(...THEME.hemi));
+const hemiLight = new THREE.HemisphereLight(...THEME.hemi); scene.add(hemiLight);
 const sun = new THREE.DirectionalLight(...THEME.sun);
 sun.position.set(...THEME.sunPos);
 sun.castShadow = true;
@@ -952,6 +959,7 @@ const PX = {
   rainbow: ['..rrrr..', '.roooor.', 'royyyyor', 'oyg..gyo', 'yg....gy', 'g......g', '........', '........'],
   nut: ['...nn...', '..nnnn..', '.nnNnnn.', '.nnnnNn.', '.nNnnnn.', '..nnnn..', '...nn...', '........'],
   flag: ['k.......', 'krrryy..', 'krrryy..', 'kyyyrr..', 'kyyyrr..', 'k.......', 'k.......', 'k.......'],
+  house: ['...rr...', '..rrrr..', '.rrrrrr.', 'rrrrrrrr', '.wwwwww.', '.wcwwcw.', '.wwkkww.', '.wwkkww.'],
   glove: ['.ww.ww..', '.ww.ww.w', 'wwwwwwww', 'wwwwwwww', 'wwwwwww.', '.wwwww..', '..ooo...', '..ooo...'],
 };
 const pxCache = {};
@@ -1164,6 +1172,7 @@ const stadium = (() => {
     kids.push({ p: kp, x: kx, it, joy: 0 });
   }
   return {
+    person,
     benchOut(team) { const s = subs.find(q => q.team === team && q.p.g.visible); if (s) s.p.g.visible = false; },
     benchReset() { for (const s of subs) s.p.g.visible = true; },
     update(dt) {
@@ -1549,7 +1558,7 @@ const officials = (() => {
     card(c) { cardM.color.setHex(c === 'red' ? 0xe2231a : 0xffd21f); cardMesh.visible = true; cardT = 2.4; },
     update(dt) {
       cardT -= dt; if (cardT <= 0) cardMesh.visible = false;
-      const live = !reel && !['menu'].includes(state), on = live && curMode() !== 'training';
+      const live = !reel && !['menu', 'world'].includes(state), on = live && curMode() !== 'training';
       for (const o of all) o.root.visible = on;
       if (!on) return;
       if (dt > 0) {
@@ -2034,7 +2043,7 @@ function applyMode(mode) {          // takes players off the pitch for 1v1 / tra
 }
 function curMode() { return trainingMode ? 'training' : utMode ? '5v5' : opts.mode || '5v5'; }
 function startMatch() {
-  stopReel();
+  stopReel(); leaveWorld();
   setTimeout(() => refreshSigns(), 0);
   if (NET.role) { myCountry = cById(NET.cR); country = cById(NET.cB); }                      // online: the countries the host picked in the lobby
   else if (watchMode || utMode || trainingMode) { country = null; myCountry = null; }
@@ -2182,12 +2191,17 @@ function onGoal(team) {
 }
 function updateScore() { $('sR').textContent = score.R; $('sB').textContent = score.B; }
 function fullTime() {
-  if (score.R === score.B && !so && !reel) { startShootout(); return; }     // level? → penalty shootout
+  if (score.R === score.B && !so && !reel && !worldMatch) { startShootout(); return; }   // street 1v1s can end level     // level? → penalty shootout
   finishMatch(score.R > score.B ? 'R' : score.B > score.R ? 'B' : null, '');
 }
 function finishMatch(w, pens) {
   state = 'fulltime'; stateT = 0; prompt(null); owner = null; held = null;
   if (reel) { setTimeout(() => { if (reel && state === 'fulltime') startReel(); }, 2500); return; }   // menu reel: straight into the next one
+  if (worldMatch) {                                                              // open-world street game: coins, then back to town
+    const C = worldMatch, coins = w === 'R' ? 80 * C.stars + 40 : w ? 15 : 40;
+    loadClub(); club.coins += coins; saveClub();
+    setTimeout(() => { $('endMsg').textContent = (w === 'R' ? 'YOU BEAT ' + C.name + '!' : w ? C.name + ' WINS THIS ONE' : 'A DRAW WITH ' + C.name) + '  ·  +' + coins + ' COINS'; $('againBtn').textContent = 'BACK TO TOWN'; }, 50);
+  }
   comm('ft');
   SFX.whistle(0.22); setTimeout(() => SFX.whistle(0.22), 350); setTimeout(() => SFX.whistle(1.1), 700); setTimeout(() => { SFX.roar(); SFX.applause(); }, 900);
   for (const p of players) {
@@ -2201,7 +2215,7 @@ function finishMatch(w, pens) {
     + row('ON TARGET', S.R.on, S.B.on) + row('TACKLES', S.R.tackles, S.B.tackles) + row('FOULS', S.R.fouls, S.B.fouls) + '</table>';
   $('endMsg').textContent = (w === 'R' ? (country ? redName() + ' BEAT ' + country.name + '!' : 'YOU WIN! ' + redName() + ' ARE CHAMPIONS') : w === 'B' ? oppName() + ' TAKE IT… REMATCH?' : 'A DRAW — HONOURS EVEN') + pens;
   if (country && w === 'R' && !NET.role) { beaten.add(country.id); try { localStorage.setItem(CKEY, JSON.stringify([...beaten])); } catch (e) {} }
-  if (!utMode && !NET.role && !watchMode && !autoLock) {            // quick matches earn a few coins for the skill shop
+  if (!utMode && !NET.role && !watchMode && !autoLock && !worldMatch) {            // quick matches earn a few coins for the skill shop
     loadClub(); const coins = Math.round(((w === 'R' ? 150 : w ? 30 : 75) + score.R * 20) * (country ? 0.5 + country.stars * 0.3 : 1)); club.coins += coins; saveClub();
     $('endMsg').textContent += '  ·  +' + coins + ' COINS';
   }
@@ -2534,7 +2548,7 @@ const rc = $('radar').getContext('2d');
 const v3 = new THREE.Vector3();
 let lastCarrier = '';
 function updateFCHud() {
-  const show = !reel && !['menu', 'fulltime', 'replay'].includes(state);          // replays are clean: no rings, tags or banners
+  const show = !reel && !['menu', 'fulltime', 'replay', 'world'].includes(state);          // replays are clean: no rings, tags or banners
   const me = meCtrl();
   ring.visible = show && !!me && state !== 'goal';
   $('bars').style.visibility = state === 'replay' ? 'hidden' : '';
@@ -3883,7 +3897,9 @@ function updateCamera(dt) {
   let P2, T2, tau = 0.35;
   const bx = ball.x, bz = ball.z;
   const look = predictBall(0.25);
-  if (state === 'menu') {
+  if (state === 'world') {                                                    // open world: follow your player from behind and above
+    const me = P.R7; P2 = new THREE.Vector3(me.x + me.vx * 0.3, 9.5, me.z + 12 + me.vz * 0.3); T2 = new THREE.Vector3(me.x + me.vx * 0.5, 1, me.z - 3 + me.vz * 0.5); tau = 0.22;
+  } else if (state === 'menu') {
     menuAng += dt * 0.12;
     P2 = MAP === 'arena' ? new THREE.Vector3(Math.cos(menuAng) * (GL - 1), 8.5, Math.sin(menuAng) * (GW - 1) + 1) : new THREE.Vector3(Math.cos(menuAng) * (GL + 8), 11 + (GL - 20) * 0.3, Math.sin(menuAng) * (GW + 9) + 4); T2 = new THREE.Vector3(0, 1, 0); tau = 0.5;
   } else if (state === 'goal' && goalInfo) {
@@ -3951,11 +3967,12 @@ function frame(now) {
   if (reel && NET.role) { stopReel(); state = 'menu'; resetPositions('R'); placeBall(0, 0); }
   if (NET.role === 'guest') { guestFrame(dt); render(dt); return; }
   if (!paused) {
-    if (state !== 'menu') { acc += dt * (state === 'goal' && stateT < 0.7 ? 0.3 : 1) * (reel && state !== 'goal' && state !== 'replay' ? reelRate() : 1); while (acc >= DT) { snapPrev(); step(DT, readInput()); acc -= DT; } }   // slow-mo as it hits the net
+    if (state === 'world') worldStep(dt);
+    else if (state !== 'menu') { acc += dt * (state === 'goal' && stateT < 0.7 ? 0.3 : 1) * (reel && state !== 'goal' && state !== 'replay' ? reelRate() : 1); while (acc >= DT) { snapPrev(); step(DT, readInput()); acc -= DT; } }   // slow-mo as it hits the net
     else { for (const p of players) p.yaw += wrapA(Math.atan2(-p.z, -p.x) * 0 + (p.team === 'R' ? 0 : Math.PI) - p.yaw) * 0.05; }
   }
   if (NET.role === 'host' && NET.started) { NET.sendT += dt; if (NET.sendT >= 0.05) { NET.sendT = 0; broadcast(snapshot()); } }
-  const lerpOn = state !== 'menu' && !paused && interpOK;
+  const lerpOn = state !== 'menu' && state !== 'world' && !paused && interpOK;
   if (lerpOn) lerpIn(acc / DT);
   render(dt);
   if (lerpOn) lerpOut();
@@ -4074,7 +4091,7 @@ function updateAimLine() {
 function render(dt) {
   document.body.classList.toggle('online', !!NET.role);
   if (paused && !NET.role) {                 // only touch the button when its label really changes (rewriting it every frame ate clicks)
-    const t = mostTired('R'), left = SUB_MAX - disc.R.subs, b = $('subBtn'), disp = trainingMode || cpuRed ? 'none' : '';
+    const t = mostTired('R'), left = SUB_MAX - disc.R.subs, b = $('subBtn'), disp = trainingMode || cpuRed || state === 'world' ? 'none' : '';
     const html = left <= 0 ? 'NO SUBS LEFT' : disc.R.want ? 'SUB COMING ON…' : 'SUBSTITUTION (' + left + ' LEFT)' + (t ? '<small style="display:block;font-size:10px;opacity:.8;margin-top:3px">MOST TIRED: ' + t.num + ' ' + t.name + ' ' + Math.round((t.stamina ?? 1) * 100) + '%</small>' : '');
     if (b.style.display !== disp) b.style.display = disp;
     if (b.dataset.lbl !== html) { b.dataset.lbl = html; b.innerHTML = html; }
@@ -5000,6 +5017,7 @@ $('packOpen').addEventListener('click', e => { if (e.target.id !== 'packDone') r
 $('packDone').onclick = () => { $('packOpen').classList.add('hidden'); $('ut').classList.remove('hidden'); utTab('club'); };
 document.querySelectorAll('[data-ut]').forEach(b => b.onclick = () => utTab(b.dataset.ut));
 $('watchBtn').onclick = () => startWatch();
+$('worldBtn').onclick = () => enterWorld();
 $('utBtn').onclick = () => { initAudio(); openUT('squad'); };
 $('utBack').onclick = () => { $('ut').classList.add('hidden'); $('menu').classList.remove('hidden'); };
 
@@ -5168,7 +5186,7 @@ $('ctBackTop').onclick = () => $('ctBack').onclick();
 document.querySelectorAll('[data-backfor]').forEach(b => b.onclick = () => $(b.dataset.backfor).click());   // pinned top-left BACK on every menu screen
 $('ctBack').onclick = () => { if (ctStep === 'opp') { openCountries('me'); return; } myCountry = null; $('countries').classList.add('hidden'); $('menu').classList.remove('hidden'); };
 $('ctQuick').onclick = () => { if (ctStep === 'me') { myCountry = null; openCountries('opp'); return; } country = null; $('countries').classList.add('hidden'); initAudio(); goFull(); startMatch(); };
-$('againBtn').onclick = () => { if (watchMode) { nextWatch(); return; } if (utMode) { toMenu(); openUT('play'); return; } initAudio(); goFull(); if (NET.role === 'host') { $('end').classList.add('hidden'); hostStart(); } else startMatch(); };
+$('againBtn').onclick = () => { if (worldMatch) { enterWorld(); return; } if (watchMode) { nextWatch(); return; } if (utMode) { toMenu(); openUT('play'); return; } initAudio(); goFull(); if (NET.role === 'host') { $('end').classList.add('hidden'); hostStart(); } else startMatch(); };
 $('resumeBtn').onclick = () => togglePause();
 $('subBtn').onclick = () => {
   if (NET.role || disc.R.subs >= SUB_MAX) return;
@@ -5183,6 +5201,7 @@ $('autoPlay').onclick = e => { e.currentTarget.blur(); if (!watchMode) setAuto(N
 $('quitBtn').onclick = () => { paused = false; $('pause').classList.add('hidden'); if (NET.role) leaveOnline(); toMenu(); };
 $('menuBtn').onclick = () => { if (NET.role) leaveOnline(); toMenu(); $('againBtn').classList.remove('hidden'); $('menuBtn').textContent = 'MENU'; };
 function toMenu() {
+  leaveWorld(); if (WORLD.saved) { Object.assign(opts, WORLD.saved); WORLD.saved = null; } worldMatch = null;
   stopReel(); commHush();
   if (watchMode) stopWatch();
   if (country || myCountry) { country = null; myCountry = null; applyCountry(null); }
@@ -5194,6 +5213,239 @@ function toMenu() {
   resetPositions('R'); placeBall(0, 0);
   for (const p of players) { p.expr = 'neutral'; p.exprT = 0; }
   startReel();
+}
+// ============================================================================ OPEN WORLD: roam Block Town with your player and a ball
+const WX = 1300, WZ = 0, BLK = 36, ROADW = 8;            // the town is built far away from the stadium
+const WORLD = { built: false, group: null, solids: [], spots: [], coins: null, coinPos: [], npcs: [], jugglers: [], hidden: [], light: null, near: null, kickCd: 0, saved: null };
+let worldMatch = null;
+const COURTS = [{ name: 'RIO', stars: 1, diff: 'easy', col: 0x2d6fe0 }, { name: 'KAI', stars: 2, diff: 'normal', col: 0xe2231a }, { name: 'ZION', stars: 3, diff: 'hard', col: 0x2fa84a }];
+function worldSolid(x0, z0, x1, z1, hh) { WORLD.solids.push({ x0: Math.min(x0, x1), z0: Math.min(z0, z1), x1: Math.max(x0, x1), z1: Math.max(z0, z1), h: hh || 9 }); }
+function signTex(text, bg, fg, w = 256, hh = 64) {
+  const c = document.createElement('canvas'); c.width = w; c.height = hh; const g = c.getContext('2d');
+  g.fillStyle = bg; g.fillRect(0, 0, w, hh); g.strokeStyle = '#0d1117'; g.lineWidth = 6; g.strokeRect(3, 3, w - 6, hh - 6);
+  g.fillStyle = fg; g.textAlign = 'center'; g.textBaseline = 'middle'; let fs2 = Math.floor(hh * 0.5); g.font = 'bold ' + fs2 + 'px monospace';
+  while (g.measureText(text).width > w - 20 && fs2 > 10) { fs2 -= 2; g.font = 'bold ' + fs2 + 'px monospace'; }
+  g.fillText(text, w / 2, hh / 2 + 2); const t = new THREE.CanvasTexture(c); t.magFilter = THREE.NearestFilter; return new THREE.MeshBasicMaterial({ map: t });
+}
+function buildWorld() {
+  const G = WORLD.group = new THREE.Group(); G.userData.dyn = true; scene.add(G);
+  const add = (w, hh, d, mat, x, y, z) => { const m = new THREE.Mesh(new THREE.BoxGeometry(w, hh, d), mat); m.position.set(x, y, z); m.castShadow = hh > 0.3; m.receiveShadow = true; G.add(m); return m; };
+  const tile = (g, sx, sy, sz, t) => { const uv = g.attributes.uv; for (let f = 0; f < 6; f++) { const [su, sv] = f < 2 ? [sz, sy] : f < 4 ? [sx, sz] : [sx, sy]; for (let k = 0; k < 4; k++) { const i = f * 4 + k; uv.setXY(i, uv.getX(i) * su / t, uv.getY(i) * sv / t); } } return g; };
+  const asphalt = pixelMat(['#3a3f46', '#363b42', '#40454c', '#33383f'], 1, 1); asphalt.map.repeat.set(90, 90);
+  const pave = pixelMat(['#9aa0a8', '#8f959e', '#a3a9b1', '#878d96'], 1, 1);
+  const grassM = pixelMat(['#5fb33f', '#68bd46', '#57a838', '#6cc24b'], 1, 1);
+  const white = M(0xf4f4f4), dark = M(0x15181e), iron = M(0x2b313b), wood = M(0x8a5a32), leafM = M(0x3f8f2c), trunkM = M(0x6d4828), lampM = new THREE.MeshBasicMaterial({ color: 0xfff1b8 });
+  const winTex = pixelTex(16, 16, (x, y) => (x % 8 >= 2 && x % 8 <= 5 && y % 8 >= 2 && y % 8 <= 5) ? (Math.random() < 0.3 ? '#ffe9a8' : '#6b8fb3') : '#ffffff');
+  const facades = [0xc9724a, 0xd9c4a0, 0x8fa3b8, 0xb85a5a, 0x9ab87a, 0xe0d070].map(c => new THREE.MeshLambertMaterial({ color: c, map: winTex }));
+  const roofM = M(0x5a6270);
+  const ground = new THREE.Mesh(new THREE.PlaneGeometry(240, 240), asphalt); ground.rotation.x = -Math.PI / 2; ground.position.set(WX, 0.005, WZ); ground.receiveShadow = true; G.add(ground);
+  const tree = (x, z) => { add(0.5, 2.6, 0.5, trunkM, x, 1.3, z); for (const [dx, dy, dz] of [[0, 3, 0], [0.9, 2.6, 0], [-0.9, 2.6, 0], [0, 2.6, 0.9], [0, 2.6, -0.9], [0, 3.9, 0]]) add(1.4, 1.4, 1.4, leafM, x + dx, dy, z + dz); worldSolid(x - 0.35, z - 0.35, x + 0.35, z + 0.35, 3); };
+  const lamp = (x, z) => { add(0.16, 4, 0.16, iron, x, 2, z); add(0.6, 0.14, 0.6, iron, x, 4.05, z); add(0.4, 0.3, 0.4, lampM, x, 3.85, z); };
+  const bench = (x, z, yaw) => { const b = new THREE.Group(); b.position.set(x, 0.12, z); b.rotation.y = yaw; G.add(b); const m1 = new THREE.Mesh(new THREE.BoxGeometry(1.6, 0.08, 0.45), wood); m1.position.y = 0.45; b.add(m1); const m2 = new THREE.Mesh(new THREE.BoxGeometry(1.6, 0.4, 0.06), wood); m2.position.set(0, 0.72, 0.22); b.add(m2); };
+  const S = BLK - ROADW;
+  const LAYOUT = [['bld', 'bld', 'court2', 'bld', 'bld'], ['bld', 'shops', 'bld', 'train', 'bld'], ['bld', 'court1', 'plaza', 'court0', 'bld'], ['bld', 'park', 'gate', 'park', 'bld'], ['bld', 'bld', 'bld', 'bld', 'bld']];
+  for (let bz = -2; bz <= 2; bz++) for (let bx = -2; bx <= 2; bx++) {
+    const cx = WX + bx * BLK, cz = WZ + bz * BLK, kind = LAYOUT[bz + 2][bx + 2];
+    add(S, 0.12, S, kind === 'park' ? grassM : pave, cx, 0.06, cz).castShadow = false;
+    for (const [dx, dz] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) lamp(cx + dx * (S / 2 - 0.6), cz + dz * (S / 2 - 0.6));
+    if (kind === 'bld') {                                                           // four buildings per block, each its own height and colour
+      for (const [dx, dz] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) {
+        const w = rnd(9, 11.5), d = rnd(9, 11.5), hh = Math.round(rnd(7, 26) / 3) * 3, x = cx + dx * 6.6, z = cz + dz * 6.6;
+        const geo = tile(new THREE.BoxGeometry(w, hh, d), w, hh, d, 3), m = new THREE.Mesh(geo, pick(facades)); m.position.set(x, hh / 2 + 0.12, z); m.castShadow = true; m.receiveShadow = true; G.add(m);
+        add(w + 0.3, 0.3, d + 0.3, roofM, x, hh + 0.27, z); add(1.4, 2.2, 0.2, dark, x, 1.22, z + d / 2 + 0.05);
+        worldSolid(x - w / 2, z - d / 2, x + w / 2, z + d / 2, hh);
+      }
+    } else if (kind === 'plaza') {                                                   // the town square: fountain, giant ball statue, benches, trees
+      for (let a = 0; a < 16; a++) { const t = a / 16 * Math.PI * 2; add(1.2, 0.6, 0.5, M(0xb9bec6), cx + Math.cos(t) * 3.4, 0.4, cz - 5 + Math.sin(t) * 3.4).rotation.y = -t + Math.PI / 2; }
+      const fw = new THREE.Mesh(new THREE.CircleGeometry(3.2, 24), new THREE.MeshLambertMaterial({ color: 0x3aa0d8 })); fw.rotation.x = -Math.PI / 2; fw.position.set(cx, 0.5, cz - 5); G.add(fw);
+      worldSolid(cx - 3.6, cz - 8.6, cx + 3.6, cz - 1.4, 0.7);
+      add(2.4, 1.6, 2.4, M(0xb9bec6), cx + 8, 0.92, cz + 6); add(2.6, 2.6, 2.6, white, cx + 8, 3.0, cz + 6); add(2.62, 0.9, 0.9, dark, cx + 8, 3.2, cz + 6); worldSolid(cx + 6.8, cz + 4.8, cx + 9.2, cz + 7.2, 4.3);   // giant ball statue
+      for (const [x, z] of [[-10, -10], [10, -10], [-10, 10]]) tree(cx + x, cz + z);
+      for (const [x, z, y] of [[-6, 4, 0], [-6, -2, 0], [5, -10, Math.PI / 2]]) bench(cx + x, cz + z, y);
+    } else if (kind === 'park') {
+      for (let i = 0; i < 7; i++) tree(cx + rnd(-11, 11), cz + rnd(-11, 11));
+      bench(cx, cz + 9, 0); bench(cx - 6, cz - 9, Math.PI);
+    } else if (kind.startsWith('court')) {                                          // a caged street court with a local waiting for a challenger
+      const C = COURTS[+kind[5]], cw = 22, cd = 14;
+      add(cw, 0.06, cd, M(C.col), cx, 0.15, cz).castShadow = false;
+      for (const [w, d, x, z] of [[cw - 1, 0.12, 0, -cd / 2 + 0.5], [cw - 1, 0.12, 0, cd / 2 - 0.5], [0.12, cd - 1, -cw / 2 + 0.5, 0], [0.12, cd - 1, cw / 2 - 0.5, 0], [0.12, cd - 1, 0, 0]]) add(w, 0.02, d, white, cx + x, 0.19, cz + z).castShadow = false;
+      for (const s of [-1, 1]) { add(0.12, 1.4, 0.12, white, cx + s * (cw / 2 - 0.6), 0.85, cz - 1.5); add(0.12, 1.4, 0.12, white, cx + s * (cw / 2 - 0.6), 0.85, cz + 1.5); add(0.12, 0.12, 3.1, white, cx + s * (cw / 2 - 0.6), 1.55, cz); }   // mini goals
+      for (let x = -cw / 2; x <= cw / 2; x += 2) for (const z of [-cd / 2, cd / 2]) add(0.1, 3.2, 0.1, iron, cx + x, 1.72, cz + z);
+      for (let z = -cd / 2; z <= cd / 2; z += 2) for (const x of [-cw / 2, cw / 2]) add(0.1, 3.2, 0.1, iron, cx + x, 1.72, cz + z);
+      for (const z of [-cd / 2, cd / 2]) { add(cw, 0.08, 0.08, iron, cx, 3.3, cz + z); add(cw, 0.06, 0.06, iron, cx, 1.6, cz + z); }
+      for (const x of [-cw / 2, cw / 2]) { add(0.08, 0.08, cd, iron, cx + x, 3.3, cz); add(0.06, 0.06, cd, iron, cx + x, 1.6, cz); }
+      worldSolid(cx - cw / 2, cz - cd / 2 - 0.1, cx + cw / 2, cz - cd / 2 + 0.1, 3.3); worldSolid(cx - cw / 2 - 0.1, cz - cd / 2, cx - cw / 2 + 0.1, cz + cd / 2, 3.3); worldSolid(cx + cw / 2 - 0.1, cz - cd / 2, cx + cw / 2 + 0.1, cz + cd / 2, 3.3);
+      worldSolid(cx - cw / 2, cz + cd / 2 - 0.1, cx - 2, cz + cd / 2 + 0.1, 3.3); worldSolid(cx + 2, cz + cd / 2 - 0.1, cx + cw / 2, cz + cd / 2 + 0.1, 3.3);   // a gap in the near fence to walk in
+      const sign = new THREE.Mesh(new THREE.PlaneGeometry(6, 1.4), signTex(C.name + '  ' + '★'.repeat(C.stars) + '  1V1', '#ffcf2e', '#12151c')); sign.position.set(cx, 4.3, cz + cd / 2); G.add(sign);
+      const loc = stadium.person(0x15181e, 0x2d3340, 'stand', G, cx + 3, cz, -Math.PI / 2, 60 + C.stars); loc.g.userData.dyn = true;
+      WORLD.jugglers.push({ p: loc, ball: add(0.3, 0.3, 0.3, white, cx + 3, 1, cz + 0.4), x: cx + 3, z: cz + 0.4, ph: C.stars });
+      WORLD.spots.push({ x: cx + 3, z: cz, r: 3.2, label: 'E: STREET 1V1 vs ' + C.name + ' ' + '★'.repeat(C.stars), act: () => startStreetMatch(C) });
+    } else if (kind === 'gate') {                                                     // the way to the stadium
+      for (const s of [-1, 1]) { add(1.6, 7, 1.6, M(0x8a929c), cx + s * 5, 3.62, cz); worldSolid(cx + s * 5 - 0.8, cz - 0.8, cx + s * 5 + 0.8, cz + 0.8, 7); }
+      add(12, 1.4, 1.8, M(0x5a6270), cx, 7.8, cz);
+      const s1 = new THREE.Mesh(new THREE.PlaneGeometry(10, 1.2), signTex('STADIUM · WORLD TOUR', '#e2231a', '#ffffff', 512, 64)); s1.position.set(cx, 7.8, cz + 0.92); G.add(s1);
+      const portal = new THREE.Mesh(new THREE.PlaneGeometry(8.4, 6.2), new THREE.MeshBasicMaterial({ color: 0x8fd3ff, transparent: true, opacity: 0.35, side: THREE.DoubleSide })); portal.position.set(cx, 3.2, cz); portal.userData.dyn = true; G.add(portal); WORLD.portal = portal;
+      WORLD.spots.push({ x: cx, z: cz + 1.5, r: 4.2, label: 'E: ENTER THE STADIUM (WORLD TOUR)', act: () => { leaveWorld(); toMenu(); $('playBtn').click(); } });
+    } else if (kind === 'train') {
+      for (let i = 0; i < 8; i++) add(0.4, 0.5, 0.4, M(0xff7a1a), cx - 8 + i * 2.2, 0.38, cz - 3 + (i % 2) * 2.4);
+      for (const s of [-1.6, 1.6]) add(0.15, 2, 0.15, white, cx + 9, 1.12, cz + s); add(0.15, 0.15, 3.35, white, cx + 9, 2.1, cz);
+      const s2 = new THREE.Mesh(new THREE.PlaneGeometry(7, 1.4), signTex('TRAINING GROUND', '#e8732a', '#ffffff')); s2.position.set(cx, 3.2, cz + 6); G.add(s2);
+      for (const s of [-3, 3]) add(0.16, 3.2, 0.16, iron, cx + s, 1.6, cz + 6);
+      WORLD.spots.push({ x: cx, z: cz + 7, r: 3.5, label: 'E: TRAINING ARENA', act: () => { leaveWorld(); toMenu(); startTraining(); } });
+    } else if (kind === 'shops') {
+      for (const [dx, name, col, act] of [[-6, 'SKILL SHOP', '#a07ae8', () => { leaveWorld(); toMenu(); openSkills(); }], [6, 'CARD SHOP', '#c9971c', () => { leaveWorld(); toMenu(); $('utBtn').click(); }]]) {
+        const kx = cx + dx;
+        add(7, 4, 6, M(0xe9e4da), kx, 2.12, cz - 2); add(7.6, 0.3, 6.6, roofM, kx, 4.27, cz - 2); worldSolid(kx - 3.5, cz - 5, kx + 3.5, cz + 1, 4);
+        for (let i = 0; i < 6; i++) add(1.2, 0.1, 1.6, M(i % 2 ? 0xffffff : parseInt(col.slice(1), 16)), kx - 3 + i * 1.2, 3.4, cz + 1.6);   // striped awning
+        add(2, 2.6, 0.2, dark, kx, 1.42, cz + 1.05);
+        const sg = new THREE.Mesh(new THREE.PlaneGeometry(6, 1.2), signTex(name, col, '#ffffff')); sg.position.set(kx, 4.9, cz + 1.02); G.add(sg);
+        WORLD.spots.push({ x: kx, z: cz + 2.5, r: 2.8, label: 'E: ' + name, act });
+      }
+    }
+  }
+  // road markings
+  for (let i = -2; i <= 1; i++) for (let k = -60; k <= 60; k += 4) { add(0.25, 0.02, 1.6, white, WX + (i + 0.5) * BLK, 0.02, WZ + k).castShadow = false; add(1.6, 0.02, 0.25, white, WX + k, 0.02, WZ + (i + 0.5) * BLK).castShadow = false; }
+  // outer wall of trees / buildings so you can't wander into the void
+  for (const s of [-1, 1]) { worldSolid(WX - 95, WZ + s * 92, WX + 95, WZ + s * 96, 6); worldSolid(WX + s * 92, WZ - 95, WX + s * 96, WZ + 95, 6); }
+  for (let k = -90; k <= 90; k += 6) for (const s of [-1, 1]) { tree(WX + k, WZ + s * 94); tree(WX + s * 94, WZ + k); }
+  // coins to collect (one instanced mesh, spinning)
+  const coinM = new THREE.MeshLambertMaterial({ color: 0xffcf2e, emissive: 0x6b4a00 });
+  WORLD.coins = new THREE.InstancedMesh(new THREE.BoxGeometry(0.7, 0.7, 0.14), coinM, 28); WORLD.coins.userData.dyn = true; G.add(WORLD.coins);
+  for (let i = 0; i < 28; i++) WORLD.coinPos.push(freeSpot());
+  // townspeople strolling the pavements, a few doing keepy-ups in the square
+  const shirts = [0xe2231a, 0x2d6fe0, 0x2fa84a, 0xffcf2e, 0xa07ae8, 0xf4f4f4, 0xe8732a, 0x8fd3ff];
+  for (let i = 0; i < 8; i++) {
+    const bx = (i % 5) - 2, bz = Math.floor(i / 2) % 5 - 2, cx = WX + bx * BLK, cz = WZ + bz * BLK, e = S / 2 + 1.6;
+    const pts = [[cx - e, cz - e], [cx + e, cz - e], [cx + e, cz + e], [cx - e, cz + e]];
+    const p = stadium.person(shirts[i], 0x3a4150, 'stand', G, pts[0][0], pts[0][1], 0, 70 + i); p.g.userData.dyn = true;
+    WORLD.npcs.push({ p, pts, k: i % 4, u: Math.random(), sp: 1 + Math.random() * 0.6, dir: i % 2 ? 1 : -1 });
+  }
+  for (let i = 0; i < 3; i++) { const x = WX - 4 + i * 4, z = WZ + 8; const p = stadium.person(shirts[(i + 3) % 8], 0x2d3340, 'stand', G, x, z, -Math.PI / 2, 80 + i); p.g.userData.dyn = true; WORLD.jugglers.push({ p, ball: add(0.3, 0.3, 0.3, white, x, 1, z + 0.4), x, z: z + 0.4, ph: i * 1.3 }); }
+  for (const j of WORLD.jugglers) j.ball.userData.dyn = true;              // these balls move every frame: keep them out of the merge
+  mergeGroup(G);
+  WORLD.built = true;
+}
+function freeSpot() { for (let n = 0; n < 200; n++) { const x = WX + rnd(-86, 86), z = WZ + rnd(-86, 86); if (!WORLD.solids.some(s => x > s.x0 - 1 && x < s.x1 + 1 && z > s.z0 - 1 && z < s.z1 + 1)) return [x, z]; } return [WX, WZ + 20]; }
+function mergeGroup(G) {                     // bake the town's static boxes into a few meshes per material (like optimizeScene, but inside one group)
+  G.updateMatrixWorld(true);
+  const groups = new Map(), v = new THREE.Vector3(), nm = new THREE.Matrix3();
+  G.traverse(o => { if (!o.isMesh || o.isInstancedMesh || Array.isArray(o.material)) return; for (let a = o.parent; a && a !== G; a = a.parent) if (a.userData.dyn) return; if (o.userData.dyn) return;
+    const key = o.material.uuid + '|' + (o.castShadow ? 1 : 0); if (!groups.has(key)) groups.set(key, []); groups.get(key).push(o); });
+  for (const list of groups.values()) {
+    if (list.length < 2) continue;
+    const names = ['position', 'normal', 'uv'].filter(n => list.every(o => o.geometry.attributes[n]));
+    let vc = 0, ic = 0; for (const o of list) { vc += o.geometry.attributes.position.count; ic += o.geometry.index ? o.geometry.index.count : o.geometry.attributes.position.count; }
+    const out = {}; for (const n of names) out[n] = new Float32Array(vc * list[0].geometry.attributes[n].itemSize);
+    const idx = new Uint32Array(ic); let vo = 0, io = 0;
+    for (const o of list) {
+      const g = o.geometry, m = o.matrixWorld, c = g.attributes.position.count; nm.getNormalMatrix(m);
+      for (const n of names) { const at = g.attributes[n], s = at.itemSize, dst = out[n]; for (let i = 0; i < c; i++) { if (n === 'position') { v.fromBufferAttribute(at, i).applyMatrix4(m); dst.set([v.x, v.y, v.z], (vo + i) * 3); } else if (n === 'normal') { v.fromBufferAttribute(at, i).applyMatrix3(nm).normalize(); dst.set([v.x, v.y, v.z], (vo + i) * 3); } else for (let k = 0; k < s; k++) dst[(vo + i) * s + k] = at.array[i * s + k]; } }
+      if (g.index) for (let i = 0; i < g.index.count; i++) idx[io++] = g.index.array[i] + vo; else for (let i = 0; i < c; i++) idx[io++] = vo + i;
+      vo += c; o.parent.remove(o);
+    }
+    const geo = new THREE.BufferGeometry(); for (const n of names) geo.setAttribute(n, new THREE.BufferAttribute(out[n], list[0].geometry.attributes[n].itemSize)); geo.setIndex(new THREE.BufferAttribute(idx, 1)); geo.computeBoundingSphere();
+    const mesh = new THREE.Mesh(geo, list[0].material); mesh.castShadow = list[0].castShadow; mesh.receiveShadow = true; G.add(mesh);
+  }
+}
+function enterWorld() {
+  if (NET.role) return;
+  stopReel(); if (watchMode) stopWatch(); if (trainingMode) stopTraining();
+  if (WORLD.saved) { Object.assign(opts, WORLD.saved); WORLD.saved = null; }
+  worldMatch = null;
+  if (!WORLD.built) buildWorld();
+  ['menu', 'end', 'pause', 'hud', 'countries'].forEach(id => { const e = $(id); if (e) e.classList.add('hidden'); }); paused = false;
+  $('worldHud').classList.remove('hidden'); $('whHelp').textContent = 'WASD MOVE · SHIFT SPRINT · HOLD K KICK · J PASS · E USE · ESC MENU';
+  initAudio();
+  // daylight, and hide the stadium while we're in town
+  const keep = new Set([WORLD.group, ballMesh, ballShadow, marker, P.R7.root, P.R7.blob, sun, hemiLight, camera]);
+  WORLD.hidden = []; for (const o of scene.children) if (!keep.has(o) && o.visible && !o.isLight) { WORLD.hidden.push(o); o.visible = false; }
+  WORLD.group.visible = true;
+  WORLD.light = { bg: scene.background.getHex(), fog: [scene.fog.color.getHex(), scene.fog.near, scene.fog.far], hemi: [hemiLight.color.getHex(), hemiLight.groundColor.getHex(), hemiLight.intensity], sun: [sun.color.getHex(), sun.intensity] };
+  scene.background.setHex(0x8cc8f2); scene.fog.color.setHex(0x8cc8f2); scene.fog.near = 70; scene.fog.far = 230;
+  hemiLight.color.setHex(0xdff1ff); hemiLight.groundColor.setHex(0x5b6a5a); hemiLight.intensity = 0.8; sun.color.setHex(0xfff4e0); sun.intensity = 0.9;
+  // you + the ball, in the town square
+  const me = P.R7; owner = null; held = null; cpuRed = false; user = me; state = 'world'; stateT = 0;
+  me.root.visible = true; me.act = null; me.down = 0; me.charge = 0; me.x = WX; me.z = WZ + 4; me.vx = me.vz = 0; me.yaw = -Math.PI / 2; me._ox = null;
+  ball.x = WX + 0.6; ball.y = R; ball.z = WZ + 3; ball.vx = ball.vy = ball.vz = 0; WORLD.kickCd = 0;
+  cam.p.set(me.x, 9.5, me.z + 12); cam.t.set(me.x, 1, me.z - 3); cam.seg = -1;          // snap the camera to town (don't fly 1.3 km through buildings)
+  toast('WELCOME TO BLOCK TOWN', 2);
+}
+function leaveWorld() {
+  if (!WORLD.built || !WORLD.group.visible) return;
+  WORLD.group.visible = false; $('worldHud').classList.add('hidden');
+  for (const o of WORLD.hidden) o.visible = true; WORLD.hidden = [];
+  const L = WORLD.light; if (L) { scene.background.setHex(L.bg); scene.fog.color.setHex(L.fog[0]); scene.fog.near = L.fog[1]; scene.fog.far = L.fog[2]; hemiLight.color.setHex(L.hemi[0]); hemiLight.groundColor.setHex(L.hemi[1]); hemiLight.intensity = L.hemi[2]; sun.color.setHex(L.sun[0]); sun.intensity = L.sun[1]; }
+  sun.position.set(...THEME.sunPos); sun.target.position.set(0, 0, 0); sun.target.updateMatrix(); sun.target.updateMatrixWorld();
+  if (state === 'world') state = 'menu';
+}
+function startStreetMatch(C) {
+  WORLD.saved = { mode: opts.mode, len: opts.len, diff: opts.diff };
+  opts.mode = '1v1'; opts.len = 90; opts.diff = C.diff; worldMatch = C;
+  leaveWorld(); country = null; myCountry = null; utMode = false;
+  startMatch(); toast('STREET 1V1 vs ' + C.name + ' — FIRST TO SCORE THE MOST IN 90s', 2.4);
+}
+function worldCollide(o, r) {                // push a circle out of the town's solids
+  for (const s of WORLD.solids) {
+    if (o.y != null && o.y > s.h + r) continue;
+    const nx = clamp(o.x, s.x0, s.x1), nz = clamp(o.z, s.z0, s.z1), dx = o.x - nx, dz = o.z - nz, d = hyp(dx, dz);
+    if (d >= r) continue;
+    if (d > 1e-4) { o.x = nx + dx / d * r; o.z = nz + dz / d * r; o.hit = [dx / d, dz / d]; }
+    else { const pl = [o.x - s.x0, s.x1 - o.x, o.z - s.z0, s.z1 - o.z], k = pl.indexOf(Math.min(...pl)); if (k === 0) { o.x = s.x0 - r; o.hit = [-1, 0]; } else if (k === 1) { o.x = s.x1 + r; o.hit = [1, 0]; } else if (k === 2) { o.z = s.z0 - r; o.hit = [0, -1]; } else { o.z = s.z1 + r; o.hit = [0, 1]; } }
+  }
+}
+function worldStep(dt) {
+  stateT += dt;
+  const inp = readInput(); lastInp = inp; const me = P.R7;
+  // walk / sprint (the camera looks north, so up = north)
+  let mx = inp.mx, mz = inp.mz; const m = hyp(mx, mz); if (m > 1) { mx /= m; mz /= m; }
+  const top = (inp.sprint ? 7.4 : 5.0) * (me.charge > 0 ? 0.7 : 1), acc = 28 * dt;
+  let dvx = mx * top - me.vx, dvz = mz * top - me.vz; const dl = hyp(dvx, dvz); if (dl > acc) { dvx *= acc / dl; dvz *= acc / dl; }
+  me.vx += dvx; me.vz += dvz; const pos = { x: me.x + me.vx * dt, z: me.z + me.vz * dt }; worldCollide(pos, 0.42); me.x = pos.x; me.z = pos.z;
+  if (hyp(me.vx, me.vz) > 0.6) me.yaw += wrapA(Math.atan2(me.vz, me.vx) - me.yaw) * Math.min(1, dt * 12);
+  // the ball: dribble it when it's at your feet, hold K to charge a kick, J for a pass
+  const B = ball, fx = Math.cos(me.yaw), fz = Math.sin(me.yaw);
+  WORLD.kickCd -= dt;
+  const dBall = hyp(B.x - me.x, B.z - me.z), bs = hyp(B.vx, B.vz);
+  const dribbling = WORLD.kickCd <= 0 && dBall < 1.4 && B.y < 0.8 && bs < 9;
+  if (inp.shoot && dribbling) me.charge = Math.min(1.15, (me.charge || 0) + dt / 0.9);
+  if ((inp.shootUp && me.charge > 0 && dribbling) || (inp.passDown && dribbling)) {
+    const c = inp.passDown ? 0.25 : me.charge, sp = 8 + c * 18; me.charge = 0;
+    B.vx = fx * sp + me.vx * 0.3; B.vz = fz * sp + me.vz * 0.3; B.vy = inp.passDown ? 0.6 : 1.5 + c * 6.5; WORLD.kickCd = 0.45; SFX.kick(Math.min(1.2, c + 0.4)); setAct(me, 'kick', 0.42);
+  } else if (dribbling) {                                                    // keep it just ahead of your boots
+    const tx = me.x + fx * 0.6, tz = me.z + fz * 0.6; B.vx += ((tx - B.x) * 10 + me.vx - B.vx) * Math.min(1, dt * 10); B.vz += ((tz - B.z) * 10 + me.vz - B.vz) * Math.min(1, dt * 10);
+  }
+  if (!inp.shoot && !(inp.shootUp)) { if (me.charge > 0 && !dribbling) me.charge = 0; }
+  B.vy -= G * dt; B.x += B.vx * dt; B.y += B.vy * dt; B.z += B.vz * dt;
+  if (B.y < R) { B.y = R; if (B.vy < -1.2) { B.vy = -B.vy * 0.5; SFX.tap(Math.min(0.5, -B.vy / 12)); } else B.vy = 0; const f = Math.exp(-FRIC * dt); B.vx *= f; B.vz *= f; }
+  const bp = { x: B.x, z: B.z, y: B.y }; worldCollide(bp, R); if (bp.hit) { const [nx, nz] = bp.hit, vn = B.vx * nx + B.vz * nz; if (vn < 0) { B.vx -= 1.6 * vn * nx; B.vz -= 1.6 * vn * nz; if (vn < -4) SFX.thud(Math.min(0.7, -vn / 18)); } } B.x = bp.x; B.z = bp.z;
+  const vh = hyp(B.vx, B.vz); if (vh > 0.01) { const ax = new THREE.Vector3(B.vz / vh, 0, -B.vx / vh); B.q.premultiply(new THREE.Quaternion().setFromAxisAngle(ax, vh * dt / R)); }
+  if (dBall > 40) { B.x = me.x + fx; B.z = me.z + fz; B.y = R; B.vx = B.vz = B.vy = 0; }  // lost it? it comes back to you
+  // coins
+  const t = performance.now() / 1000, o3 = new THREE.Object3D();
+  WORLD.coinPos.forEach((cp, i) => {
+    if (cp[2] > t) { o3.position.set(cp[0], -50, cp[1]); } else {
+      if (hyp(me.x - cp[0], me.z - cp[1]) < 1.2) { loadClub(); club.coins += 10; saveClub(); SFX.tap(0.6); toast('+10 COINS', 0.6); cp[2] = t + 40; const n = freeSpot(); cp[0] = n[0]; cp[1] = n[1]; }
+      o3.position.set(cp[0], 0.9 + Math.sin(t * 3 + i) * 0.15, cp[1]); o3.rotation.set(0, t * 2.5 + i, 0);
+    }
+    o3.updateMatrix(); WORLD.coins.setMatrixAt(i, o3.matrix);
+  });
+  WORLD.coins.instanceMatrix.needsUpdate = true;
+  // townspeople
+  for (const n of WORLD.npcs) {
+    const a = n.pts[n.k], b = n.pts[(n.k + (n.dir > 0 ? 1 : 3)) % 4], L = hyp(b[0] - a[0], b[1] - a[1]);
+    n.u += n.sp * dt / L; if (n.u >= 1) { n.u = 0; n.k = (n.k + (n.dir > 0 ? 1 : 3)) % 4; continue; }
+    const x = a[0] + (b[0] - a[0]) * n.u, z = a[1] + (b[1] - a[1]) * n.u, yaw = Math.atan2(b[1] - a[1], b[0] - a[0]), st = t * 6.5 + n.u * 9;
+    n.p.g.position.set(x, 0.12 + Math.abs(Math.sin(st)) * 0.04, z); n.p.g.rotation.y = -yaw; n.p.arms[0].rotation.z = Math.sin(st) * 0.45; n.p.arms[1].rotation.z = -Math.sin(st) * 0.45;
+  }
+  for (const j of WORLD.jugglers) { const u = (t * 1.6 + j.ph) % 1; j.ball.position.set(j.x, 0.35 + 4 * u * (1 - u) * 1.3, j.z); j.ball.rotation.x = t * 6; j.p.head.rotation.z = 0.2 + u * 0.2; }
+  if (WORLD.portal) WORLD.portal.material.opacity = 0.25 + 0.15 * Math.sin(t * 3);
+  // nearby places you can use
+  let near = null, nd = 1e9; for (const s of WORLD.spots) { const d = hyp(me.x - s.x, me.z - s.z); if (d < s.r && d < nd) { nd = d; near = s; } }
+  if (near !== WORLD.near) { WORLD.near = near; const el = $('whPrompt'); el.textContent = near ? (TOUCH ? near.label.replace(/^E:/, 'TAP SKILL:') : near.label) : ''; el.classList.toggle('show', !!near); }
+  if (near && inp.skillDown) { near.act(); return; }
+  loadClub(); const top2 = 'BLOCK TOWN · ' + club.coins.toLocaleString() + ' COINS'; if ($('whTop').textContent !== top2) $('whTop').textContent = top2;
+  // keep the sun's shadows around you
+  sun.position.set(me.x + 18, 40, me.z + 26); sun.target.position.set(me.x, 0, me.z); sun.target.updateMatrix(); sun.target.updateMatrixWorld();
 }
 function optimizeScene() {
   scene.updateMatrixWorld(true);
@@ -5265,6 +5517,7 @@ window.__bb = {
     for (const [k, list] of Object.entries(sets)) { if (k === "shadows") { renderer.shadowMap.enabled = false; scene.traverse(o => { if (o.material) o.material.needsUpdate = true; }); res.noShadows = meas(); renderer.shadowMap.enabled = true; scene.traverse(o => { if (o.material) o.material.needsUpdate = true; }); continue; } const vis = list.map(o => o.visible); list.forEach(o => o.visible = false); res["no_" + k] = meas(); list.forEach((o, i) => o.visible = vis[i]); }
     return res; },
   perf(n = 60) { const t0 = performance.now(); for (let i = 0; i < n; i++) render(1 / 60); const ms = (performance.now() - t0) / n; let objs = 0, meshes = 0, shadow = 0; scene.traverse(o => { objs++; if (o.isMesh) { meshes++; if (o.castShadow) shadow++; } }); return { msPerFrame: +ms.toFixed(2), calls: renderer.info.render.calls, tris: renderer.info.render.triangles, objs, meshes, shadowCasters: shadow, pr: renderer.getPixelRatio() }; },
+  world: () => enterWorld(), get worldInfo() { return { state, me: [+P.R7.x.toFixed(1), +P.R7.z.toFixed(1)], ball: [+ball.x.toFixed(1), +ball.z.toFixed(1), +ball.y.toFixed(2)], near: WORLD.near && WORLD.near.label, coins: (loadClub(), club.coins), built: WORLD.built, meshes: WORLD.group ? WORLD.group.children.length : 0 }; }, worldGo: (x, z) => { P.R7.x = WX + x; P.R7.z = WZ + z; }, worldTick(n, input) { for (let i = 0; i < n; i++) { testInput = input || {}; if (state === 'world') worldStep(DT); } testInput = null; },
   get shotCamT() { return shotCam.t; },
   get camLook() { return [+cam.t.x.toFixed(1), +cam.t.z.toFixed(1)]; },
   fakeHost(on) { NET.role = on ? 'host' : null; if (!on) { LOCAL.auto = false; NET.auto = false; } }, autoBtn() { $('autoPlay').click(); return { net: NET.auto, local: LOCAL.auto, player: LOCAL.player && LOCAL.player.id, tag: $('autoTag').textContent }; },
