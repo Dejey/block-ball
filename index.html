@@ -4333,7 +4333,7 @@ function hostConn(conn) {
     } else if (d.t === 'wpos') {                                                  // a friend's spot in town (name/team come from the host, not the sender)
       const hm = humans.find(q => q.key === conn.peer); if (!hm || !Array.isArray(d.p)) return;
       const p = d.p.slice(0, 11).map((v, i) => (i > 2 && i < 8) || i > 8 ? clamp(+v || 0, -1e4, 1e4) : v); p[0] = hm.key; p[1] = hm.name; p[2] = hm.team;
-      p[11] = Array.isArray(d.p[11]) ? d.p[11].slice(0, 10).map(v => clamp(+v | 0, 0, 0xffffff)) : 0;
+      p[11] = Array.isArray(d.p[11]) ? d.p[11].slice(0, 11).map(v => clamp(+v | 0, 0, 0xffffff)) : 0;
       if (typeof d.p[12] === 'string' && d.p[12].length < 6000) (WORLD.netDraw || (WORLD.netDraw = {}))[hm.key] = d.p[12];
       (WORLD.netPos || (WORLD.netPos = {}))[hm.key] = p;
     } else if (d.t === 'chat') {
@@ -5777,10 +5777,10 @@ const LOOK_OPTS = {
   shoes: [0xf4f4f4, 0x1d1f24, 0xd8302a, 0x3b6fb6, 0xffcf2e, 0x2fa84a],
   hatC: [0x1d1f24, 0xf4f4f4, 0xd8302a, 0x3b6fb6, 0x2fa84a, 0xffcf2e, 0x8a5bd6, 0xe8732a]
 };
-const LOOK_STYLES = { top: ['T-SHIRT', 'HOODIE', 'TANK TOP', 'NONE'], bot: ['JEANS', 'SHORTS', 'NONE'], feet: ['SHOES', 'BAREFOOT'], hat: ['NONE', 'CAP', 'BEANIE', 'BUCKET HAT'] };
-const LOOK_DEF = { skin: 0xe0ac69, hair: 0x3b2414, top: 0, topC: 0x3b6fb6, bot: 0, botC: 0x2f4a72, shoes: 0xf4f4f4, hat: 0, hatC: 0x1d1f24, feet: 0 };
-const LOOK_FIELDS = ['skin', 'hair', 'top', 'topC', 'bot', 'botC', 'shoes', 'hat', 'hatC', 'feet'];
-const LOOK_ROWS = [['skin', 'SKIN'], ['hair', 'HAIR'], ['top', 'TOP'], ['topC', 'TOP COLOUR'], ['bot', 'BOTTOMS'], ['botC', 'BOTTOMS COLOUR'], ['feet', 'FEET'], ['shoes', 'SHOE COLOUR'], ['hat', 'HAT'], ['hatC', 'HAT COLOUR']];
+const LOOK_STYLES = { top: ['T-SHIRT', 'HOODIE', 'TANK TOP', 'NONE'], bot: ['JEANS', 'SHORTS', 'NONE'], feet: ['SHOES', 'BAREFOOT'], hairS: ['HAIR', 'BALD'], hat: ['NONE', 'CAP', 'BEANIE', 'BUCKET HAT'] };
+const LOOK_DEF = { skin: 0xe0ac69, hair: 0x3b2414, top: 0, topC: 0x3b6fb6, bot: 0, botC: 0x2f4a72, shoes: 0xf4f4f4, hat: 0, hatC: 0x1d1f24, feet: 0, hairS: 0 };
+const LOOK_FIELDS = ['skin', 'hair', 'top', 'topC', 'bot', 'botC', 'shoes', 'hat', 'hatC', 'feet', 'hairS'];
+const LOOK_ROWS = [['skin', 'SKIN'], ['hairS', 'HAIR'], ['hair', 'HAIR COLOUR'], ['top', 'TOP'], ['topC', 'TOP COLOUR'], ['bot', 'BOTTOMS'], ['botC', 'BOTTOMS COLOUR'], ['feet', 'FEET'], ['shoes', 'SHOE COLOUR'], ['hat', 'HAT'], ['hatC', 'HAT COLOUR']];
 function loadLook() { try { const s = JSON.parse(localStorage.getItem(LOOK_KEY)); if (s && typeof s === 'object') return arrLook(lookArr(Object.assign({}, LOOK_DEF, s))); } catch (e) {} return null; }
 function myLook() { return WORLD.look || (WORLD.look = loadLook() || Object.assign({}, LOOK_DEF)); }
 function lookArr(L) { return LOOK_FIELDS.map(f => L[f] | 0); }
@@ -5792,16 +5792,16 @@ function wearLook(p, L) {
     const sp = p.spine.children; add(sp[0], 'top'); add(sp[1], 'waist'); add(sp[2], 'collar');
     for (const s of ['L', 'R']) { add(p.arm[s].children[0], 'sleeve'); add(p.elbow[s].children[0], 'forearm'); add(p.elbow[s].children[1], 'hand'); add(p.leg[s].children[0], 'thigh'); add(p.knee[s].children[0], 'shin'); add(p.knee[s].children[1], 'sock'); add(p.knee[s].children[2], 'shoe'); }
     const hc = p.head.children, skinM = hc[0].material, hairM = hc[1].material, noseM = hc[6] && hc[6].material;
-    const scan = o => o.traverse(m => { if (!m.isMesh || seen.has(m)) return; if (m.material === skinM) add(m, 'skin'); else if (m.material === hairM) add(m, 'hair'); else if (m.material === noseM) add(m, 'nose'); });
-    scan(p.head); for (const g of Object.values(p.face)) scan(g);
+    const scan = (o, hr) => o.traverse(m => { if (!m.isMesh || seen.has(m)) return; if (m.material === skinM) add(m, 'skin'); else if (m.material === hairM) add(m, hr); else if (m.material === noseM) add(m, 'nose'); });
+    for (const g of Object.values(p.face)) scan(g, 'brow'); scan(p.head, 'hair');
     p._worn = { parts, num: p.numMesh.visible, name: p.nameMesh.visible, ex: new THREE.Group(), hat: new THREE.Group() };
     p.spine.add(p._worn.ex); p.head.add(p._worn.hat);
   }
   const W = p._worn, dk = darken, white = 0xf4f4f4;
   const noTop = L.top === 3, noBot = L.bot === 2, bare = L.feet === 1;
   const col = { top: noTop ? L.skin : L.topC, sleeve: L.top >= 2 ? L.skin : L.topC, collar: noTop ? L.skin : L.top === 2 ? L.topC : dk(L.topC), forearm: L.top === 1 ? L.topC : L.skin, hand: L.skin,
-    waist: noBot ? L.skin : L.bot === 0 ? 0x3a2a1e : dk(L.botC), thigh: noBot ? L.skin : L.botC, shin: L.bot === 0 ? L.botC : L.skin, sock: L.bot === 0 ? L.botC : noBot || bare ? L.skin : white, shoe: bare ? L.skin : L.shoes, skin: L.skin, hair: L.hair, nose: dk(L.skin) };
-  for (const [m, role] of W.parts) m.material = M(col[role]);
+    waist: noBot ? L.skin : L.bot === 0 ? 0x3a2a1e : dk(L.botC), thigh: noBot ? L.skin : L.botC, shin: L.bot === 0 ? L.botC : L.skin, sock: L.bot === 0 ? L.botC : noBot || bare ? L.skin : white, shoe: bare ? L.skin : L.shoes, skin: L.skin, hair: L.hair, brow: L.hair, nose: dk(L.skin) };
+  for (const [m, role] of W.parts) { m.material = M(col[role]); if (role === 'hair') m.visible = L.hairS !== 1; }   // bald: the hair blocks go
   p.numMesh.visible = false; p.nameMesh.visible = false;
   for (const g of [W.ex, W.hat]) while (g.children.length) { const m = g.children.pop(); m.geometry.dispose(); }
   if (L.top === 1) { lookBox(0.14, 0.24, 0.42, dk(L.topC), -0.19, 0.64, 0, W.ex); for (const s of [-1, 1]) lookBox(0.02, 0.16, 0.03, white, 0.13, 0.58, s * 0.08, W.ex); lookBox(0.02, 0.16, 0.34, dk(L.topC), 0.128, 0.2, 0, W.ex); }   // hood, drawstrings, front pocket
@@ -5866,7 +5866,7 @@ function unwearLook(p) {
   const W = p._worn; if (!W) return;
   if (p.hideFace) setHideFace(p, false);
   if (W.decMeshes) { for (const m of W.decMeshes) { m.parent && m.parent.remove(m); m.geometry.dispose(); } for (const d of Object.values(W.dec)) { d.tx.dispose(); d.mat.dispose(); } }
-  for (const [m, , mat] of W.parts) m.material = mat;
+  for (const [m, role, mat] of W.parts) { m.material = mat; if (role === 'hair') m.visible = true; }
   p.numMesh.visible = W.num; p.nameMesh.visible = W.name;
   for (const g of [W.ex, W.hat]) { while (g.children.length) g.children.pop().geometry.dispose(); g.parent && g.parent.remove(g); }
   p._worn = null;
@@ -5928,7 +5928,7 @@ function dgDrawInit(el) {                          // the pixel drawing pad
       g.fillStyle = 'rgba(255,255,255,0.35)'; for (const x of [3, 4, 11, 12]) g.fillRect(x * cell, 7 * cell, cell, cell * 2);
       g.fillStyle = 'rgba(0,0,0,0.18)'; g.fillRect(7 * cell, 9 * cell, cell * 2, cell * 2); g.fillRect(6 * cell, 12 * cell, cell * 4, cell);
     }
-    if (id === 'head') { g.fillStyle = hx(L.hair); g.globalAlpha = 0.5; g.fillRect(0, 0, P2.w * cell, cell * 2); g.globalAlpha = 1; }
+    if (id === 'head' && L.hairS !== 1) { g.fillStyle = hx(L.hair); g.globalAlpha = 0.5; g.fillRect(0, 0, P2.w * cell, cell * 2); g.globalAlpha = 1; }
     if (id === 'pants') { g.fillStyle = 'rgba(0,0,0,0.5)'; g.fillRect(8 * cell - 1, 0, 2, P2.h * cell); }   // the gap between your legs
     for (let i = 0; i < a.length; i++) if (a[i] >= 0) { g.fillStyle = hx(a[i]); g.fillRect((i % P2.w) * cell, Math.floor(i / P2.w) * cell, cell, cell); }
     g.strokeStyle = 'rgba(0,0,0,0.12)'; g.lineWidth = 1; g.beginPath();
@@ -6017,7 +6017,7 @@ $('designer').addEventListener('click', e => {
   const t = e.target.closest('[data-f], button'); if (!t || !WORLD.designing || e.target.closest('.wheel') || e.target.closest('.drawer')) return;
   const L = myLook();
   if (t.dataset.f) { L[t.dataset.f] = +t.dataset.v; SFX.tap(0.4); }
-  else if (t.id === 'dgRand') { for (const f of LOOK_FIELDS) L[f] = LOOK_STYLES[f] ? Math.floor(Math.random() * LOOK_STYLES[f].length) : pick(LOOK_OPTS[f]); L.top = Math.floor(Math.random() * 3); L.bot = Math.floor(Math.random() * 2); L.feet = 0; if (Math.random() < 0.4) L.hat = 0; SFX.tap(0.6); }
+  else if (t.id === 'dgRand') { for (const f of LOOK_FIELDS) L[f] = LOOK_STYLES[f] ? Math.floor(Math.random() * LOOK_STYLES[f].length) : pick(LOOK_OPTS[f]); L.top = Math.floor(Math.random() * 3); L.bot = Math.floor(Math.random() * 2); L.feet = 0; L.hairS = Math.random() < 0.1 ? 1 : 0; if (Math.random() < 0.4) L.hat = 0; SFX.tap(0.6); }
   else if (t.id === 'dgSpin') { try { localStorage.setItem('blockball_dgspin', dgSpin() ? '0' : '1'); } catch (e2) {} SFX.tap(0.4); drawDesigner(); return; }
   else if (t.id === 'dgFront') { P.R7.yaw = WORLD.designing.yaw0; try { localStorage.setItem('blockball_dgspin', '0'); } catch (e2) {} SFX.tap(0.4); drawDesigner(); return; }
   else if (t.id === 'dgDone') { closeDesigner(true); return; }
