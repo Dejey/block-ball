@@ -2504,7 +2504,7 @@ addEventListener('keydown', e => {
   if (e.ctrlKey && state !== 'menu' && !reel && ['KeyA', 'KeyD', 'KeyS', 'KeyE', 'KeyQ', 'KeyJ', 'KeyK', 'KeyL', 'KeyP', 'KeyC', 'Space'].includes(e.code)) e.preventDefault();
   if (e.code === 'Escape' && state !== 'menu' && state !== 'fulltime' && !reel) togglePause();
   if (e.code === 'Enter' && !$('online').classList.contains('hidden') && document.activeElement === $('onCode')) $('onJoin').click();
-  if (e.code === 'KeyC') camMode = (camMode + 1) % 3;
+  if (e.code === 'KeyC' && state !== 'world') camMode = (camMode + 1) % 3;
   if (e.code === 'KeyP' && !watchMode && !reel && !['menu', 'fulltime'].includes(state)) setAuto(NET.role ? !NET.auto : !cpuRed);
 });
 addEventListener('keyup', e => { K[e.code] = false; });
@@ -2586,9 +2586,9 @@ if (TOUCH) {
     el.addEventListener('touchend', end, { passive: false }); el.addEventListener('touchcancel', end, { passive: false });
   };
   bind('tbShoot', () => T.shoot = true, () => T.shoot = false);
-  bind('tbPass', () => T.pass = true, () => T.pass = false);
-  bind('tbLob', () => { if (owner === user && user.role !== 'gk') T.through = true; else T.lob = true; }, () => { T.lob = false; T.through = false; });
-  bind('tbSkill', () => { if (owner === user) T.skill = true; else T.slide = true; }, () => { T.skill = false; T.slide = false; });
+  bind('tbPass', () => { if (state === 'world') T.jump = true; else T.pass = true; }, () => { T.pass = false; T.jump = false; });
+  bind('tbLob', () => { if (state === 'world') T.crouch = true; else if (owner === user && user.role !== 'gk') T.through = true; else T.lob = true; }, () => { T.lob = false; T.through = false; T.crouch = false; });
+  bind('tbSkill', () => { if (owner === user || state === 'world') T.skill = true; else T.slide = true; }, () => { T.skill = false; T.slide = false; });
   document.querySelectorAll('#tbTricks .tt').forEach(b => {
     b.addEventListener('touchstart', e => { e.preventDefault(); e.stopPropagation(); b.classList.add('down'); T.pick = +b.dataset.pick; }, { passive: false });
     const up = e => { e.preventDefault(); b.classList.remove('down'); T.pick = 0; };
@@ -2654,7 +2654,8 @@ function updateTouchUI() {
   const has = owner === user, keeper = user.role === 'gk' && (held === user || (sp && sp.taker === user && state === 'setpiece'));
   const taking = (state === 'setpiece' || state === 'kickoff') && sp && sp.taker === user;
   let L;
-  if (state === 'shootout' && so) L = so.taker === user ? ['SHOOT', '—', '—', '—'] : ['—', '—', '—', '—'];
+  if (state === 'world') L = ['KICK', 'JUMP', 'CROUCH', 'USE'];
+  else if (state === 'shootout' && so) L = so.taker === user ? ['SHOOT', '—', '—', '—'] : ['—', '—', '—', '—'];
   else if (keeper) L = ['KICK', 'THROW', 'LOB', '—'];
   else if (has || taking) L = ['SHOOT', 'PASS', 'THROUGH', 'SKILL'];
   else L = ['TACKLE', 'PRESS', 'PRESS', 'SLIDE'];
@@ -3836,6 +3837,19 @@ function computePose(p, dt) {
   if (p.expr === 'calling' && !a && held !== p) { const w = Math.sin(performance.now() / 90); Q.armR = 158 + 12 * w; Q.armRs = 18; Q.elbR = 10; }
   if (p.expr === 'sad' && !a) { Q.hp = 32; Q.lean = 12; Q.armL = Q.armR = 0; Q.armLs = Q.armRs = 2; }
   if (state === 'fulltime' && p.expr === 'joy' && !a && Math.random() < 0.01) setAct(p, 'jump', 0.9);
+  if (state === 'world' && !a) {
+    if (p.wCrouch) {                                        // squat low, knees bent, arms forward for balance; a slow duck-walk when moving
+      const s2 = Math.sin(p.runPh) * p.amp;
+      Q.y = -0.36 + 0.03 * Math.abs(Math.cos(p.runPh)) * p.amp; Q.lean = 24; Q.hp -= 18;
+      Q.legL = 62 + 20 * s2; Q.legR = 62 - 20 * s2; Q.kneeL = 105 - 15 * s2; Q.kneeR = 105 + 15 * s2;
+      Q.armL = 34 - 14 * s2; Q.armR = 34 + 14 * s2; Q.armLs = Q.armRs = 12; Q.elbL = Q.elbR = 48;
+    }
+    if (p.wJy > 0) {                                        // tuck the knees up in the air, arms up
+      const up = Math.min(1, p.wJy / 0.5);
+      Q.y += p.wJy; Q.legL = 30 * up + Q.legL * (1 - up); Q.legR = 18 * up + Q.legR * (1 - up); Q.kneeL = 70 * up; Q.kneeR = 45 * up;
+      Q.armL = Q.armR = 55 + 60 * up; Q.armLs = Q.armRs = 26; Q.elbL = Q.elbR = 25; Q.lean = 6;
+    }
+  }
   return blendPose(p, Q, dt);
 }
 // Smooth hand-offs: whenever a player switches animation (starts or ends a move, winds up a shot, picks the ball up...)
@@ -3843,7 +3857,7 @@ function computePose(p, dt) {
 const POSE_ANG = { yaw: 1, roll: 1, pitch: 1 }, FAST_ACTS = { kick: 1, poke: 1, volley: 1, header: 1, throw: 1 };
 function blendPose(p, Q, dt) {
   const live = p.act && p.actT >= (p.actP.delay || 0) ? p.act : '';
-  const key = live + (p.charge > 0 ? '|c' : '') + (held === p ? '|h' : '') + (p.expr === 'sad' && !p.act ? '|s' : '') + (p.gkCrouch ? '|k' : '');
+  const key = live + (p.charge > 0 ? '|c' : '') + (held === p ? '|h' : '') + (p.expr === 'sad' && !p.act ? '|s' : '') + (p.gkCrouch ? '|k' : '') + (state === 'world' && p.wCrouch ? '|cr' : '');
   const restarted = live && live === p.poseAct && p.actT < (p.poseActT || 0) - 1e-6;      // same move started again
   if ((key !== p.poseKey || restarted) && p.lastQ) {
     p.blendFrom = p.lastQ; p.blendT = 0;
@@ -4275,7 +4289,7 @@ function hostConn(conn) {
       // party leader picks the teams: players can't move themselves
     } else if (d.t === 'wpos') {                                                  // a friend's spot in town (name/team come from the host, not the sender)
       const hm = humans.find(q => q.key === conn.peer); if (!hm || !Array.isArray(d.p)) return;
-      const p = d.p.slice(0, 9).map((v, i) => i > 2 && i < 8 ? (+v || 0) : v); p[0] = hm.key; p[1] = hm.name; p[2] = hm.team;
+      const p = d.p.slice(0, 11).map((v, i) => (i > 2 && i < 8) || i > 8 ? clamp(+v || 0, -1e4, 1e4) : v); p[0] = hm.key; p[1] = hm.name; p[2] = hm.team;
       (WORLD.netPos || (WORLD.netPos = {}))[hm.key] = p;
     } else if (d.t === 'chat') {
       const hm = humans.find(q => q.key === conn.peer); if (!hm) return;
@@ -5435,7 +5449,7 @@ function buildWorld() {
     const bx = (i % 5) - 2, bz = Math.floor(i / 2) % 5 - 2, cx = WX + bx * BLK, cz = WZ + bz * BLK, e = S / 2 + 1.6;
     const pts = [[cx - e, cz - e], [cx + e, cz - e], [cx + e, cz + e], [cx - e, cz + e]];
     const p = stadium.person(shirts[i], 0x3a4150, 'stand', G, pts[0][0], pts[0][1], 0, 70 + i); p.g.userData.dyn = true;
-    WORLD.npcs.push({ p, pts, k: i % 4, u: Math.random(), sp: 1 + Math.random() * 0.6, dir: i % 2 ? 1 : -1 });
+    WORLD.npcs.push({ p, pts, k: i % 4, u: Math.random(), sp: 1.05 + Math.random() * 0.5, dir: i % 2 ? 1 : -1, ph: Math.random() * 6, yaw: null, stop: 0, idle: 0, wave: 0, waved: 0, seed: i * 1.7 });
   }
   for (const [ox, oz, yaw] of [[-8, 6, 0.6], [3, 11, 2.2], [-9, -9, -0.9], [10, -11, 3.6]]) {   // keepy-uppy kids dotted round the square, not in a queue
     const x = WX + ox, z = WZ + oz, p = stadium.person(shirts[(WORLD.jugglers.length + 3) % 8], 0x2d3340, 'stand', G, x, z, yaw, 80 + WORLD.jugglers.length); p.g.userData.dyn = true;
@@ -5552,7 +5566,7 @@ function worldNet(dt) {
   if (WORLD.netT >= 0.1) {
     WORLD.netT = 0;
     const me = P.R7, car = WORLD.driving, r = v => Math.round(v * 100) / 100;
-    const mine = [NET.myKey, NET.myName, LOCAL.team || NET.myTeam, r(me.x), r(me.z), r(car ? car.yaw : me.yaw), r(car ? Math.cos(car.yaw) * car.v : me.vx), r(car ? Math.sin(car.yaw) * car.v : me.vz), car ? 1 : 0];
+    const mine = [NET.myKey, NET.myName, LOCAL.team || NET.myTeam, r(me.x), r(me.z), r(car ? car.yaw : me.yaw), r(car ? Math.cos(car.yaw) * car.v : me.vx), r(car ? Math.sin(car.yaw) * car.v : me.vz), car ? 1 : 0, r(me.wJy || 0), me.wCrouch ? 1 : 0];
     if (NET.role === 'guest') { try { if (NET.hostConn && NET.hostConn.open) NET.hostConn.send({ t: 'wpos', p: mine }); } catch (e) {} }
     else {
       const pos = WORLD.netPos || (WORLD.netPos = {}); pos.host = mine;
@@ -5573,7 +5587,7 @@ function worldApplyList(list) {
       R2 = { rigId, rig, tag, car: null, tx: e[3], tz: e[4], tyaw: e[5] }; WREMOTE.set(e[0], R2);
       rig.x = e[3]; rig.z = e[4]; rig.act = null; rig.down = 0; rig.charge = 0; rig.root.visible = true; if (rig.root.parent !== scene) scene.add(rig.root);
     }
-    R2.tx = e[3]; R2.tz = e[4]; R2.tyaw = e[5]; R2.vx = e[6]; R2.vz = e[7]; R2.driving = !!e[8]; R2.seen = now;
+    R2.tx = e[3]; R2.tz = e[4]; R2.tyaw = e[5]; R2.vx = e[6]; R2.vz = e[7]; R2.driving = !!e[8]; R2.rig.wJy = clamp(+e[9] || 0, 0, 3); R2.rig.wCrouch = !!e[10]; R2.seen = now;
     const name = String(e[1] || 'FRIEND').slice(0, 12); if (R2.tag.textContent !== name) R2.tag.textContent = name;
     R2.tag.style.borderLeft = '3px solid ' + (e[2] === 'B' ? '#55a8ff' : '#ff5a4c');
   }
@@ -5652,7 +5666,7 @@ function enterWorld() {
   worldMatch = null;
   if (!WORLD.built) buildWorld();
   ['menu', 'end', 'pause', 'hud', 'countries'].forEach(id => { const e = $(id); if (e) e.classList.add('hidden'); }); paused = false;
-  $('worldHud').classList.remove('hidden'); $('whHelp').textContent = 'MOUSE LOOK · V FREE MOUSE · WASD MOVE · SHIFT SPRINT · F CAR · E USE · HOLD K KICK · J PASS · ESC MENU';
+  $('worldHud').classList.remove('hidden'); $('whHelp').textContent = 'MOUSE LOOK · V FREE MOUSE · WASD MOVE · SHIFT SPRINT · SPACE JUMP · C CROUCH · F CAR · E USE · HOLD K KICK · J PASS · ESC MENU';
   initAudio();
   // daylight, and hide the stadium while we're in town
   const keep = new Set([WORLD.group, ballMesh, ballShadow, marker, P.R7.root, P.R7.blob, sun, hemiLight, camera]);
@@ -5663,7 +5677,7 @@ function enterWorld() {
   hemiLight.color.setHex(0xdff1ff); hemiLight.groundColor.setHex(0x5b6a5a); hemiLight.intensity = 0.8; sun.color.setHex(0xfff4e0); sun.intensity = 0.9;
   // you + the ball, in the town square
   const me = P.R7; owner = null; held = null; cpuRed = false; user = me; state = 'world'; stateT = 0;
-  me.root.visible = true; me.act = null; me.down = 0; me.charge = 0; me.x = WX; me.z = WZ + 4; me.vx = me.vz = 0; me.yaw = -Math.PI / 2; me._ox = null;
+  me.root.visible = true; me.act = null; me.down = 0; me.charge = 0; me.x = WX; me.z = WZ + 4; me.vx = me.vz = 0; me.yaw = -Math.PI / 2; me._ox = null; me.wJy = 0; me.wJv = 0; me.wCrouch = false;
   WORLD.ballHome = [WX - 9, WZ + 10];                                          // the ball waits in the corner of the square — go and get it
   ball.x = WORLD.ballHome[0]; ball.y = R; ball.z = WORLD.ballHome[1]; ball.vx = ball.vy = ball.vz = 0; WORLD.kickCd = 0; WORLD.ballAway = 0;
   WORLD.inside = null; WORLD.camYaw = -Math.PI / 2; WORLD.camPitch = 0.38; WORLD.mouseT = 0; worldLock(true); WORLD.driving = null; WORLD.mission = null; WORLD.parcel.visible = false; WORLD.target.visible = false; $('whObj').classList.remove('show');
@@ -5711,22 +5725,30 @@ function worldStep(dt) {
   // walk / sprint, relative to the camera (GTA style: the camera swings round behind you)
   let mx = inp.mx, mz = inp.mz; const m = hyp(mx, mz); if (m > 1) { mx /= m; mz /= m; }
   const cy = WORLD.camYaw, cfx = Math.cos(cy), cfz = Math.sin(cy), wx = cfx * -mz + -cfz * mx, wz = cfz * -mz + cfx * mx;
+  // jump (Space) and crouch (C, toggles) — Space isn't a pass in town, that's J
+  const jKey = !!(K.Space || T.jump), cKey = !!(K.KeyC || T.crouch);
+  const jumpDown = jKey && !WORLD.jPrev, crouchDown = cKey && !WORLD.cPrev; WORLD.jPrev = jKey; WORLD.cPrev = cKey;
+  if (crouchDown && !(me.wJy > 0)) { me.wCrouch = !me.wCrouch; SFX.tap(0.25); }
+  if (jumpDown && !(me.wJy > 0)) { if (me.wCrouch) me.wCrouch = false; else { me.wJv = 6.4; me.wJy = 0.001; SFX.tap(0.35); } }
+  if (me.wJy > 0) { me.wJv -= 19 * dt; me.wJy += me.wJv * dt; if (me.wJy <= 0) { me.wJy = 0; me.wJv = 0; SFX.tap(0.3); } }
+  if (inp.sprint && me.wCrouch && hyp(inp.mx, inp.mz) > 0.3) me.wCrouch = false;                      // sprinting stands you back up
   WORLD.boostT = Math.max(0, (WORLD.boostT || 0) - dt);
-  const top = (inp.sprint ? 7.4 : 5.0) * (me.charge > 0 ? 0.7 : 1) * (WORLD.boostT > 0 ? 1.25 : 1), acc = 28 * dt;
+  const top = (me.wCrouch ? 2.2 : inp.sprint ? 7.4 : 5.0) * (me.wJy > 0 ? 0.9 : 1) * (me.charge > 0 ? 0.7 : 1) * (WORLD.boostT > 0 ? 1.25 : 1), acc = 28 * dt;
   let dvx = wx * top - me.vx, dvz = wz * top - me.vz; const dl = hyp(dvx, dvz); if (dl > acc) { dvx *= acc / dl; dvz *= acc / dl; }
   me.vx += dvx; me.vz += dvz; const pos = { x: me.x + me.vx * dt, z: me.z + me.vz * dt }; worldCollide(pos, 0.42); me.x = pos.x; me.z = pos.z;
   if (hyp(me.vx, me.vz) > 0.6) { me.yaw += wrapA(Math.atan2(me.vz, me.vx) - me.yaw) * Math.min(1, dt * 12); if (mz < 0.2 && !worldMouse()) WORLD.camYaw += wrapA(me.yaw - WORLD.camYaw) * Math.min(1, dt * 2.2); }
   // get in one of your cars
-  if (fKey || inp.skillDown) { const car = WORLD.cars.find(c => !c.traffic && hyp(c.x - me.x, c.z - me.z) < 3); if (car) { WORLD.driving = car; me.root.visible = false; if (me.blob) me.blob.visible = false; WORLD.camYaw = car.yaw; toast('W/S DRIVE · A/D STEER · F TO GET OUT', 1.8); return; } }
+  if (fKey || inp.skillDown) { const car = WORLD.cars.find(c => !c.traffic && hyp(c.x - me.x, c.z - me.z) < 3); if (car) { WORLD.driving = car; me.wCrouch = false; me.wJy = me.wJv = 0; me.root.visible = false; if (me.blob) me.blob.visible = false; WORLD.camYaw = car.yaw; toast('W/S DRIVE · A/D STEER · F TO GET OUT', 1.8); return; } }
   // the ball: dribble it when it's at your feet, hold K to charge a kick, J for a pass
   const B = ball, fx = Math.cos(me.yaw), fz = Math.sin(me.yaw);
   WORLD.kickCd -= dt;
   const dBall = hyp(B.x - me.x, B.z - me.z), bs = hyp(B.vx, B.vz);
   const dribbling = WORLD.kickCd <= 0 && dBall < 1.4 && B.y < 0.8 && bs < 9;
   if (inp.shoot && dribbling) me.charge = Math.min(1.15, (me.charge || 0) + dt / 0.9);
-  if ((inp.shootUp && me.charge > 0 && dribbling) || (inp.passDown && dribbling)) {
-    const c = inp.passDown ? 0.25 : me.charge, sp = 8 + c * 18; me.charge = 0;
-    B.vx = fx * sp + me.vx * 0.3; B.vz = fz * sp + me.vz * 0.3; B.vy = inp.passDown ? 0.6 : 1.5 + c * 6.5; WORLD.kickCd = 0.45; SFX.kick(Math.min(1.2, c + 0.4)); setAct(me, 'kick', 0.42);
+  const passDown = inp.passDown && !K.Space;
+  if ((inp.shootUp && me.charge > 0 && dribbling) || (passDown && dribbling)) {
+    const c = passDown ? 0.25 : me.charge, sp = 8 + c * 18; me.charge = 0;
+    B.vx = fx * sp + me.vx * 0.3; B.vz = fz * sp + me.vz * 0.3; B.vy = passDown ? 0.6 : 1.5 + c * 6.5; WORLD.kickCd = 0.45; SFX.kick(Math.min(1.2, c + 0.4)); setAct(me, 'kick', 0.42);
   } else if (dribbling) {                                                    // keep it just ahead of your boots
     const tx = me.x + fx * 0.6, tz = me.z + fz * 0.6; B.vx += ((tx - B.x) * 10 + me.vx - B.vx) * Math.min(1, dt * 10); B.vz += ((tz - B.z) * 10 + me.vz - B.vz) * Math.min(1, dt * 10);
   }
@@ -5769,17 +5791,54 @@ function worldPhys(dt, me) {               // ball flight + coins (on foot and i
   sun.position.set(px + 18, 40, pz + 26); sun.target.position.set(px, 0, pz); sun.target.updateMatrix(); sun.target.updateMatrixWorld();
 }
 function worldNpcs(dt) {
-  const t = performance.now() / 1000;
+  const t = performance.now() / 1000, me = P.R7, mx0 = WORLD.driving ? 1e9 : me.x, mz0 = me.z;
   for (const n of WORLD.npcs) {
-    const a = n.pts[n.k], b = n.pts[(n.k + (n.dir > 0 ? 1 : 3)) % 4], L = hyp(b[0] - a[0], b[1] - a[1]);
-    n.u += n.sp * dt / L; if (n.u >= 1) { n.u = 0; n.k = (n.k + (n.dir > 0 ? 1 : 3)) % 4; continue; }
-    const x = a[0] + (b[0] - a[0]) * n.u, z = a[1] + (b[1] - a[1]) * n.u, yaw = Math.atan2(b[1] - a[1], b[0] - a[0]), st = t * 6.5 + n.u * 9;
+    const a = n.pts[n.k], b = n.pts[(n.k + (n.dir > 0 ? 1 : 3)) % 4], L = hyp(b[0] - a[0], b[1] - a[1]), segYaw = Math.atan2(b[1] - a[1], b[0] - a[0]);
+    const pdx = mx0 - n.p.g.position.x, pdz = mz0 - n.p.g.position.z, pd = hyp(pdx, pdz);
+    // stop now and then at a corner (look around / check the phone), and stop to wave when you walk up to them
+    if (n.stop <= 0 && pd < 3.2 && hyp(me.vx, me.vz) < 1.5 && t - n.waved > 14) { n.stop = 2.6; n.idle = 2; n.wave = 2.4; n.waved = t; }
+    let moving = n.stop <= 0;
+    if (!moving) n.stop -= dt;
+    let spd = moving ? n.sp : 0;
+    // someone in the way (you or another walker)? slow down and step round them
+    let side = 0;
+    const fx = Math.cos(segYaw), fz = Math.sin(segYaw);
+    const ahead = pdx * fx + pdz * fz, lat = -pdx * fz + pdz * fx;
+    if (moving && ahead > 0 && ahead < 2.2 && Math.abs(lat) < 0.9) { side = lat > 0 ? -1 : 1; spd *= 0.75; }
+    n.side = (n.side || 0) + (side * 0.8 - (n.side || 0)) * Math.min(1, dt * 3);
+    n.v = (n.v || 0) + (spd - (n.v || 0)) * Math.min(1, dt * 4);                      // ease in and out of walking
+    n.u += n.v * dt / L;
+    if (n.u >= 1) { n.u -= 1; n.k = (n.k + (n.dir > 0 ? 1 : 3)) % 4; if (Math.random() < 0.45) { n.stop = 2 + Math.random() * 3.5; n.idle = Math.random() < 0.5 ? 0 : 1; } continue; }
+    let x = a[0] + (b[0] - a[0]) * n.u - fz * n.side, z = a[1] + (b[1] - a[1]) * n.u + fx * n.side;
+    // smooth turning at corners instead of snapping round
+    if (n.yaw == null) n.yaw = segYaw;
+    n.yaw += wrapA(segYaw - n.yaw) * Math.min(1, dt * (n.v > 0.3 ? 5 : 2.5));
+    // the stride is tied to distance walked, so the feet don't skate
+    n.ph += n.v * dt * Math.PI / 0.62;
+    const w = Math.min(1, n.v / 0.9), st = n.ph, s1 = Math.sin(st);
     // a car coming? hop out of the way (nobody ever gets hurt in Block Town)
     let dodge = n.dodge || 0;
-    for (const c of WORLD.cars) { const sp = Math.abs(c.v); if (sp < 2) continue; const dx = x - c.x, dz = z - c.z, ahead = dx * Math.cos(c.yaw) + dz * Math.sin(c.yaw); if (hyp(dx, dz) < 3.2 && ahead > -1) { dodge = 1.6; n.dodgeDir = (dx * -Math.sin(c.yaw) + dz * Math.cos(c.yaw)) >= 0 ? 1 : -1; n.dodgeYaw = c.yaw; } }
+    for (const c of WORLD.cars) { const sp = Math.abs(c.v); if (sp < 2) continue; const dx = x - c.x, dz = z - c.z, ah = dx * Math.cos(c.yaw) + dz * Math.sin(c.yaw); if (hyp(dx, dz) < 3.2 && ah > -1) { dodge = 1.6; n.dodgeDir = (dx * -Math.sin(c.yaw) + dz * Math.cos(c.yaw)) >= 0 ? 1 : -1; n.dodgeYaw = c.yaw; } }
     n.dodge = Math.max(0, dodge - dt * 1.2); const dd = Math.min(1, n.dodge) * 2.2 * (n.dodgeDir || 1), oy = n.dodgeYaw || 0;
-    n.p.g.position.set(x - Math.sin(oy) * dd, 0.12 + Math.abs(Math.sin(st)) * 0.04 + (n.dodge > 1.2 ? (n.dodge - 1.2) * 1.2 : 0), z + Math.cos(oy) * dd); n.p.g.rotation.y = -yaw; n.p.arms[0].rotation.z = n.dodge > 0.5 ? 2.6 : Math.sin(st) * 0.45; n.p.arms[1].rotation.z = n.dodge > 0.5 ? 2.6 : -Math.sin(st) * 0.45;
-    if (n.p.legs.length) { n.p.legs[0].rotation.z = -Math.sin(st) * 0.5; n.p.legs[1].rotation.z = Math.sin(st) * 0.5; }
+    x -= Math.sin(oy) * dd; z += Math.cos(oy) * dd;
+    const g = n.p.g, hop = n.dodge > 1.2 ? (n.dodge - 1.2) * 1.2 : 0;
+    // body: bobs up as each leg passes under it, sways side to side, leans into the walk
+    g.position.set(x, 0.12 + 0.045 * w * Math.abs(Math.cos(st)) + hop, z);
+    g.rotation.set(0.05 * w * s1, -n.yaw, -0.07 * w - (n.idle === 1 && !moving ? 0.1 : 0), 'YXZ');
+    // legs swing from the hip, arms swing opposite them
+    const legA = 0.55 * w, armA = 0.42 * w;
+    n.p.legs[0].rotation.z = -s1 * legA; n.p.legs[1].rotation.z = s1 * legA;
+    let a0r = s1 * armA, a1r = -s1 * armA, a0x = 0, a1x = 0, hy = 0, hp = -0.02 * w;
+    if (!moving && n.idle === 1) { a1r = 1.25; a1x = 0.35; a0r = 0.12; hp = -0.38; }           // checking their phone
+    else if (!moving) { hy = 0.6 * Math.sin(t * 0.9 + n.seed); a0r = 0.08 * Math.sin(t * 1.3); a1r = -a0r; }   // having a look around
+    if (n.wave > 0) {                                                            // wave at you
+      n.wave -= dt; const rel = wrapA(Math.atan2(pdz, pdx) - n.yaw);
+      hy = clamp(-rel, -1.1, 1.1); hp = 0.05; a1r = 2.7 + 0.25 * Math.sin(t * 11); a1x = -0.25;
+      if (Math.abs(rel) > 1.2) n.yaw += wrapA(Math.atan2(pdz, pdx) - n.yaw) * Math.min(1, dt * 3);   // turn to face you
+    } else if (pd < 5 && moving) hy = clamp(-wrapA(Math.atan2(pdz, pdx) - n.yaw), -0.9, 0.9) * 0.7;  // glance at you as you pass
+    if (n.dodge > 0.5) { a0r = a1r = 2.6; a0x = a1x = 0; }
+    n.p.arms[0].rotation.set(-a0x, 0, a0r); n.p.arms[1].rotation.set(a1x, 0, a1r);
+    n.p.head.rotation.y += (hy - n.p.head.rotation.y) * Math.min(1, dt * 5); n.p.head.rotation.z += (hp - n.p.head.rotation.z) * Math.min(1, dt * 5);
   }
   for (const j of WORLD.jugglers) {
     const c = t / 0.95 + j.ph, n = Math.floor(c), u = c - n, side = n % 2 ? 1 : -1;     // one touch per cycle, left foot then right
@@ -5944,7 +6003,7 @@ window.__bb = {
     for (const [k, list] of Object.entries(sets)) { if (k === "shadows") { renderer.shadowMap.enabled = false; scene.traverse(o => { if (o.material) o.material.needsUpdate = true; }); res.noShadows = meas(); renderer.shadowMap.enabled = true; scene.traverse(o => { if (o.material) o.material.needsUpdate = true; }); continue; } const vis = list.map(o => o.visible); list.forEach(o => o.visible = false); res["no_" + k] = meas(); list.forEach((o, i) => o.visible = vis[i]); }
     return res; },
   perf(n = 60) { const t0 = performance.now(); for (let i = 0; i < n; i++) render(1 / 60); const ms = (performance.now() - t0) / n; let objs = 0, meshes = 0, shadow = 0; scene.traverse(o => { objs++; if (o.isMesh) { meshes++; if (o.castShadow) shadow++; } }); return { msPerFrame: +ms.toFixed(2), calls: renderer.info.render.calls, tris: renderer.info.render.triangles, objs, meshes, shadowCasters: shadow, pr: renderer.getPixelRatio() }; },
-  world: () => enterWorld(), get worldInfo() { return { state, me: [+P.R7.x.toFixed(1), +P.R7.z.toFixed(1)], ball: [+ball.x.toFixed(1), +ball.z.toFixed(1), +ball.y.toFixed(2)], near: WORLD.near && WORLD.near.label, coins: (loadClub(), club.coins), built: WORLD.built, meshes: WORLD.group ? WORLD.group.children.length : 0, driving: !!WORLD.driving, car: WORLD.driving ? [+WORLD.driving.x.toFixed(1), +WORLD.driving.z.toFixed(1), +WORLD.driving.v.toFixed(1)] : null, mission: WORLD.mission && WORLD.mission.id, target: WORLD.target && WORLD.target.visible ? [+(WORLD.target.position.x - WX).toFixed(1), +(WORLD.target.position.z - WZ).toFixed(1)] : null, obj: $("whObj").textContent, camYaw: +(WORLD.camYaw || 0).toFixed(2) }; }, worldGo: (x, z) => { P.R7.x = WX + x; P.R7.z = WZ + z; }, worldLook(dx, dy) { WORLD.camYaw += dx * 0.0032; WORLD.camPitch = clamp((WORLD.camPitch == null ? 0.38 : WORLD.camPitch) + dy * 0.0025, -0.12, 1.05); return [WORLD.camYaw, WORLD.camPitch]; }, get worldMouse() { return worldMouse(); }, get worldFriends() { return [...WREMOTE.entries()].map(([k, R2]) => [R2.tag.textContent, R2.rigId, +R2.rig.x.toFixed(1), +R2.rig.z.toFixed(1), R2.driving]); }, worldTick(n, input) { for (let i = 0; i < n; i++) { testInput = input || {}; if (state === 'world') worldStep(DT); } testInput = null; },
+  worldNpcList: () => WORLD.npcs, world: () => enterWorld(), get worldInfo() { return { state, me: [+P.R7.x.toFixed(1), +P.R7.z.toFixed(1)], ball: [+ball.x.toFixed(1), +ball.z.toFixed(1), +ball.y.toFixed(2)], near: WORLD.near && WORLD.near.label, coins: (loadClub(), club.coins), built: WORLD.built, meshes: WORLD.group ? WORLD.group.children.length : 0, driving: !!WORLD.driving, car: WORLD.driving ? [+WORLD.driving.x.toFixed(1), +WORLD.driving.z.toFixed(1), +WORLD.driving.v.toFixed(1)] : null, mission: WORLD.mission && WORLD.mission.id, target: WORLD.target && WORLD.target.visible ? [+(WORLD.target.position.x - WX).toFixed(1), +(WORLD.target.position.z - WZ).toFixed(1)] : null, obj: $("whObj").textContent, camYaw: +(WORLD.camYaw || 0).toFixed(2) }; }, worldGo: (x, z) => { P.R7.x = WX + x; P.R7.z = WZ + z; }, worldLook(dx, dy) { WORLD.camYaw += dx * 0.0032; WORLD.camPitch = clamp((WORLD.camPitch == null ? 0.38 : WORLD.camPitch) + dy * 0.0025, -0.12, 1.05); return [WORLD.camYaw, WORLD.camPitch]; }, get worldMouse() { return worldMouse(); }, get worldFriends() { return [...WREMOTE.entries()].map(([k, R2]) => [R2.tag.textContent, R2.rigId, +R2.rig.x.toFixed(1), +R2.rig.z.toFixed(1), R2.driving]); }, worldTick(n, input) { for (let i = 0; i < n; i++) { testInput = input || {}; if (state === 'world') worldStep(DT); } testInput = null; },
   get shotCamT() { return shotCam.t; },
   get camLook() { return [+cam.t.x.toFixed(1), +cam.t.z.toFixed(1)]; },
   fakeHost(on) { NET.role = on ? 'host' : null; if (!on) { LOCAL.auto = false; NET.auto = false; } }, autoBtn() { $('autoPlay').click(); return { net: NET.auto, local: LOCAL.auto, player: LOCAL.player && LOCAL.player.id, tag: $('autoTag').textContent }; },
