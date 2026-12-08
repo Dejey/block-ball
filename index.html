@@ -5395,7 +5395,7 @@ function toMenu() {
   startReel();
 }
 // ============================================================================ OPEN WORLD: roam Block Town with your player and a ball
-const WX = 1300, WZ = 0, BLK = 36, ROADW = 8, TR = 4, TEDGE = TR * BLK + BLK / 2;   // the town (9 x 9 blocks) is built far away from the stadium
+const WX = 1300, WZ = 0, BLK = 36, ROADW = 8, TR = 14, TEDGE = TR * BLK + BLK / 2;   // the town (9 x 9 blocks) is built far away from the stadium
 const WORLD = { built: false, group: null, solids: [], spots: [], coins: null, coinPos: [], npcs: [], jugglers: [], idlers: [], ducks: [], blocks: [], hidden: [], light: null, near: null, kickCd: 0, saved: null };
 let worldMatch = null;
 const COURTS = [{ name: 'RIO', stars: 1, diff: 'easy', col: 0x2d6fe0 }, { name: 'KAI', stars: 2, diff: 'normal', col: 0xe2231a }, { name: 'ZION', stars: 3, diff: 'hard', col: 0x2fa84a }];
@@ -5462,7 +5462,7 @@ function buildWorld() {
     uniforms: { top: { value: new THREE.Color(0x3d8be0) }, bot: { value: new THREE.Color(0xd9eefc) }, sunDir: { value: new THREE.Vector3(0.45, 0.62, 0.64).normalize() } },
     vertexShader: 'varying vec3 vW; void main(){ vW = normalize(position); gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
     fragmentShader: 'uniform vec3 top; uniform vec3 bot; uniform vec3 sunDir; varying vec3 vW; void main(){ float h = clamp(vW.y * 1.4 + 0.08, 0.0, 1.0); vec3 c = mix(bot, top, pow(h, 0.7)); float s = max(dot(normalize(vW), sunDir), 0.0); c += vec3(1.0, 0.92, 0.75) * (pow(s, 600.0) * 1.5 + pow(s, 12.0) * 0.18); gl_FragColor = vec4(c, 1.0); }' });
-  const sky = new THREE.Mesh(new THREE.SphereGeometry(400, 24, 16), skyMat); sky.userData.dyn = true; sky.renderOrder = -1; G.add(sky); WORLD.sky = sky;
+  const sky = new THREE.Mesh(new THREE.SphereGeometry(290, 24, 16), skyMat); sky.userData.dyn = true; sky.renderOrder = -1; G.add(sky); WORLD.sky = sky;
   const ground = new THREE.Mesh(new THREE.PlaneGeometry(2 * TEDGE + 60, 2 * TEDGE + 60), asphalt); ground.rotation.x = -Math.PI / 2; ground.position.set(WX, 0.005, WZ); ground.receiveShadow = true; G.add(ground);
   const tree = (x, z) => { add(0.5, 2.6, 0.5, trunkM, x, 1.3, z); for (const [dx, dy, dz] of [[0, 3, 0], [0.9, 2.6, 0], [-0.9, 2.6, 0], [0, 2.6, 0.9], [0, 2.6, -0.9], [0, 3.9, 0]]) add(1.4, 1.4, 1.4, leafM, x + dx, dy, z + dz); worldSolid(x - 0.35, z - 0.35, x + 0.35, z + 0.35, 3); };
   const lamp = (x, z) => { add(0.16, 4, 0.16, iron, x, 2, z); add(0.6, 0.14, 0.6, iron, x, 4.05, z); add(0.4, 0.3, 0.4, lampM, x, 3.85, z); worldSolid(x - 0.12, z - 0.12, x + 0.12, z + 0.12, 4); };
@@ -5473,7 +5473,10 @@ function buildWorld() {
   const OUTER = ['HHPBBBPHH', 'HBBWBBBBH', 'PB-----BP', 'BB-----BB', 'BW-----PB', 'BB-----BB', 'PB-----WP', 'HBBBBPBBH', 'HHPBBBBHH'], OK = { H: 'houses', B: 'bld', P: 'park', W: 'pond' };
   const houseCols = [0xf2e6c9, 0xd9e6f2, 0xf2d4c4, 0xdcebd2, 0xf4f4f4, 0xe9d8a6], roofCols = [0x8a3b2a, 0x3d4a5c, 0x5a3a28, 0x2f5a3a];
   for (let bz = -TR; bz <= TR; bz++) for (let bx = -TR; bx <= TR; bx++) {
-    const cx = WX + bx * BLK, cz = WZ + bz * BLK, kind = Math.abs(bx) <= 2 && Math.abs(bz) <= 2 ? LAYOUT[bz + 2][bx + 2] : OK[OUTER[bz + TR][bx + TR]];
+    const cx = WX + bx * BLK, cz = WZ + bz * BLK, ring = Math.max(Math.abs(bx), Math.abs(bz)), hsh = (Math.sin(bx * 127.1 + bz * 311.7) * 43758.5453) % 1, hv = hsh < 0 ? hsh + 1 : hsh;
+    const kind = ring <= 2 ? LAYOUT[bz + 2][bx + 2] : ring <= 4 ? OK[OUTER[bz + 4][bx + 4]]
+      : ring <= 8 ? (hv < 0.6 ? 'bld' : hv < 0.75 ? 'houses' : hv < 0.92 ? 'park' : 'pond')            // the city ring
+      : (hv < 0.45 ? 'houses' : hv < 0.68 ? 'bld' : hv < 0.9 ? 'park' : 'pond');                      // the suburbs
     WORLD.blocks.push({ cx, cz, kind });
     add(S, 0.12, S, kind === 'park' || kind === 'pond' ? grassM : pave, cx, 0.06, cz).castShadow = false;
     for (const [dx, dz] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) lamp(cx + dx * (S / 2 - 0.6), cz + dz * (S / 2 - 0.6));
@@ -5583,11 +5586,11 @@ function buildWorld() {
     const legs = []; for (const [x, z] of [[0.22, 0.09], [0.22, -0.09], [-0.22, 0.09], [-0.22, -0.09]]) { const lg = new THREE.Group(); lg.position.set(x, 0.3, z); g.add(lg); b(0.08, 0.3, 0.08, col, 0, -0.15, 0, lg); legs.push(lg); }
     return { g, tail, legs };
   };
-  for (let i = 0; i < 22; i++) {
-    const bx = ((i * 4) % 9) - 4, bz = ((i * 7 + Math.floor(i / 9) * 2) % 9) - 4, cx = WX + bx * BLK, cz = WZ + bz * BLK, e = S / 2 - 1.0;
+  for (let i = 0; i < 90; i++) {
+    const bx = i < 22 ? ((i * 4) % 9) - 4 : ((i * 7) % 29) - 14, bz = i < 22 ? ((i * 7 + Math.floor(i / 9) * 2) % 9) - 4 : ((i * 11 + Math.floor(i / 29) * 3) % 29) - 14, cx = WX + bx * BLK, cz = WZ + bz * BLK, e = S / 2 - 1.0;
     const pts = [[cx - e, cz - e], [cx + e, cz - e], [cx + e, cz + e], [cx - e, cz + e]];
     const p = stadium.person(shirts[i % 8], [0x3a4150, 0x2f4a72, 0x5b6b80, 0x2d3340][i % 4], 'stand', G, pts[0][0], pts[0][1], 0, 70 + i); p.g.userData.dyn = true;
-    WORLD.npcs.push({ p, pts, k: i % 4, u: Math.random(), sp: 1.05 + Math.random() * 0.5, dir: i % 2 ? 1 : -1, ph: Math.random() * 6, yaw: null, stop: 0, idle: 0, wave: 0, waved: 0, seed: i * 1.7, name: NPC_NAMES[i % NPC_NAMES.length], pers: NPC_PERS[i % NPC_PERS.length], friend: 0, met: 0, dog: i === 3 || i === 12 ? makeDog(i === 3 ? 0x8a5a32 : 0xf4f4f4) : null });
+    WORLD.npcs.push({ p, pts, k: i % 4, u: Math.random(), sp: 1.05 + Math.random() * 0.5, dir: i % 2 ? 1 : -1, ph: Math.random() * 6, yaw: null, stop: 0, idle: 0, wave: 0, waved: 0, seed: i * 1.7, name: NPC_NAMES[i % NPC_NAMES.length], pers: NPC_PERS[i % NPC_PERS.length], friend: 0, met: 0, dog: i === 3 || i === 12 || (i > 22 && i % 9 === 4) ? makeDog([0x8a5a32, 0xf4f4f4, 0x2a1d14, 0xd9a441][i % 4]) : null });
   }
   // people in the square doing everyday things: chatting, ice cream, a photo of the statue, phones, reading on a bench, sitting on the fountain
   const prop = (par, w, hh, d, col, x, y, z) => { const m = new THREE.Mesh(new THREE.BoxGeometry(w, hh, d), M(col)); m.position.set(x, y, z); par.add(m); return m; };
@@ -5622,6 +5625,7 @@ function buildWorld() {
   const carCols = [0xe2231a, 0x2d6fe0, 0xffcf2e, 0x2fa84a, 0xf4f4f4, 0x15181e, 0xe8732a, 0xa07ae8];
   WORLD.cars = [];
   const loopBlocks = [[-1, -1], [1, -1], [-1, 1], [1, 1], [0, -2], [2, 0], [-2, 0], [0, 2], [-3, -3], [3, -3], [-3, 3], [3, 3], [0, -4], [4, 0], [-4, 0], [0, 4], [2, -4], [-2, 4], [4, 2], [-4, -2]];
+  for (let bz = -13; bz <= 13; bz++) for (let bx = -13; bx <= 13; bx++) { if (Math.max(Math.abs(bx), Math.abs(bz)) <= 4 || (bx + bz) % 2 !== 0) continue; const q = (Math.sin(bx * 91.7 + bz * 47.3) * 9631.7) % 1; if (Math.abs(q) < 0.14) loopBlocks.push([bx, bz]); }
   loopBlocks.forEach(([lbx, lbz], i) => {
     const cx = WX + lbx * BLK, cz = WZ + lbz * BLK, e = BLK / 2 - 2;
     const route = [[cx - e, cz - e], [cx + e, cz - e], [cx + e, cz + e], [cx - e, cz + e]];
@@ -5644,7 +5648,7 @@ function buildWorld() {
   WORLD.rooms = [];
   const ROOMS = [{ name: 'FLAT', floor: 0x9a6436, wall: 0xe9e4da }, { name: 'SPORTS SHOP', floor: 0xc9ccd1, wall: 0xdfe9f1 }, { name: 'CAFÉ', floor: 0x7a5434, wall: 0xf2dfc4 }];
   ROOMS.forEach((R0, ri) => {
-    const ox = WX + ri * 40, oz = WZ + 700, rw = 14, rd = 11, rh = 4.2;
+    const ox = WX + ri * 40, oz = WZ + 1400, rw = 14, rd = 11, rh = 4.2;
     const flM = new THREE.MeshLambertMaterial({ map: ri === 1
       ? townTex((g, px, rnd2, shade) => { for (let y = 0; y < 64; y += 16) for (let x = 0; x < 64; x += 16) { const w = ((x + y) / 16) % 2; for (let yy = 0; yy < 16; yy += 2) for (let xx = 0; xx < 16; xx += 2) px(x + xx, y + yy, 2, 2, shade(w ? '#e9ecef' : '#5a6270', rnd2(0.96, 1.03))); } }, rw / 2, rd / 2)   // checker vinyl
       : townTex((g, px, rnd2, shade) => { const base = ri === 0 ? '#a8723e' : '#7a5232'; for (let y = 0; y < 64; y += 8) { const off = Math.floor(rnd2(0, 48)); for (let x = 0; x < 64; x += 2) px(x, y, 2, 8, shade(base, rnd2(0.92, 1.06) * (y % 16 ? 1 : 0.94))); px(0, y + 7, 64, 1, shade(base, 0.6)); px(off, y, 1, 7, shade(base, 0.65)); for (let k = 0; k < 4; k++) px(Math.floor(rnd2(0, 60)), y + 2 + Math.floor(rnd2(0, 4)), 4, 1, shade(base, 0.82)); } }, rw / 2.5, rd / 2.5) });   // wooden planks
@@ -5806,7 +5810,7 @@ function mergeGroup(G) {                     // bake the town's static boxes int
   G.updateMatrixWorld(true);
   const groups = new Map(), v = new THREE.Vector3(), nm = new THREE.Matrix3();
   G.traverse(o => { if (!o.isMesh || o.isInstancedMesh || Array.isArray(o.material)) return; for (let a = o.parent; a && a !== G; a = a.parent) if (a.userData.dyn) return; if (o.userData.dyn) return;
-    const key = o.material.uuid + '|' + (o.castShadow ? 1 : 0); if (!groups.has(key)) groups.set(key, []); groups.get(key).push(o); });
+    const e = o.matrixWorld.elements, key = o.material.uuid + '|' + (o.castShadow ? 1 : 0) + '|' + Math.floor(e[12] / 180) + ',' + Math.floor(e[14] / 180); if (!groups.has(key)) groups.set(key, []); groups.get(key).push(o); });
   for (const list of groups.values()) {
     if (list.length < 2) continue;
     const names = ['position', 'normal', 'uv'].filter(n => list.every(o => o.geometry.attributes[n]));
@@ -5821,6 +5825,12 @@ function mergeGroup(G) {                     // bake the town's static boxes int
     }
     const geo = new THREE.BufferGeometry(); for (const n of names) geo.setAttribute(n, new THREE.BufferAttribute(out[n], list[0].geometry.attributes[n].itemSize)); geo.setIndex(new THREE.BufferAttribute(idx, 1)); geo.computeBoundingSphere();
     const mesh = new THREE.Mesh(geo, list[0].material); mesh.castShadow = list[0].castShadow; mesh.receiveShadow = true; G.add(mesh);
+  }
+  // nothing static ever moves: freeze those matrices, and throw away the now-empty containers (benches etc.)
+  for (const c of G.children.slice()) {
+    if (c.userData.dyn) continue;
+    if (!c.isMesh && c.children.length === 0) { G.remove(c); continue; }
+    c.updateMatrix(); c.matrixAutoUpdate = false; c.traverse(o => { if (o !== c && !o.userData.dyn) { o.updateMatrix(); o.matrixAutoUpdate = false; } });
   }
 }
 // ---- your town character: everyday clothes you design yourself (the kit goes back on when you leave town)
@@ -6195,7 +6205,7 @@ function enterWorld() {
   WORLD.hidden = []; for (const o of scene.children) if (!keep.has(o) && o.visible && !o.isLight) { WORLD.hidden.push(o); o.visible = false; }
   WORLD.group.visible = true;
   WORLD.light = { bg: scene.background.getHex(), fog: [scene.fog.color.getHex(), scene.fog.near, scene.fog.far], hemi: [hemiLight.color.getHex(), hemiLight.groundColor.getHex(), hemiLight.intensity], sun: [sun.color.getHex(), sun.intensity] };
-  scene.background.setHex(0x8cc8f2); scene.fog.color.setHex(0x8cc8f2); scene.fog.near = 70; scene.fog.far = 230;
+  scene.background.setHex(0x8cc8f2); scene.fog.color.setHex(0x8cc8f2); scene.fog.near = 70; scene.fog.far = 240; camera.far = 285; camera.updateProjectionMatrix();
   hemiLight.color.setHex(0xdff1ff); hemiLight.groundColor.setHex(0x5b6a5a); hemiLight.intensity = 0.8; sun.color.setHex(0xfff4e0); sun.intensity = 0.9;
   // you + the ball, in the town square
   const me = P.R7; owner = null; held = null; cpuRed = false; user = me; state = 'world'; stateT = 0;
@@ -6224,6 +6234,7 @@ function leaveWorld() {
   for (const o of WORLD.hidden) o.visible = true; WORLD.hidden = [];
   const L = WORLD.light; if (L) { scene.background.setHex(L.bg); scene.fog.color.setHex(L.fog[0]); scene.fog.near = L.fog[1]; scene.fog.far = L.fog[2]; hemiLight.color.setHex(L.hemi[0]); hemiLight.groundColor.setHex(L.hemi[1]); hemiLight.intensity = L.hemi[2]; sun.color.setHex(L.sun[0]); sun.intensity = L.sun[1]; }
   sun.position.set(...THEME.sunPos); sun.target.position.set(0, 0, 0); sun.target.updateMatrix(); sun.target.updateMatrixWorld();
+  camera.far = 900; camera.updateProjectionMatrix();
   if (state === 'world') state = 'menu';
 }
 function startStreetMatch(C) {
@@ -6232,14 +6243,30 @@ function startStreetMatch(C) {
   leaveWorld(); country = null; myCountry = null; utMode = false;
   startMatch(); toast('STREET 1V1 vs ' + C.name + ' — FIRST TO SCORE THE MOST IN 90s', 2.4);
 }
-function worldCollide(o, r) {                // push a circle out of the town's solids
-  for (const s of WORLD.rounds || []) {
+const GRID = 12;
+function gridBuild() {
+  const g = new Map(), put = (s, x0, z0, x1, z1) => { for (let i = Math.floor(x0 / GRID); i <= Math.floor(x1 / GRID); i++) for (let j = Math.floor(z0 / GRID); j <= Math.floor(z1 / GRID); j++) { const k = i * 100003 + j; let a = g.get(k); if (!a) g.set(k, a = []); a.push(s); } };
+  for (const s of WORLD.solids) put(s, s.x0, s.z0, s.x1, s.z1);
+  for (const s of WORLD.rounds || []) put(s, s.x - s.r, s.z - s.r, s.x + s.r, s.z + s.r);
+  WORLD.grid = g; WORLD.gridN = WORLD.solids.length + (WORLD.rounds || []).length;
+}
+function gridNear(x, z, r) {
+  if (!WORLD.grid || WORLD.gridN !== WORLD.solids.length + (WORLD.rounds || []).length) gridBuild();
+  const out = new Set();
+  for (let i = Math.floor((x - r) / GRID); i <= Math.floor((x + r) / GRID); i++) for (let j = Math.floor((z - r) / GRID); j <= Math.floor((z + r) / GRID); j++) { const a = WORLD.grid.get(i * 100003 + j); if (a) for (const s of a) out.add(s); }
+  return out;
+}
+function worldCollide(o, r) {                // push a circle out of the town's solids (only the ones nearby)
+  const near = gridNear(o.x, o.z, r + 0.5);
+  for (const s of near) {
+    if (s.r == null) continue;
     if (o.y != null && o.y > s.h + r) continue;
     const dx = o.x - s.x, dz = o.z - s.z, d = hyp(dx, dz), rr = s.r + r;
     if (d >= rr) continue;
     const nx = d > 1e-4 ? dx / d : 1, nz = d > 1e-4 ? dz / d : 0; o.x = s.x + nx * rr; o.z = s.z + nz * rr; o.hit = [nx, nz];
   }
-  for (const s of WORLD.solids) {
+  for (const s of near) {
+    if (s.r != null) continue;
     if (o.y != null && o.y > s.h + r) continue;
     const nx = clamp(o.x, s.x0, s.x1), nz = clamp(o.z, s.z0, s.z1), dx = o.x - nx, dz = o.z - nz, d = hyp(dx, dz);
     if (d >= r) continue;
@@ -6352,7 +6379,7 @@ function worldPhys(dt, me) {               // ball flight + coins (on foot and i
   sun.position.set(px + 18, 40, pz + 26); sun.target.position.set(px, 0, pz); sun.target.updateMatrix(); sun.target.updateMatrixWorld();
 }
 // ---- talking to townspeople: pick things to say or type your own, they answer in character
-const NPC_NAMES = ['MAYA', 'LEO', 'PRIYA', 'SAM', 'OMAR', 'ZOE', 'KENJI', 'LUCA', 'AMARA', 'FINN', 'NINA', 'JAY', 'ROSA', 'THEO', 'IVY', 'MALIK', 'ELLA', 'RAFA', 'SOFIA', 'BEN', 'ARJUN', 'LILY', 'DEV', 'MIA', 'HUGO', 'ZARA', 'ODIN', 'CLEO', 'MARCO', 'TESS', 'YUKI', 'ALBA', 'NOAH', 'JADE', 'OTTO', 'RUBY', 'SAGE', 'MILO'];
+const NPC_NAMES = ['ARLO', 'BEA', 'CASS', 'DARIO', 'EDIE', 'FELIX', 'GIA', 'HANK', 'IRIS', 'JUNO', 'KOFI', 'LENA', 'MAX', 'NELL', 'OSCAR', 'PIA', 'QUINN', 'REX', 'SIA', 'TOBY', 'UMA', 'VIC', 'WREN', 'XAVI', 'YARA', 'ZED', 'MAYA', 'LEO', 'PRIYA', 'SAM', 'OMAR', 'ZOE', 'KENJI', 'LUCA', 'AMARA', 'FINN', 'NINA', 'JAY', 'ROSA', 'THEO', 'IVY', 'MALIK', 'ELLA', 'RAFA', 'SOFIA', 'BEN', 'ARJUN', 'LILY', 'DEV', 'MIA', 'HUGO', 'ZARA', 'ODIN', 'CLEO', 'MARCO', 'TESS', 'YUKI', 'ALBA', 'NOAH', 'JADE', 'OTTO', 'RUBY', 'SAGE', 'MILO'];
 const NPC_PERS = ['cheery', 'footy', 'grumpy', 'joker', 'shy'];
 const PERS_LABEL = { cheery: 'ALWAYS SMILING', footy: 'FOOTBALL MAD', grumpy: 'A BIT GRUMPY', joker: 'THINKS THEY ARE FUNNY', shy: 'QUITE SHY' };
 const COLOR_NAMES = [[0xf4f4f4, 'WHITE'], [0x1d1f24, 'BLACK'], [0x3b6fb6, 'BLUE'], [0xd8302a, 'RED'], [0x2fa84a, 'GREEN'], [0xffcf2e, 'YELLOW'], [0x8a5bd6, 'PURPLE'], [0xe8732a, 'ORANGE'], [0x8fd3ff, 'SKY BLUE'], [0xf28cb6, 'PINK'], [0x6b7280, 'GREY'], [0x7a4a2a, 'BROWN'], [0x2f4a72, 'DENIM'], [0xc9b48a, 'BEIGE'], [0x7a1f2b, 'MAROON'], [0x3d5a3a, 'OLIVE']];
@@ -6529,6 +6556,12 @@ function worldNpcs(dt) {
   for (const n of WORLD.npcs) {
     const a = n.pts[n.k], b = n.pts[(n.k + (n.dir > 0 ? 1 : 3)) % 4], L = hyp(b[0] - a[0], b[1] - a[1]), segYaw = Math.atan2(b[1] - a[1], b[0] - a[0]);
     const pdx = mx0 - n.p.g.position.x, pdz = mz0 - n.p.g.position.z, pd = hyp(pdx, pdz);
+    if (hyp(me.x - n.p.g.position.x, me.z - n.p.g.position.z) > 95 && !n.talking) {           // far away: keep strolling, skip the drawing and the animation
+      if (n.p.g.parent) { WORLD.group.remove(n.p.g); if (n.dog && n.dog.g.parent) WORLD.group.remove(n.dog.g); }
+      n.u += n.sp * dt / L; if (n.u >= 1) { n.u -= 1; n.k = (n.k + (n.dir > 0 ? 1 : 3)) % 4; continue; }
+      n.p.g.position.set(a[0] + (b[0] - a[0]) * n.u, 0.12, a[1] + (b[1] - a[1]) * n.u); n.yaw = segYaw; continue;
+    }
+    if (!n.p.g.parent) { WORLD.group.add(n.p.g); if (n.dog && !n.dog.g.parent) WORLD.group.add(n.dog.g); }
     // stop now and then at a corner (look around / check the phone), and stop to wave when you walk up to them
     if (n.stop <= 0 && pd < 3.2 && hyp(me.vx, me.vz) < 1.5 && t - n.waved > 14) { n.stop = 2.6; n.idle = 2; n.wave = 2.4; n.waved = t; const nm = charName(); worldSay(n.p.head, pick(['HEY ' + nm + '!', 'HI ' + nm + '!', 'ALRIGHT ' + nm + '?', 'LOOK, IT\'S ' + nm + '!', nm + '! NICE TO SEE YOU', 'MORNING ' + nm + '!'])); }
     let moving = n.stop <= 0;
@@ -6670,7 +6703,7 @@ function carImpulse(c, ix, iz, px, pz) {
 function carPairs() {                             // every car against every other car close by
   const cs = WORLD.cars;
   for (let i = 0; i < cs.length; i++) for (let j = i + 1; j < cs.length; j++) {
-    const a = cs[i], b = cs[j]; if (Math.abs(a.x - b.x) > 5 || Math.abs(a.z - b.z) > 5) continue;
+    const a = cs[i], b = cs[j]; if (Math.abs(a.x - b.x) > 5 || Math.abs(a.z - b.z) > 5) continue; if (!a.g.parent && !b.g.parent) continue;
     let best = null;
     for (const [p, q, sgn] of [[a, b, 1], [b, a, -1]]) for (const k of [-1.1, 0, 1.1]) {
       const cx = p.x + Math.cos(p.yaw) * k, cz = p.z + Math.sin(p.yaw) * k, o = { x: cx, z: cz }, n = carPush(o, 0.95, q.x, q.z, q.yaw, 1.85, 0.95); if (!n) continue;
@@ -6830,6 +6863,7 @@ function worldCars(dt, inp) {                // traffic + your car
       c.u += c.v * dt / L; if (c.u >= 1) { c.u -= 1; c.k = (c.k + 1) % 4; }
       const u = c.u; c.x = a[0] + (b[0] - a[0]) * u; c.z = a[1] + (b[1] - a[1]) * u; c.yaw += wrapA(yaw - c.yaw) * Math.min(1, dt * 6);
     }
+    { const nearC = c === WORLD.driving || hyp(c.x - me.x, c.z - me.z) < 150; if (nearC && !c.g.parent) WORLD.group.add(c.g); else if (!nearC && c.g.parent) WORLD.group.remove(c.g); }
     c.g.position.set(c.x, 0.06 - 0.06 * (c.lost || 0), c.z); c.g.rotation.set(c.tiltX || 0, -c.yaw, c.tiltZ || 0, 'YXZ');
   }
   carFx(dt);
