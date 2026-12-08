@@ -5886,7 +5886,7 @@ function drawDesigner() {
     if (WORLD.dgWheel === f) html += '<div class="wheel" data-wf="' + f + '"><canvas width="150" height="150"></canvas><div class="wr"><div class="prev" style="background:' + hx(L[f]) + '"></div><span class="hex">' + hx(L[f]).toUpperCase() + '</span>BRIGHTNESS<input type="range" min="8" max="100" value="' + Math.round(hexHsv(L[f])[2] * 100) + '"></div></div>';
     html += '</div>';
   }
-  html += '<div class="row"><div class="lbl">DRAW ON YOUR CHARACTER</div><div class="sws">' + DRAW_PARTS.map(P2 => '<button class="st' + (WORLD.dgDraw === P2.id ? ' on' : '') + '" data-draw="' + P2.id + '">' + P2.label + '</button>').join('') + '</div>';
+  html += '<div class="row"><div class="lbl">DRAW ON YOUR CHARACTER</div><div class="sws">' + DRAW_PARTS.map(P2 => '<button class="st' + (WORLD.dgDraw === P2.id ? ' on' : '') + '" data-draw="' + P2.id + '">' + (WORLD.dgDraw === P2.id ? 'CLOSE ' : 'DRAW ') + P2.label + '</button>').join('') + '</div>';
   if (WORLD.dgDraw) {
     const B = dgBrush(), BR = [0x15181e, 0xf4f4f4, 0xd8302a, 0xff8a1f, 0xffcf2e, 0x4ee06a, 0x2fa84a, 0x3bd8ff, 0x3b6fb6, 0x8a5bd6, 0xf28cb6, 0x7a4a2a];
     html += '<div class="drawer" data-dp="' + WORLD.dgDraw + '"><canvas></canvas><div class="dtools">'
