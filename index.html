@@ -4102,7 +4102,9 @@ function updateCamera(dt) {
   camera.position.copy(cam.p);
   if (shake > 0.003) camera.position.add(new THREE.Vector3(rnd(-1, 1) * shake, rnd(-1, 1) * shake, rnd(-1, 1) * shake * 0.5));
   camera.lookAt(cam.t);
+  worldShake();
 }
+function worldShake() { const s = (state === 'world' && WORLD.shake) || 0; if (s > 0) { camera.position.x += (Math.random() - 0.5) * s * 0.5; camera.position.y += (Math.random() - 0.5) * s * 0.35; } }
 function faceCam(p, sad) { const y = p.root.position.y + 1.8; const d = sad ? 1.5 : 1.75; return new THREE.Vector3(p.x + Math.cos(p.yaw) * d, y + (sad ? -0.62 : 0.12), p.z + Math.sin(p.yaw) * d); }
 function faceTarget(p, sad) { return new THREE.Vector3(p.x, p.root.position.y + 1.8 + (sad ? -0.22 : -0.02), p.z); }
 
@@ -5604,9 +5606,12 @@ function buildWorld() {
   const makeCar = WORLD.makeCar = (col) => {
     const g = new THREE.Group(); g.userData.dyn = true; G.add(g);
     const part = (geo, mat, x, y, z) => { const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); m.castShadow = true; g.add(m); return m; };
-    part(carGeo.body, M(col), 0, 0.75, 0); part(carGeo.cab, glass, -0.2, 1.55, 0); part(new THREE.BoxGeometry(2.1, 0.12, 1.7), M(col), -0.2, 1.97, 0);
-    for (const sx of [-1.15, 1.15]) for (const sz of [-0.85, 0.85]) part(carGeo.wheel, tyre, sx, 0.35, sz);
-    for (const sz of [-0.6, 0.6]) { part(carGeo.lamp, headM, 1.81, 0.85, sz); part(carGeo.lamp, tailM, -1.81, 0.85, sz); }
+    const body = part(carGeo.body, M(col), 0, 0.75, 0), cab = part(carGeo.cab, glass, -0.2, 1.55, 0), roof = part(new THREE.BoxGeometry(2.1, 0.12, 1.7), M(col), -0.2, 1.97, 0);
+    const wheels = []; for (const sx of [-1.15, 1.15]) for (const sz of [-0.85, 0.85]) { const w = part(carGeo.wheel, tyre, sx, 0.35, sz); w.userData.corner = [Math.sign(sx), Math.sign(sz)]; wheels.push(w); }
+    const lamps = []; for (const sz of [-0.6, 0.6]) { lamps.push(part(carGeo.lamp, headM, 1.81, 0.85, sz)); lamps.push(part(carGeo.lamp, tailM, -1.81, 0.85, sz)); }
+    const bumpers = [part(new THREE.BoxGeometry(0.22, 0.26, 1.86), M(0x2b313b), 1.9, 0.48, 0), part(new THREE.BoxGeometry(0.22, 0.26, 1.86), M(0x2b313b), -1.9, 0.48, 0)];
+    const doors = [part(new THREE.BoxGeometry(1.15, 0.6, 0.06), M(darken(col)), 0.2, 0.86, 0.93), part(new THREE.BoxGeometry(1.15, 0.6, 0.06), M(darken(col)), 0.2, 0.86, -0.93)];
+    g.userData.parts = { body, cab, roof, wheels, lamps, bumpers, doors };
     return g;
   };
   const carCols = [0xe2231a, 0x2d6fe0, 0xffcf2e, 0x2fa84a, 0xf4f4f4, 0x15181e, 0xe8732a, 0xa07ae8];
@@ -5615,10 +5620,10 @@ function buildWorld() {
   loopBlocks.forEach(([lbx, lbz], i) => {
     const cx = WX + lbx * BLK, cz = WZ + lbz * BLK, e = BLK / 2 - 2;
     const route = [[cx - e, cz - e], [cx + e, cz - e], [cx + e, cz + e], [cx - e, cz + e]];
-    WORLD.cars.push({ g: makeCar(carCols[i % carCols.length]), x: route[0][0], z: route[0][1], yaw: 0, v: 7, traffic: true, route, k: 0, u: (i * 0.23) % 1 });
+    WORLD.cars.push({ g: makeCar(carCols[i % carCols.length]), col: carCols[i % carCols.length], x: route[0][0], z: route[0][1], yaw: 0, v: 7, traffic: true, route, k: 0, u: (i * 0.23) % 1 });
   });
   const parked = [[WX + 8, WZ + BLK / 2 - 2, 0], [WX - 30, WZ + BLK / 2 - 2, Math.PI], [WX + 40, WZ - BLK / 2 + 2, 0], [WX - 44, WZ - BLK / 2 + 2, Math.PI], [WX - 8, WZ + BLK / 2 - 2, Math.PI]];   // kept out of the traffic lanes
-  parked.forEach(([x, z, yaw], i) => WORLD.cars.push({ g: makeCar([0xe2231a, 0x2d6fe0, 0xffcf2e, 0x2fa84a, 0xa07ae8][i]), x, z, yaw, v: 0, traffic: false, home: [x, z, yaw] }));
+  parked.forEach(([x, z, yaw], i) => WORLD.cars.push({ g: makeCar([0xe2231a, 0x2d6fe0, 0xffcf2e, 0x2fa84a, 0xa07ae8][i]), col: [0xe2231a, 0x2d6fe0, 0xffcf2e, 0x2fa84a, 0xa07ae8][i], x, z, yaw, v: 0, traffic: false, home: [x, z, yaw] }));
   // ---- job markers: a post office (deliveries) and a race start by the gate
   const po = [WX - BLK, WZ + BLK - 9];
   add(6, 3.6, 4, M(0xd9c4a0), po[0], 1.92, po[1] - 2); add(6.4, 0.3, 4.4, roofM, po[0], 3.87, po[1] - 2); worldSolid(po[0] - 3, po[1] - 4, po[0] + 3, po[1], 3.6);
@@ -5627,7 +5632,6 @@ function buildWorld() {
   const ring = (x, z, c) => { const m = new THREE.Mesh(ringGeo, ringMat(c)); m.position.set(x, 0.8, z); m.userData.dyn = true; G.add(m); return m; };
   WORLD.jobs = [
     { id: 'delivery', x: po[0], z: po[1] + 2.5, label: 'E: DELIVERY JOB (PARCEL TO A FRONT DOOR)', ring: ring(po[0], po[1] + 2.5, 0xffcf2e), col: '#ffcf2e' },
-    { id: 'race', x: WX + 9, z: WZ + BLK - 8, label: 'E: CHECKPOINT RACE (YOU GET A CAR)', ring: ring(WX + 9, WZ + BLK - 8, 0xff4b9a), col: '#ff4b9a' },
   ];
   WORLD.target = ring(0, 0, 0x4ee06a); WORLD.target.visible = false;
   WORLD.parcel = add(0.6, 0.45, 0.6, M(0xc49462), 0, 1.4, 0); WORLD.parcel.userData.dyn = true; WORLD.parcel.visible = false;
@@ -6266,7 +6270,7 @@ function worldStep(dt) {
   worldCars(dt, inp);
   if (WORLD.driving) {                                                         // in a car: out with F (or the use button)
     const car = WORLD.driving; me.x = car.x; me.z = car.z; me.vx = me.vz = 0;
-    if (useKey && Math.abs(car.v) < 6) { WORLD.driving = null; car.v = 0; const op = { x: car.x - Math.sin(car.yaw) * 2.2, z: car.z + Math.cos(car.yaw) * 2.2 }; worldCollide(op, 0.42); worldPushDyn(op, 0.42); worldCollide(op, 0.42); me.x = op.x; me.z = op.z; me.root.visible = true; if (me.blob) me.blob.visible = true; toast('OUT OF THE CAR', 0.8); }
+    if (useKey && (Math.abs(car.v) < 6 || car.wreck)) { WORLD.driving = null; car.v = 0; const op = { x: car.x - Math.sin(car.yaw) * 2.2, z: car.z + Math.cos(car.yaw) * 2.2 }; worldCollide(op, 0.42); worldPushDyn(op, 0.42); worldCollide(op, 0.42); me.x = op.x; me.z = op.z; me.root.visible = true; if (me.blob) me.blob.visible = true; toast('OUT OF THE CAR', 0.8); }
     worldPhys(dt, me); worldJobs(dt, me); worldMap(me); worldNpcs(dt); worldNet(dt); return;
   }
   // walk / sprint, relative to the camera (GTA style: the camera swings round behind you)
@@ -6285,7 +6289,7 @@ function worldStep(dt) {
   me.vx += dvx; me.vz += dvz; const pos = { x: me.x + me.vx * dt, z: me.z + me.vz * dt, y: (me.wJy || 0) + 0.42 }; worldCollide(pos, 0.42); worldPushDyn(pos, 0.42); worldCollide(pos, 0.42); me.x = pos.x; me.z = pos.z;
   if (hyp(me.vx, me.vz) > 0.6) { me.yaw += wrapA(Math.atan2(me.vz, me.vx) - me.yaw) * Math.min(1, dt * 12); if (mz < 0.2 && !worldMouse()) WORLD.camYaw += wrapA(me.yaw - WORLD.camYaw) * Math.min(1, dt * 2.2); }
   // get in one of your cars
-  if (fKey || inp.skillDown) { const car = WORLD.cars.find(c => !c.traffic && hyp(c.x - me.x, c.z - me.z) < 3); if (car) { WORLD.driving = car; me.wCrouch = false; me.wJy = me.wJv = 0; me.root.visible = false; if (me.blob) me.blob.visible = false; WORLD.camYaw = car.yaw; toast('W/S DRIVE · A/D STEER · F TO GET OUT', 1.8); return; } }
+  if (fKey || inp.skillDown) { const car = WORLD.cars.find(c => !c.traffic && !c.wreck && hyp(c.x - me.x, c.z - me.z) < 3) || WORLD.cars.find(c => c.traffic && hyp(c.x - me.x, c.z - me.z) < 3.4 && Math.abs(c.v) < 9); if (car && car.traffic) takeCar(car); if (car) { WORLD.driving = car; me.wCrouch = false; me.wJy = me.wJv = 0; me.root.visible = false; if (me.blob) me.blob.visible = false; WORLD.camYaw = car.yaw; toast('W/S DRIVE · A/D STEER · F TO GET OUT', 1.8); return; } }
   // the ball: dribble it when it's at your feet, hold K to charge a kick, J for a pass
   const B = ball, fx = Math.cos(me.yaw), fz = Math.sin(me.yaw);
   WORLD.kickCd -= dt;
@@ -6310,7 +6314,7 @@ function worldStep(dt) {
   let near = null, nd = 1e9; for (const s of WORLD.spots) { const d = hyp(me.x - s.x, me.z - s.z); if (d < s.r && d < nd) { nd = d; near = s; } }
   if (!near && !WORLD.mission) for (const j of WORLD.jobs) { const d = hyp(me.x - j.x, me.z - j.z); if (d < 2.4 && d < nd) { nd = d; near = { label: j.label, act: () => startJob(j.id), job: true }; } }
   if (!near && !WORLD.mission) { const tg = talkTargetNear(me); if (tg) near = { label: 'E: TALK TO ' + tg.o.name, act: () => startTalk(tg), talk: true }; }
-  if (!near) { const car = WORLD.cars.find(c => !c.traffic && hyp(c.x - me.x, c.z - me.z) < 3); if (car) near = { label: 'F: GET IN THE CAR', act: null, car: true }; }
+  if (!near) { const car = WORLD.cars.find(c => hyp(c.x - me.x, c.z - me.z) < (c.traffic ? 3.4 : 3)); if (car) near = { label: car.wreck ? 'THIS CAR IS WRECKED' : car.traffic ? 'F: TAKE THIS CAR' : 'F: GET IN THE CAR', act: null, car: true }; }
   const lbl = near ? near.label : '';
   if (lbl !== WORLD.nearLbl) { WORLD.nearLbl = lbl; const el = $('whPrompt'); el.textContent = near ? (TOUCH ? lbl.replace(/^[EF]:/, 'TAP SKILL:') : lbl) : ''; el.classList.toggle('show', !!near); }
   WORLD.near = near;
@@ -6614,33 +6618,151 @@ function worldNpcs(dt) {
   if (WORLD.portal) WORLD.portal.material.opacity = 0.25 + 0.15 * Math.sin(t * 3);
   worldSaysTick(dt);
 }
+// ---- crashes: cars shove each other, dent, smoke and shed parts (nobody inside ever gets hurt)
+function carInit(c) { c.hp = 100; c.kx = c.kz = c.spin = 0; c.tiltX = c.tiltZ = 0; c.lost = 0; c.wreck = false; c.crF = c.crR = 0; c.idleT = 0; }
+function carVel(c) { return [Math.cos(c.yaw) * c.v + c.kx, Math.sin(c.yaw) * c.v + c.kz]; }
+function carLocal(c, px, pz) { const dx = px - c.x, dz = pz - c.z, co = Math.cos(c.yaw), si = Math.sin(c.yaw); return [dx * co + dz * si, -dx * si + dz * co]; }
+function carDetach(c, m, out) {                   // a part flies off and bounces down the road
+  if (!m || m.userData.off || !m.parent) return; m.userData.off = true;
+  WORLD.group.attach(m); const [vx, vz] = carVel(c), co = Math.cos(c.yaw), si = Math.sin(c.yaw), ox = out ? out[0] * co - out[1] * si : 0, oz = out ? out[0] * si + out[1] * co : 0;
+  (WORLD.debris || (WORLD.debris = [])).push({ m, vx: vx * 0.6 + ox * rnd(2, 5) + rnd(-1.5, 1.5), vy: rnd(3, 6.5), vz: vz * 0.6 + oz * rnd(2, 5) + rnd(-1.5, 1.5), sx: rnd(-8, 8), sy: rnd(-8, 8), sz: rnd(-8, 8), t: 0 });
+  if (WORLD.debris.length > 90) { const d = WORLD.debris.shift(); d.m.parent && d.m.parent.remove(d.m); }
+}
+function carDamage(c, amt, lx, lz) {              // lx/lz: where it was hit, in the car's own frame (+x = front)
+  if (c.hp == null) carInit(c); if (c.wreck || amt < 1) return;
+  const P2 = c.g.userData.parts; c.hp = Math.max(0, c.hp - amt); c.idleT = 0; if (!P2) return;
+  if (!c.dmgMat) { c.dmgMat = P2.body.material.clone(); c.baseCol = c.dmgMat.color.clone(); P2.body.material = c.dmgMat; if (!P2.roof.userData.off) P2.roof.material = c.dmgMat; }
+  c.dmgMat.color.copy(c.baseCol).lerp(new THREE.Color(0x34363a), (1 - c.hp / 100) * 0.65);
+  const front = lx > 0.9, back = lx < -0.9, side = !front && !back, dent = Math.min(0.35, amt * 0.012);
+  if (front) c.crF = Math.min(0.55, c.crF + dent); if (back) c.crR = Math.min(0.55, c.crR + dent);
+  const len = 3.6 - c.crF - c.crR; P2.body.scale.x = len / 3.6; P2.body.position.x = (c.crR - c.crF) / 2;     // the crumpled end gets shorter
+  if (side) { P2.body.scale.z = Math.max(0.86, P2.body.scale.z - dent * 0.3); P2.cab.rotation.x = clamp(P2.cab.rotation.x + Math.sign(lz || 1) * dent * 0.4, -0.25, 0.25); }
+  const pick1 = arr => arr.filter(m => !m.userData.off);
+  if (front || back) { const end = front ? 1 : -1;
+    if (amt > 5 || c.hp < 75) carDetach(c, P2.bumpers[front ? 0 : 1], [end, 0]);
+    for (const m of pick1(P2.lamps)) if (Math.sign(m.position.x) === end && (amt > 4 || Math.random() < 0.5)) carDetach(c, m, [end, Math.sign(m.position.z)]);
+  }
+  if (side && (amt > 6 || c.hp < 60)) carDetach(c, P2.doors[lz >= 0 ? 0 : 1], [0, lz >= 0 ? 1 : -1]);
+  if (c.hp < 40) for (const w of pick1(P2.wheels)) if (Math.random() < 0.35 || (c.hp < 15 && Math.random() < 0.6)) {
+    const [sx, sz] = w.userData.corner; carDetach(c, w, [sx * 0.5, sz]); c.lost++; c.tiltZ += sx > 0 ? -0.07 : 0.07; c.tiltX += sz > 0 ? 0.07 : -0.07; break;
+  }
+  if (c.hp <= 0) {                                 // wrecked: it falls apart
+    c.wreck = true; c.v = 0; for (const m of [...pick1(P2.doors), ...pick1(P2.bumpers), P2.roof]) carDetach(c, m, [rnd(-1, 1), rnd(-1, 1)]);
+    for (const w of pick1(P2.wheels).slice(0, 2)) { const [sx, sz] = w.userData.corner; carDetach(c, w, [sx * 0.5, sz]); c.lost++; c.tiltZ += sx > 0 ? -0.07 : 0.07; c.tiltX += sz > 0 ? 0.07 : -0.07; }
+    if (c === WORLD.driving) toast('YOUR CAR IS WRECKED! PRESS F TO GET OUT (NOBODY IS HURT)', 2.4); SFX.thud(0.9);
+  }
+}
+function carImpulse(c, ix, iz, px, pz) {
+  if (c.hp == null) carInit(c);
+  const fx = Math.cos(c.yaw), fz = Math.sin(c.yaw), along = ix * fx + iz * fz, mag = hyp(ix, iz);
+  if (c.traffic && mag > 2.5) { c.traffic = false; c.wasTraffic = true; c.v = 0; spawnDriver(c, 'crash'); }        // knocked out of its loop: the driver hops out, shaken but fine
+  if (c.traffic) { c.v = Math.max(0, c.v - mag); return; }
+  if (c === WORLD.driving) { c.v += along * 0.85; ix -= along * fx * 0.85; iz -= along * fz * 0.85; }
+  c.kx += ix; c.kz += iz; c.spin += ((px - c.x) * iz - (pz - c.z) * ix) * 0.3;
+}
+function carPairs() {                             // every car against every other car close by
+  const cs = WORLD.cars;
+  for (let i = 0; i < cs.length; i++) for (let j = i + 1; j < cs.length; j++) {
+    const a = cs[i], b = cs[j]; if (Math.abs(a.x - b.x) > 5 || Math.abs(a.z - b.z) > 5) continue;
+    let best = null;
+    for (const [p, q, sgn] of [[a, b, 1], [b, a, -1]]) for (const k of [-1.1, 0, 1.1]) {
+      const cx = p.x + Math.cos(p.yaw) * k, cz = p.z + Math.sin(p.yaw) * k, o = { x: cx, z: cz }, n = carPush(o, 0.95, q.x, q.z, q.yaw, 1.85, 0.95); if (!n) continue;
+      const pen = hyp(o.x - cx, o.z - cz); if (!best || pen > best.pen) best = { pen, nx: n[0] * sgn, nz: n[1] * sgn, px: cx, pz: cz };
+    }
+    if (!best) continue;
+    const { nx, nz, pen } = best, ta = a.traffic && a !== WORLD.driving, tb = b.traffic && b !== WORLD.driving;
+    const sa = tb ? pen : ta ? 0 : pen / 2, sb = pen - sa;                                    // cars on their loop are heavy; the other one gets pushed out
+    a.x += nx * sa; a.z += nz * sa; b.x -= nx * sb; b.z -= nz * sb;
+    const [avx, avz] = carVel(a), [bvx, bvz] = carVel(b), vrel = (avx - bvx) * nx + (avz - bvz) * nz;
+    if (vrel >= -0.3) continue;
+    const J = -(1.35) * vrel / 2; carImpulse(a, J * nx, J * nz, best.px, best.pz); carImpulse(b, -J * nx, -J * nz, best.px, best.pz);
+    const impact = -vrel;
+    if (impact > 3.5) { const dmg = (impact - 3.5) * 3, [alx, alz] = carLocal(a, best.px, best.pz), [blx, blz] = carLocal(b, best.px, best.pz); carDamage(a, dmg, alx * 1.6, alz); carDamage(b, dmg, blx * 1.6, blz); SFX.thud(Math.min(1, impact / 14)); if (impact > 7 && (a === WORLD.driving || b === WORLD.driving)) WORLD.shake = Math.min(1, impact / 18); }
+  }
+}
+function carKnock(c, dt) {                         // a parked / abandoned car being shoved about
+  if (Math.abs(c.kx) + Math.abs(c.kz) + Math.abs(c.spin) < 0.03) { c.kx = c.kz = c.spin = 0; return; }
+  const pos = { x: c.x + c.kx * dt, z: c.z + c.kz * dt }; worldCollide(pos, 1.3);
+  if (pos.hit) { const [nx, nz] = pos.hit, vn = c.kx * nx + c.kz * nz; if (vn < 0) { c.kx -= 1.4 * vn * nx; c.kz -= 1.4 * vn * nz; if (vn < -3) { const [lx, lz] = carLocal(c, c.x - nx * 2, c.z - nz * 2); carDamage(c, (-vn - 4) * 3, lx, lz); SFX.thud(Math.min(0.7, -vn / 16)); } } }
+  c.x = pos.x; c.z = pos.z; c.yaw += c.spin * dt;
+  const f = Math.exp(-2.4 * dt); c.kx *= f; c.kz *= f; c.spin *= Math.exp(-2.8 * dt);
+}
+function spawnDriver(c, why) {                    // the driver gets out and walks off to the pavement
+  if (!WORLD.group) return;
+  const sx = -Math.sin(c.yaw), sz = Math.cos(c.yaw), x = c.x + sx * 1.5, z = c.z + sz * 1.5;
+  const p = stadium.person(pick([0xe2231a, 0x2d6fe0, 0x2fa84a, 0xffcf2e, 0xa07ae8, 0xf4f4f4, 0xe8732a]), pick([0x3a4150, 0x2f4a72, 0x5b6b80]), 'stand', WORLD.group, x, z, 0, 100 + Math.floor(Math.random() * 40)); p.g.userData.dyn = true;
+  (WORLD.drivers || (WORLD.drivers = [])).push({ p, x, z, tx: x + sx * 4, tz: z + sz * 4, t: 0, ph: 0 });
+  worldSay(p.head, why === 'take' ? pick(["HEY! THAT'S MY CAR!", "FINE, TAKE IT. I'LL GET THE BUS.", 'BRING IT BACK IN ONE PIECE!', 'OI! I JUST WASHED THAT!']) : pick(["WHOA! I'M OK!", 'MY CAR!', "WATCH WHERE YOU'RE GOING!", 'THAT WAS NOT IN THE MANUAL!']));
+}
+function takeCar(c) { if (c.hp == null) carInit(c); c.traffic = false; c.wasTraffic = true; c.v = 0; spawnDriver(c, 'take'); }
+function repairCar(c) {                           // a fresh car turns up (back on its loop, or in its parking spot)
+  const old = c.g; old.parent && old.parent.remove(old); c.g = WORLD.makeCar(c.col || 0xe2231a); carInit(c); c.dmgMat = null; c.v = 0;
+  if (c.wasTraffic && c.route) { c.traffic = true; c.wasTraffic = false; c.u = 0; c.x = c.route[c.k][0]; c.z = c.route[c.k][1]; }
+  else if (c.home) { c.x = c.home[0]; c.z = c.home[1]; c.yaw = c.home[2]; }
+}
+function carFx(dt) {                              // flying parts, smoke from wrecks, drivers walking off
+  const t = performance.now() / 1000;
+  for (const d of WORLD.debris || []) {
+    d.t += dt; if (d.t > 45) continue;
+    const m = d.m; d.vy -= 20 * dt; m.position.x += d.vx * dt; m.position.y += d.vy * dt; m.position.z += d.vz * dt;
+    if (m.position.y < 0.16) { m.position.y = 0.16; if (d.vy < -1.5) SFX.tap(Math.min(0.25, -d.vy / 30)); d.vy = -d.vy * 0.3; d.vx *= 0.55; d.vz *= 0.55; d.sx *= 0.5; d.sy *= 0.5; d.sz *= 0.5; }
+    const o = { x: m.position.x, z: m.position.z, y: m.position.y }; worldCollide(o, 0.25); if (o.hit) { const [nx, nz] = o.hit, vn = d.vx * nx + d.vz * nz; if (vn < 0) { d.vx -= 1.5 * vn * nx; d.vz -= 1.5 * vn * nz; } m.position.x = o.x; m.position.z = o.z; }
+    m.rotation.x += d.sx * dt; m.rotation.y += d.sy * dt; m.rotation.z += d.sz * dt;
+  }
+  WORLD.smoke = WORLD.smoke || [];
+  if (!WORLD.smokeGeo) { WORLD.smokeGeo = new THREE.BoxGeometry(0.4, 0.4, 0.4); WORLD.smokeMat = new THREE.MeshBasicMaterial({ color: 0x55585e, transparent: true, opacity: 0.55, depthWrite: false }); }
+  for (const c of WORLD.cars) if (c.hp != null && c.hp < 45 && hyp(c.x - P.R7.x, c.z - P.R7.z) < 80) {
+    c.smokeT = (c.smokeT || 0) - dt; if (c.smokeT > 0 || WORLD.smoke.length > 70) continue; c.smokeT = c.wreck ? 0.06 : 0.16;
+    const m = new THREE.Mesh(WORLD.smokeGeo, WORLD.smokeMat); m.userData.dyn = true; WORLD.group.add(m);
+    m.position.set(c.x + Math.cos(c.yaw) * 1.3 + rnd(-0.3, 0.3), 1.2, c.z + Math.sin(c.yaw) * 1.3 + rnd(-0.3, 0.3)); WORLD.smoke.push({ m, t: 0, life: rnd(1.2, 2.2) });
+  }
+  for (let i = WORLD.smoke.length - 1; i >= 0; i--) { const s = WORLD.smoke[i]; s.t += dt; const u = s.t / s.life; if (u >= 1) { WORLD.group.remove(s.m); WORLD.smoke.splice(i, 1); continue; } s.m.position.y += dt * 1.6; s.m.position.x += dt * 0.4; const k = (0.5 + u * 2.2) * (1 - Math.max(0, u - 0.7) / 0.3); s.m.scale.set(k, k, k); s.m.rotation.y += dt; }
+  const L2 = WORLD.drivers || [];
+  for (let i = L2.length - 1; i >= 0; i--) {
+    const d = L2[i]; d.t += dt; const g = d.p.g, dx = d.tx - g.position.x, dz = d.tz - g.position.z, dist = hyp(dx, dz), walking = dist > 0.2 && d.t < 6;
+    if (walking) { const sp = 1.6 * dt; g.position.x += dx / dist * Math.min(sp, dist); g.position.z += dz / dist * Math.min(sp, dist); g.rotation.y = -Math.atan2(dz, dx); d.ph += dt * 8; }
+    const s1 = walking ? Math.sin(d.ph) : 0; d.p.legs[0].rotation.z = -s1 * 0.55; d.p.legs[1].rotation.z = s1 * 0.55; d.p.arms[0].rotation.z = s1 * 0.4; d.p.arms[1].rotation.z = walking ? -s1 * 0.4 : 0.6 + 0.4 * Math.sin(t * 6);   // shaking a fist (gently)
+    g.position.y = 0.12 + (walking ? 0.04 * Math.abs(Math.cos(d.ph)) : 0);
+    if (d.t > 14) { g.parent && g.parent.remove(g); L2.splice(i, 1); }
+  }
+  if (WORLD.shake) WORLD.shake = Math.max(0, WORLD.shake - dt * 2.5);
+}
 function worldCars(dt, inp) {                // traffic + your car
   const me = P.R7;
+  for (const c of WORLD.cars) if (c.hp == null) carInit(c);
+  carPairs();
   for (const c of WORLD.cars) {
     if (c === WORLD.driving) {
-      const thr = -inp.mz, steer = inp.mx, maxV = inp.sprint ? 26 : 20;
+      const thr = c.wreck ? 0 : -inp.mz, steer = c.wreck ? 0 : inp.mx, maxV = (inp.sprint ? 26 : 20) * (1 - 0.15 * (c.lost || 0));
       if (thr > 0) c.v = Math.min(maxV, c.v + 11 * thr * dt); else if (thr < 0) c.v = Math.max(-7, c.v + (c.v > 0 ? 22 : 8) * thr * dt); else c.v *= Math.exp(-0.9 * dt);
       c.yaw += steer * dt * clamp(Math.abs(c.v) / 6, 0, 1) * 2.1 * Math.sign(c.v || 1);
-      const pos = { x: c.x + Math.cos(c.yaw) * c.v * dt, z: c.z + Math.sin(c.yaw) * c.v * dt }; worldCollide(pos, 1.3); for (const R2 of WREMOTE.values()) { const q = R2.rig, dx = pos.x - q.x, dz = pos.z - q.z, dd = hyp(dx, dz), rr = R2.driving ? 2.4 : 1.6; if (dd < rr && dd > 1e-4) { pos.x = q.x + dx / dd * rr; pos.z = q.z + dz / dd * rr; pos.hit = [dx / dd, dz / dd]; } }
-      if (pos.hit && Math.abs(c.v) > 3) { SFX.thud(Math.min(0.8, Math.abs(c.v) / 20)); c.v *= -0.25; } else if (pos.hit) c.v *= 0.5;
+      if (c.wreck) c.v *= Math.exp(-3 * dt);
+      c.yaw += c.spin * dt; c.spin *= Math.exp(-3 * dt);
+      const pos = { x: c.x + (Math.cos(c.yaw) * c.v + c.kx) * dt, z: c.z + (Math.sin(c.yaw) * c.v + c.kz) * dt }; worldCollide(pos, 1.3); { const f = Math.exp(-3 * dt); c.kx *= f; c.kz *= f; } for (const R2 of WREMOTE.values()) { const q = R2.rig, dx = pos.x - q.x, dz = pos.z - q.z, dd = hyp(dx, dz), rr = R2.driving ? 2.4 : 1.6; if (dd < rr && dd > 1e-4) { pos.x = q.x + dx / dd * rr; pos.z = q.z + dz / dd * rr; pos.hit = [dx / dd, dz / dd]; } }
+      if (pos.hit) { const [hnx, hnz] = pos.hit, into = -(Math.cos(c.yaw) * hnx + Math.sin(c.yaw) * hnz) * c.v;   // how hard we drove into it
+        if (into > 3) { SFX.thud(Math.min(0.9, into / 20)); carDamage(c, (into - 4) * 3, c.v > 0 ? 1.8 : -1.8, 0); if (into > 9) WORLD.shake = Math.min(1, into / 22); }
+        if (Math.abs(c.v) > 3) c.v *= -0.25; else c.v *= 0.5; }
       c.x = pos.x; c.z = pos.z;
       if (!worldMouse() || performance.now() - (WORLD.mouseT || 0) > 1500) WORLD.camYaw += wrapA(c.yaw - WORLD.camYaw) * Math.min(1, dt * (Math.abs(c.v) > 2 ? 3 : 1));   // drifts back behind the car when you stop looking around
+    } else if (!c.traffic) {
+      carKnock(c, dt);
+      if (hyp(c.x - me.x, c.z - me.z) > 70 && (c.wreck || c.wasTraffic || c.hp < 100)) { c.idleT += dt; if (c.idleT > 20) repairCar(c); } else c.idleT = 0;
     } else if (c.traffic) {                                                   // round the block on the right, stopping for people and cars in front
+      c.kx = c.kz = c.spin = 0;
       const a = c.route[c.k], b = c.route[(c.k + 1) % 4], L = hyp(b[0] - a[0], b[1] - a[1]), yaw = Math.atan2(b[1] - a[1], b[0] - a[0]);
       let blocked = false, blocker = null; const fx = Math.cos(yaw), fz = Math.sin(yaw);
       const chk = (ox, oz, who) => { const dx = ox - c.x, dz = oz - c.z, ah = dx * fx + dz * fz, side = Math.abs(dx * -fz + dz * fx); if (ah > 0 && ah < 6 && side < 1.8) { blocked = true; if (who) blocker = who; } };
       if (!WORLD.driving) chk(me.x, me.z, null); for (const o of WORLD.cars) if (o !== c) chk(o.x, o.z, o);
-      if (blocker && !blocker.traffic && blocker !== WORLD.driving && Math.abs(blocker.v) < 0.5 && blocker.home) {   // a car you left in the road gets towed home once you've walked off
-        c.jamT = (c.jamT || 0) + dt; if (c.jamT > 4 && hyp(blocker.x - me.x, blocker.z - me.z) > 18) { blocker.x = blocker.home[0]; blocker.z = blocker.home[1]; blocker.yaw = blocker.home[2]; c.jamT = 0; }
+      if (blocker && !blocker.traffic && blocker !== WORLD.driving && Math.abs(blocker.v) < 0.5 && (blocker.home || blocker.wasTraffic)) {   // a car you left in the road gets towed away once you've walked off
+        c.jamT = (c.jamT || 0) + dt; if (c.jamT > 4 && hyp(blocker.x - me.x, blocker.z - me.z) > 18) { if (blocker.wreck || blocker.wasTraffic || blocker.hp < 100) repairCar(blocker); else { blocker.x = blocker.home[0]; blocker.z = blocker.home[1]; blocker.yaw = blocker.home[2]; } c.jamT = 0; }
       } else c.jamT = 0;
       c.v += ((blocked ? 0 : 7) - c.v) * Math.min(1, dt * (blocked ? 4 : 1.2));
       c.u += c.v * dt / L; if (c.u >= 1) { c.u -= 1; c.k = (c.k + 1) % 4; }
       const u = c.u; c.x = a[0] + (b[0] - a[0]) * u; c.z = a[1] + (b[1] - a[1]) * u; c.yaw += wrapA(yaw - c.yaw) * Math.min(1, dt * 6);
     }
-    // bump: your car vs others
-    if (WORLD.driving && c !== WORLD.driving) { const d = WORLD.driving; let hit = false; for (const k of [-1.0, 0, 1.0]) { const o = { x: d.x + Math.cos(d.yaw) * k, z: d.z + Math.sin(d.yaw) * k }; if (carPush(o, 0.95, c.x, c.z, c.yaw, 1.85, 0.95)) { d.x += o.x - (d.x + Math.cos(d.yaw) * k); d.z += o.z - (d.z + Math.sin(d.yaw) * k); hit = true; } } if (hit) { if (Math.abs(d.v) > 3) SFX.thud(Math.min(0.8, Math.abs(d.v) / 20)); d.v *= -0.3; } }
-    c.g.position.set(c.x, 0.06, c.z); c.g.rotation.y = -c.yaw;
+    c.g.position.set(c.x, 0.06 - 0.06 * (c.lost || 0), c.z); c.g.rotation.set(c.tiltX || 0, -c.yaw, c.tiltZ || 0, 'YXZ');
   }
+  carFx(dt);
   // cars knock the ball about
   for (const c of WORLD.cars) {
     if (ball.y > 2.05) continue;
@@ -6776,6 +6898,7 @@ window.__bb = {
     for (const [k, list] of Object.entries(sets)) { if (k === "shadows") { renderer.shadowMap.enabled = false; scene.traverse(o => { if (o.material) o.material.needsUpdate = true; }); res.noShadows = meas(); renderer.shadowMap.enabled = true; scene.traverse(o => { if (o.material) o.material.needsUpdate = true; }); continue; } const vis = list.map(o => o.visible); list.forEach(o => o.visible = false); res["no_" + k] = meas(); list.forEach((o, i) => o.visible = vis[i]); }
     return res; },
   perf(n = 60) { const t0 = performance.now(); for (let i = 0; i < n; i++) render(1 / 60); const ms = (performance.now() - t0) / n; let objs = 0, meshes = 0, shadow = 0; scene.traverse(o => { objs++; if (o.isMesh) { meshes++; if (o.castShadow) shadow++; } }); return { msPerFrame: +ms.toFixed(2), calls: renderer.info.render.calls, tris: renderer.info.render.triangles, objs, meshes, shadowCasters: shadow, pr: renderer.getPixelRatio() }; },
+  carState: () => WORLD.cars.map(c => ({ hp: Math.round(c.hp ?? 100), wreck: !!c.wreck, traffic: !!c.traffic, lost: c.lost || 0, v: +(c.v || 0).toFixed(1), x: +c.x.toFixed(1), z: +c.z.toFixed(1) })), debrisN: () => (WORLD.debris || []).length,
   talkInfo: () => WORLD.talk ? { name: WORLD.talk.o.name, pers: WORLD.talk.o.pers, line: WORLD.talk.full, menu: WORLD.talk.menu, friend: WORLD.talk.o.friend, wp: WORLD.wp } : null, talkTo: i => { const tg = i < WORLD.npcs.length ? { kind: 'walker', o: WORLD.npcs[i] } : { kind: 'idler', o: WORLD.idlers[i - WORLD.npcs.length] }; P.R7.x = tg.o.p.g.position.x + 1.4; P.R7.z = tg.o.p.g.position.z; startTalk(tg); },
   matchLooks: () => ALL_RIGS.filter(p => p._worn && p._worn.kit).map(p => [p.id, '#' + p.head.children[0].material.color.getHexString(), !p.head.children[1].visible]), looksList: () => NET.looks,
   charFile: () => charFileData(), charLoad: d => loadCharData(d),
