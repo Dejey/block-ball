@@ -217,6 +217,17 @@
   #designer .sws { display: flex; flex-wrap: wrap; gap: 5px; }
   #designer .sw { width: 26px; height: 26px; border: 2px solid #0008; cursor: pointer; box-sizing: border-box; }
   #designer .sw.on { border: 3px solid #ffcf2e; transform: scale(1.12); }
+  #designer .sw.cw { background: conic-gradient(#ff3b3b, #ffd23b, #4ee06a, #3bd8ff, #3b5bff, #d43bff, #ff3b3b); position: relative; border-radius: 50%; }
+  #designer .sw.cw i { position: absolute; inset: 6px; border-radius: 50%; border: 2px solid #fff; display: none; }
+  #designer .sw.cw.on i { display: block; }
+  #designer .sw.cw.open { outline: 2px dashed #ffcf2e; outline-offset: 2px; }
+  #designer .wheel { display: flex; gap: 12px; align-items: center; margin-top: 8px; padding: 8px; background: #161c26; border: 2px solid #2a3240; }
+  #designer .wheel canvas { width: 140px; height: 140px; cursor: crosshair; touch-action: none; flex: none; }
+  #designer .wheel .wr { flex: 1; display: flex; flex-direction: column; gap: 8px; font-size: 10px; font-weight: 900; letter-spacing: 1px; color: #fffb; }
+  #designer .wheel input[type=range] { width: 100%; accent-color: #ffcf2e; }
+  #designer .wheel .prev { height: 26px; border: 2px solid #0008; }
+  #designer .wheel .hex { font-family: monospace; font-size: 13px; color: #fff; }
+  @media (max-width: 760px), (max-height: 520px) { #designer .wheel canvas { width: 104px; height: 104px; } }
   #designer .st { background: #232a36; color: #fff; border: 2px solid #3a4354; padding: 6px 9px; font-weight: 900; font-size: 11px; letter-spacing: 1px; cursor: pointer; }
   #designer .st.on { background: #ffcf2e; color: #111; border-color: #ffcf2e; }
   #designer .btns { display: flex; gap: 8px; margin-top: 14px; }
@@ -5794,7 +5805,7 @@ function openDesigner(first) {
   if (state !== 'world' || WORLD.designing) return;
   if (WORLD.driving) { toast('GET OUT OF THE CAR FIRST', 1.2); return; }
   const me = P.R7; me.vx = me.vz = 0; me.wCrouch = false; me.charge = 0;
-  WORLD.designing = { first, before: Object.assign({}, myLook()), yaw0: me.yaw };
+  WORLD.designing = { first, before: Object.assign({}, myLook()), yaw0: me.yaw }; WORLD.dgWheel = null;
   worldLock(false); drawDesigner(); $('designer').classList.remove('hidden'); $('whOutfit').style.display = 'none';
 }
 function drawDesigner() {
@@ -5804,14 +5815,54 @@ function drawDesigner() {
   for (const [f, label] of LOOK_ROWS) {
     html += '<div class="row"><div class="lbl">' + label + '</div><div class="sws">';
     if (LOOK_STYLES[f]) LOOK_STYLES[f].forEach((n, i) => { html += '<button class="st' + (L[f] === i ? ' on' : '') + '" data-f="' + f + '" data-v="' + i + '">' + n + '</button>'; });
-    else LOOK_OPTS[f].forEach(c => { html += '<div class="sw' + (L[f] === c ? ' on' : '') + '" data-f="' + f + '" data-v="' + c + '" style="background:' + hx(c) + '"></div>'; });
-    html += '</div></div>';
+    else {
+      LOOK_OPTS[f].forEach(c => { html += '<div class="sw' + (L[f] === c ? ' on' : '') + '" data-f="' + f + '" data-v="' + c + '" style="background:' + hx(c) + '"></div>'; });
+      const custom = !LOOK_OPTS[f].includes(L[f]);
+      html += '<div class="sw cw' + (custom ? ' on' : '') + (WORLD.dgWheel === f ? ' open' : '') + '" data-wheel="' + f + '" title="PICK ANY COLOUR"><i style="background:' + hx(L[f]) + '"></i></div>';
+    }
+    html += '</div>';
+    if (WORLD.dgWheel === f) html += '<div class="wheel" data-wf="' + f + '"><canvas width="150" height="150"></canvas><div class="wr"><div class="prev" style="background:' + hx(L[f]) + '"></div><span class="hex">' + hx(L[f]).toUpperCase() + '</span>BRIGHTNESS<input type="range" min="8" max="100" value="' + Math.round(hexHsv(L[f])[2] * 100) + '"></div></div>';
+    html += '</div>';
   }
   html += '<div class="btns"><button id="dgRand">RANDOM</button>' + (D && !D.first ? '<button id="dgCancel">CANCEL</button>' : '') + '<button id="dgDone">DONE</button></div>';
   $('designer').innerHTML = html;
+  const wb = $('designer').querySelector('.wheel'); if (wb) dgWheelInit(wb);
+}
+function hexHsv(c) { const r = (c >> 16 & 255) / 255, g = (c >> 8 & 255) / 255, b = (c & 255) / 255, mx = Math.max(r, g, b), mn = Math.min(r, g, b), d = mx - mn;
+  let hh = 0; if (d) hh = mx === r ? ((g - b) / d) % 6 : mx === g ? (b - r) / d + 2 : (r - g) / d + 4; hh = (hh * 60 + 360) % 360; return [hh, mx ? d / mx : 0, mx]; }
+function hsvHex(hh, s, v) { const f = n => { const k = (n + hh / 60) % 6; return Math.round(255 * (v - v * s * Math.max(0, Math.min(k, 4 - k, 1)))); }; return (f(5) << 16) | (f(3) << 8) | f(1); }
+function dgWheelInit(wb) {                         // hue round the edge, saturation from the middle out, brightness on the slider
+  const f = wb.dataset.wf, cv = wb.querySelector('canvas'), g = cv.getContext('2d'), N = cv.width, R = N / 2 - 2, rng = wb.querySelector('input');
+  let [hh, s, v] = hexHsv(myLook()[f]);
+  const paint = () => {
+    const img = g.createImageData(N, N);
+    for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) {
+      const dx = x - N / 2, dy = y - N / 2, r = Math.hypot(dx, dy), i = (y * N + x) * 4; if (r > R + 1) continue;
+      const c = hsvHex((Math.atan2(dy, dx) * 57.2958 + 360) % 360, Math.min(1, r / R), v);
+      img.data[i] = c >> 16 & 255; img.data[i + 1] = c >> 8 & 255; img.data[i + 2] = c & 255; img.data[i + 3] = r > R ? 255 * (R + 1 - r) : 255;
+    }
+    g.putImageData(img, 0, 0);
+    const a = hh / 57.2958, mx = N / 2 + Math.cos(a) * s * R, my = N / 2 + Math.sin(a) * s * R;
+    g.lineWidth = 3; g.strokeStyle = '#000'; g.beginPath(); g.arc(mx, my, 6, 0, Math.PI * 2); g.stroke(); g.lineWidth = 2; g.strokeStyle = '#fff'; g.stroke();
+  };
+  const apply = () => {
+    const c = hsvHex(hh, s, v), L = myLook(), hx = '#' + c.toString(16).padStart(6, '0'); L[f] = c; wearLook(P.R7, L);
+    wb.querySelector('.prev').style.background = hx; wb.querySelector('.hex').textContent = hx.toUpperCase();
+    const row = wb.parentElement; row.querySelectorAll('.sw').forEach(el => el.classList.toggle('on', el.classList.contains('cw') ? !LOOK_OPTS[f].includes(c) : +el.dataset.v === c));
+    const dot = row.querySelector('.sw.cw i'); if (dot) dot.style.background = hx;
+  };
+  const pickAt = e => { const b = cv.getBoundingClientRect(), x = (e.clientX - b.left) * N / b.width - N / 2, y = (e.clientY - b.top) * N / b.height - N / 2; hh = (Math.atan2(y, x) * 57.2958 + 360) % 360; s = Math.min(1, Math.hypot(x, y) / R); if (v < 0.15) { v = 0.85; rng.value = 85; } paint(); apply(); };
+  let down = false;
+  cv.addEventListener('pointerdown', e => { down = true; try { cv.setPointerCapture(e.pointerId); } catch (e2) {} pickAt(e); e.preventDefault(); });
+  cv.addEventListener('pointermove', e => { if (down) pickAt(e); });
+  cv.addEventListener('pointerup', () => { if (down) SFX.tap(0.3); down = false; });
+  rng.addEventListener('input', () => { v = rng.value / 100; paint(); apply(); });
+  paint();
 }
 $('designer').addEventListener('click', e => {
-  const t = e.target.closest('[data-f], button'); if (!t || !WORLD.designing) return;
+  const wsw = e.target.closest('[data-wheel]');
+  if (wsw && WORLD.designing) { WORLD.dgWheel = WORLD.dgWheel === wsw.dataset.wheel ? null : wsw.dataset.wheel; SFX.tap(0.4); drawDesigner(); return; }
+  const t = e.target.closest('[data-f], button'); if (!t || !WORLD.designing || e.target.closest('.wheel')) return;
   const L = myLook();
   if (t.dataset.f) { L[t.dataset.f] = +t.dataset.v; SFX.tap(0.4); }
   else if (t.id === 'dgRand') { for (const f of LOOK_FIELDS) L[f] = LOOK_STYLES[f] ? Math.floor(Math.random() * LOOK_STYLES[f].length) : pick(LOOK_OPTS[f]); if (Math.random() < 0.4) L.hat = 0; SFX.tap(0.6); }
