@@ -5328,6 +5328,7 @@ const WX = 1300, WZ = 0, BLK = 36, ROADW = 8;            // the town is built fa
 const WORLD = { built: false, group: null, solids: [], spots: [], coins: null, coinPos: [], npcs: [], jugglers: [], hidden: [], light: null, near: null, kickCd: 0, saved: null };
 let worldMatch = null;
 const COURTS = [{ name: 'RIO', stars: 1, diff: 'easy', col: 0x2d6fe0 }, { name: 'KAI', stars: 2, diff: 'normal', col: 0xe2231a }, { name: 'ZION', stars: 3, diff: 'hard', col: 0x2fa84a }];
+function worldRound(x, z, r, hh) { (WORLD.rounds || (WORLD.rounds = [])).push({ x, z, r, h: hh || 9 }); }
 function worldSolid(x0, z0, x1, z1, hh) { WORLD.solids.push({ x0: Math.min(x0, x1), z0: Math.min(z0, z1), x1: Math.max(x0, x1), z1: Math.max(z0, z1), h: hh || 9 }); }
 function signTex(text, bg, fg, w = 256, hh = 64) {
   const c = document.createElement('canvas'); c.width = w; c.height = hh; const g = c.getContext('2d');
@@ -5393,8 +5394,8 @@ function buildWorld() {
   const sky = new THREE.Mesh(new THREE.SphereGeometry(400, 24, 16), skyMat); sky.userData.dyn = true; sky.renderOrder = -1; G.add(sky); WORLD.sky = sky;
   const ground = new THREE.Mesh(new THREE.PlaneGeometry(240, 240), asphalt); ground.rotation.x = -Math.PI / 2; ground.position.set(WX, 0.005, WZ); ground.receiveShadow = true; G.add(ground);
   const tree = (x, z) => { add(0.5, 2.6, 0.5, trunkM, x, 1.3, z); for (const [dx, dy, dz] of [[0, 3, 0], [0.9, 2.6, 0], [-0.9, 2.6, 0], [0, 2.6, 0.9], [0, 2.6, -0.9], [0, 3.9, 0]]) add(1.4, 1.4, 1.4, leafM, x + dx, dy, z + dz); worldSolid(x - 0.35, z - 0.35, x + 0.35, z + 0.35, 3); };
-  const lamp = (x, z) => { add(0.16, 4, 0.16, iron, x, 2, z); add(0.6, 0.14, 0.6, iron, x, 4.05, z); add(0.4, 0.3, 0.4, lampM, x, 3.85, z); };
-  const bench = (x, z, yaw) => { const b = new THREE.Group(); b.position.set(x, 0.12, z); b.rotation.y = yaw; G.add(b); const m1 = new THREE.Mesh(new THREE.BoxGeometry(1.6, 0.08, 0.45), wood); m1.position.y = 0.45; b.add(m1); const m2 = new THREE.Mesh(new THREE.BoxGeometry(1.6, 0.4, 0.06), wood); m2.position.set(0, 0.72, 0.22); b.add(m2); };
+  const lamp = (x, z) => { add(0.16, 4, 0.16, iron, x, 2, z); add(0.6, 0.14, 0.6, iron, x, 4.05, z); add(0.4, 0.3, 0.4, lampM, x, 3.85, z); worldSolid(x - 0.12, z - 0.12, x + 0.12, z + 0.12, 4); };
+  const bench = (x, z, yaw) => { const b = new THREE.Group(); b.position.set(x, 0.12, z); b.rotation.y = yaw; G.add(b); const m1 = new THREE.Mesh(new THREE.BoxGeometry(1.6, 0.08, 0.45), wood); m1.position.y = 0.45; b.add(m1); const m2 = new THREE.Mesh(new THREE.BoxGeometry(1.6, 0.4, 0.06), wood); m2.position.set(0, 0.72, 0.22); b.add(m2); const side = Math.abs(Math.sin(yaw)) > 0.5; if (side) worldSolid(x - 0.3, z - 0.82, x + 0.3, z + 0.82, 0.85); else worldSolid(x - 0.82, z - 0.3, x + 0.82, z + 0.3, 0.85); };
   const S = BLK - ROADW;
   const LAYOUT = [['bld', 'bld', 'court2', 'bld', 'bld'], ['bld', 'shops', 'bld', 'train', 'bld'], ['bld', 'court1', 'plaza', 'court0', 'bld'], ['bld', 'park', 'gate', 'park', 'bld'], ['bld', 'bld', 'bld', 'bld', 'bld']];
   for (let bz = -2; bz <= 2; bz++) for (let bx = -2; bx <= 2; bx++) {
@@ -5412,7 +5413,7 @@ function buildWorld() {
     } else if (kind === 'plaza') {                                                   // the town square: fountain, giant ball statue, benches, trees
       for (let a = 0; a < 16; a++) { const t = a / 16 * Math.PI * 2; add(1.2, 0.6, 0.5, M(0xb9bec6), cx + Math.cos(t) * 3.4, 0.4, cz - 5 + Math.sin(t) * 3.4).rotation.y = -t + Math.PI / 2; }
       const fw = new THREE.Mesh(new THREE.CircleGeometry(3.2, 24), new THREE.MeshLambertMaterial({ color: 0x3aa0d8 })); fw.rotation.x = -Math.PI / 2; fw.position.set(cx, 0.5, cz - 5); G.add(fw);
-      worldSolid(cx - 3.6, cz - 8.6, cx + 3.6, cz - 1.4, 0.7);
+      worldRound(cx, cz - 5, 3.75, 0.7);                                            // the round fountain rim
       add(2.4, 1.6, 2.4, M(0xb9bec6), cx + 8, 0.92, cz + 6); add(2.6, 2.6, 2.6, white, cx + 8, 3.0, cz + 6); add(2.62, 0.9, 0.9, dark, cx + 8, 3.2, cz + 6); worldSolid(cx + 6.8, cz + 4.8, cx + 9.2, cz + 7.2, 4.3);   // giant ball statue
       for (const [x, z] of [[-10, -10], [10, -10], [-10, 10]]) tree(cx + x, cz + z);
       for (const [x, z, y] of [[-6, 4, 0], [-6, -2, 0], [5, -10, Math.PI / 2]]) bench(cx + x, cz + z, y);
@@ -5423,7 +5424,7 @@ function buildWorld() {
       const C = COURTS[+kind[5]], cw = 22, cd = 14;
       add(cw, 0.06, cd, M(C.col), cx, 0.15, cz).castShadow = false;
       for (const [w, d, x, z] of [[cw - 1, 0.12, 0, -cd / 2 + 0.5], [cw - 1, 0.12, 0, cd / 2 - 0.5], [0.12, cd - 1, -cw / 2 + 0.5, 0], [0.12, cd - 1, cw / 2 - 0.5, 0], [0.12, cd - 1, 0, 0]]) add(w, 0.02, d, white, cx + x, 0.19, cz + z).castShadow = false;
-      for (const s of [-1, 1]) { add(0.12, 1.4, 0.12, white, cx + s * (cw / 2 - 0.6), 0.85, cz - 1.5); add(0.12, 1.4, 0.12, white, cx + s * (cw / 2 - 0.6), 0.85, cz + 1.5); add(0.12, 0.12, 3.1, white, cx + s * (cw / 2 - 0.6), 1.55, cz); }   // mini goals
+      for (const s of [-1, 1]) { add(0.12, 1.4, 0.12, white, cx + s * (cw / 2 - 0.6), 0.85, cz - 1.5); add(0.12, 1.4, 0.12, white, cx + s * (cw / 2 - 0.6), 0.85, cz + 1.5); add(0.12, 0.12, 3.1, white, cx + s * (cw / 2 - 0.6), 1.55, cz); for (const pz of [-1.5, 1.5]) worldSolid(cx + s * (cw / 2 - 0.6) - 0.09, cz + pz - 0.09, cx + s * (cw / 2 - 0.6) + 0.09, cz + pz + 0.09, 1.55); }   // mini goals
       for (let x = -cw / 2; x <= cw / 2; x += 2) for (const z of [-cd / 2, cd / 2]) add(0.1, 3.2, 0.1, iron, cx + x, 1.72, cz + z);
       for (let z = -cd / 2; z <= cd / 2; z += 2) for (const x of [-cw / 2, cw / 2]) add(0.1, 3.2, 0.1, iron, cx + x, 1.72, cz + z);
       for (const z of [-cd / 2, cd / 2]) { add(cw, 0.08, 0.08, iron, cx, 3.3, cz + z); add(cw, 0.06, 0.06, iron, cx, 1.6, cz + z); }
@@ -5431,7 +5432,7 @@ function buildWorld() {
       worldSolid(cx - cw / 2, cz - cd / 2 - 0.1, cx + cw / 2, cz - cd / 2 + 0.1, 3.3); worldSolid(cx - cw / 2 - 0.1, cz - cd / 2, cx - cw / 2 + 0.1, cz + cd / 2, 3.3); worldSolid(cx + cw / 2 - 0.1, cz - cd / 2, cx + cw / 2 + 0.1, cz + cd / 2, 3.3);
       worldSolid(cx - cw / 2, cz + cd / 2 - 0.1, cx - 2, cz + cd / 2 + 0.1, 3.3); worldSolid(cx + 2, cz + cd / 2 - 0.1, cx + cw / 2, cz + cd / 2 + 0.1, 3.3);   // a gap in the near fence to walk in
       const sign = new THREE.Mesh(new THREE.PlaneGeometry(6, 1.4), signTex(C.name + '  ' + '★'.repeat(C.stars) + '  1V1', '#ffcf2e', '#12151c')); sign.position.set(cx, 4.3, cz + cd / 2); G.add(sign);
-      const loc = stadium.person(0x15181e, 0x2d3340, 'stand', G, cx + 3, cz, -Math.PI / 2, 60 + C.stars); loc.g.userData.dyn = true;
+      const loc = stadium.person(0x15181e, 0x2d3340, 'stand', G, cx + 3, cz, -Math.PI / 2, 60 + C.stars); loc.g.userData.dyn = true; worldSolid(cx + 3 - 0.3, cz - 0.42, cx + 3 + 0.3, cz + 0.42, 1.9);
       WORLD.jugglers.push({ p: loc, ball: add(0.3, 0.3, 0.3, white, cx + 3, 1, cz), gx: cx + 3, gz: cz, yaw: -Math.PI / 2, ph: C.stars * 0.37 });
       WORLD.spots.push({ x: cx + 3, z: cz, r: 3.2, label: 'E: STREET 1V1 vs ' + C.name + ' ' + '★'.repeat(C.stars), act: () => startStreetMatch(C) });
     } else if (kind === 'gate') {                                                     // the way to the stadium
@@ -5441,10 +5442,10 @@ function buildWorld() {
       const portal = new THREE.Mesh(new THREE.PlaneGeometry(8.4, 6.2), new THREE.MeshBasicMaterial({ color: 0x8fd3ff, transparent: true, opacity: 0.35, side: THREE.DoubleSide })); portal.position.set(cx, 3.2, cz); portal.userData.dyn = true; G.add(portal); WORLD.portal = portal;
       WORLD.spots.push({ x: cx, z: cz + 1.5, r: 4.2, label: 'E: ENTER THE STADIUM (WORLD TOUR)', act: () => { leaveWorld(); toMenu(); $('playBtn').click(); } });
     } else if (kind === 'train') {
-      for (let i = 0; i < 8; i++) add(0.4, 0.5, 0.4, M(0xff7a1a), cx - 8 + i * 2.2, 0.38, cz - 3 + (i % 2) * 2.4);
-      for (const s of [-1.6, 1.6]) add(0.15, 2, 0.15, white, cx + 9, 1.12, cz + s); add(0.15, 0.15, 3.35, white, cx + 9, 2.1, cz);
+      for (let i = 0; i < 8; i++) { const kx = cx - 8 + i * 2.2, kz = cz - 3 + (i % 2) * 2.4; add(0.4, 0.5, 0.4, M(0xff7a1a), kx, 0.38, kz); worldSolid(kx - 0.2, kz - 0.2, kx + 0.2, kz + 0.2, 0.62); }
+      for (const s of [-1.6, 1.6]) { add(0.15, 2, 0.15, white, cx + 9, 1.12, cz + s); worldSolid(cx + 9 - 0.1, cz + s - 0.1, cx + 9 + 0.1, cz + s + 0.1, 2.1); } add(0.15, 0.15, 3.35, white, cx + 9, 2.1, cz);
       const s2 = new THREE.Mesh(new THREE.PlaneGeometry(7, 1.4), signTex('TRAINING GROUND', '#e8732a', '#ffffff')); s2.position.set(cx, 3.2, cz + 6); G.add(s2);
-      for (const s of [-3, 3]) add(0.16, 3.2, 0.16, iron, cx + s, 1.6, cz + 6);
+      for (const s of [-3, 3]) { add(0.16, 3.2, 0.16, iron, cx + s, 1.6, cz + 6); worldSolid(cx + s - 0.12, cz + 6 - 0.12, cx + s + 0.12, cz + 6 + 0.12, 3.2); }
       WORLD.spots.push({ x: cx, z: cz + 7, r: 3.5, label: 'E: TRAINING ARENA', act: () => { leaveWorld(); toMenu(); startTraining(); } });
     } else if (kind === 'shops') {
       for (const [dx, name, col, act] of [[-6, 'SKILL SHOP', '#a07ae8', () => { leaveWorld(); toMenu(); openSkills(); }], [6, 'CARD SHOP', '#c9971c', () => { leaveWorld(); toMenu(); $('utBtn').click(); }]]) {
@@ -5475,7 +5476,7 @@ function buildWorld() {
   }
   for (const [ox, oz, yaw] of [[-8, 6, 0.6], [3, 11, 2.2], [-9, -9, -0.9], [10, -11, 3.6]]) {   // keepy-uppy kids dotted round the square, not in a queue
     const x = WX + ox, z = WZ + oz, p = stadium.person(shirts[(WORLD.jugglers.length + 3) % 8], 0x2d3340, 'stand', G, x, z, yaw, 80 + WORLD.jugglers.length); p.g.userData.dyn = true;
-    WORLD.jugglers.push({ p, ball: add(0.3, 0.3, 0.3, white, x, 1, z), gx: x, gz: z, yaw, ph: Math.random() });
+    WORLD.jugglers.push({ p, ball: add(0.3, 0.3, 0.3, white, x, 1, z), gx: x, gz: z, yaw, ph: Math.random() }); worldRound(x, z, 0.4, 1.9);
   }
   // ---- cars: traffic loops round the blocks (driving on the right), your cars wait at the kerb
   const carGeo = { body: new THREE.BoxGeometry(3.6, 0.9, 1.8), cab: new THREE.BoxGeometry(2, 0.75, 1.6), wheel: new THREE.BoxGeometry(0.7, 0.7, 0.3), lamp: new THREE.BoxGeometry(0.1, 0.22, 0.4) };
@@ -5496,8 +5497,8 @@ function buildWorld() {
     const route = [[cx - e, cz - e], [cx + e, cz - e], [cx + e, cz + e], [cx - e, cz + e]];
     WORLD.cars.push({ g: makeCar(carCols[i % carCols.length]), x: route[0][0], z: route[0][1], yaw: 0, v: 7, traffic: true, route, k: 0, u: (i * 0.23) % 1 });
   });
-  const parked = [[WX + 8, WZ + BLK / 2 - 2, 0], [WX - 30, WZ + BLK / 2 + 2, Math.PI], [WX + 52, WZ - BLK / 2 + 2, 0], [WX - 52, WZ - BLK / 2 - 2, Math.PI], [WX + 18, WZ + 1.5 * BLK - 2, 0]];
-  parked.forEach(([x, z, yaw], i) => WORLD.cars.push({ g: makeCar([0xe2231a, 0x2d6fe0, 0xffcf2e, 0x2fa84a, 0xa07ae8][i]), x, z, yaw, v: 0, traffic: false }));
+  const parked = [[WX + 8, WZ + BLK / 2 - 2, 0], [WX - 30, WZ + BLK / 2 - 2, Math.PI], [WX + 40, WZ - BLK / 2 + 2, 0], [WX - 44, WZ - BLK / 2 + 2, Math.PI], [WX - 8, WZ + BLK / 2 - 2, Math.PI]];   // kept out of the traffic lanes
+  parked.forEach(([x, z, yaw], i) => WORLD.cars.push({ g: makeCar([0xe2231a, 0x2d6fe0, 0xffcf2e, 0x2fa84a, 0xa07ae8][i]), x, z, yaw, v: 0, traffic: false, home: [x, z, yaw] }));
   // ---- job markers: a post office (deliveries) and a race start by the gate
   const po = [WX - BLK, WZ + BLK - 9];
   add(6, 3.6, 4, M(0xd9c4a0), po[0], 1.92, po[1] - 2); add(6.4, 0.3, 4.4, roofM, po[0], 3.87, po[1] - 2); worldSolid(po[0] - 3, po[1] - 4, po[0] + 3, po[1], 3.6);
@@ -5536,7 +5537,7 @@ function buildWorld() {
       solid(2.4, 0.5, 3.4, M(0xf4f4f4), 4.8, -3.4); solid(2.4, 0.8, 0.2, M(0x8a5a32), 4.8, -5.1);
       solid(4, 1, 0.8, M(0xc9ccd1), 3, 4.6); solid(0.8, 2, 0.8, M(0xf4f4f4), 5.6, 4.6);
       solid(0.4, 2.4, 2.4, M(0x7a5434), -6.6, -1.5); for (let i = 0; i < 6; i++) add(0.3, 0.4, 0.3, M([0xe2231a, 0x2d6fe0, 0xffcf2e, 0x2fa84a][i % 4]), ox - 6.4, 0.6 + Math.floor(i / 3) * 0.8, oz - 2.2 + (i % 3) * 0.6);
-      add(0.6, 0.6, 0.6, M(0x8a5a32), ox + 6, 0.4, oz + 0.5); add(1, 1, 1, M(0x3f8f2c), ox + 6, 1.2, oz + 0.5);
+      add(0.6, 0.6, 0.6, M(0x8a5a32), ox + 6, 0.4, oz + 0.5); add(1, 1, 1, M(0x3f8f2c), ox + 6, 1.2, oz + 0.5); worldSolid(ox + 5.5, oz, ox + 6.5, oz + 1, 1.7);
       sitter(-2.6, 2.0, -Math.PI / 2, 0xa07ae8, 90);
     } else if (ri === 1) {                                                         // sports shop: ball shelves, kit rails, counter + shopkeeper
       for (const z of [-3, 0.5]) { solid(8, 0.12, 0.9, M(0x8a929c), -1, z, 0.8); solid(8, 0.12, 0.9, M(0x8a929c), -1, z, 1.6); for (let i = 0; i < 12; i++) add(0.38, 0.38, 0.38, M(i % 3 === 0 ? 0xffcf2e : 0xffffff), ox - 4.6 + (i % 6) * 1.4, i < 6 ? 1.15 : 1.95, oz + z); }
@@ -5548,7 +5549,7 @@ function buildWorld() {
     } else {                                                                       // café: tables, chairs, coffee bar, customers
       solid(5, 1.1, 1, M(0x5a3a1e), 3.5, -4); add(0.6, 0.7, 0.5, M(0x8a929c), ox + 2.5, 1.55, oz - 4); add(0.6, 0.7, 0.5, M(0xb9bec6), ox + 4.5, 1.55, oz - 4);
       const barista = stadium.person(0xf4f4f4, 0x15181e, 'stand', G, ox + 3.5, oz - 4.9, Math.PI / 2 * -1, 92); barista.g.userData.dyn = true; barista.g.rotation.y = -Math.PI / 2;
-      for (const [x, z] of [[-4, -1.5], [-4, 2.5], [0, 1], [3.5, 2.8]]) { solid(1.2, 0.8, 1.2, M(0xf4f4f4), x, z); for (const s of [-1, 1]) add(0.5, 0.5, 0.5, M(0xb85a5a), ox + x + s * 1.1, 0.35, oz + z); add(0.15, 0.15, 0.15, M(0xffffff), ox + x, 0.98, oz + z); }
+      for (const [x, z] of [[-4, -1.5], [-4, 2.5], [0, 1], [3.5, 2.8]]) { solid(1.2, 0.8, 1.2, M(0xf4f4f4), x, z); for (const s of [-1, 1]) { add(0.5, 0.5, 0.5, M(0xb85a5a), ox + x + s * 1.1, 0.35, oz + z); worldSolid(ox + x + s * 1.1 - 0.25, oz + z - 0.25, ox + x + s * 1.1 + 0.25, oz + z + 0.25, 0.6); } add(0.15, 0.15, 0.15, M(0xffffff), ox + x, 0.98, oz + z); }
       sitter(-5.1, -1.5, 0, 0x2fa84a, 93); sitter(1.1, 1, Math.PI, 0xffcf2e, 94);
       WORLD.spots.push({ x: ox + 3.5, z: oz - 2.7, r: 2, label: 'E: BUY A HOT CHOCOLATE (5 COINS)', act: () => { loadClub(); if (club.coins >= 5) { club.coins -= 5; saveClub(); toast('MMM, HOT CHOCOLATE! YOU FEEL SPEEDY', 2); WORLD.boostT = 30; } else toast('NOT ENOUGH COINS', 1.2); }, inside: true });
     }
@@ -5830,6 +5831,12 @@ function startStreetMatch(C) {
   startMatch(); toast('STREET 1V1 vs ' + C.name + ' — FIRST TO SCORE THE MOST IN 90s', 2.4);
 }
 function worldCollide(o, r) {                // push a circle out of the town's solids
+  for (const s of WORLD.rounds || []) {
+    if (o.y != null && o.y > s.h + r) continue;
+    const dx = o.x - s.x, dz = o.z - s.z, d = hyp(dx, dz), rr = s.r + r;
+    if (d >= rr) continue;
+    const nx = d > 1e-4 ? dx / d : 1, nz = d > 1e-4 ? dz / d : 0; o.x = s.x + nx * rr; o.z = s.z + nz * rr; o.hit = [nx, nz];
+  }
   for (const s of WORLD.solids) {
     if (o.y != null && o.y > s.h + r) continue;
     const nx = clamp(o.x, s.x0, s.x1), nz = clamp(o.z, s.z0, s.z1), dx = o.x - nx, dz = o.z - nz, d = hyp(dx, dz);
@@ -5837,6 +5844,19 @@ function worldCollide(o, r) {                // push a circle out of the town's 
     if (d > 1e-4) { o.x = nx + dx / d * r; o.z = nz + dz / d * r; o.hit = [dx / d, dz / d]; }
     else { const pl = [o.x - s.x0, s.x1 - o.x, o.z - s.z0, s.z1 - o.z], k = pl.indexOf(Math.min(...pl)); if (k === 0) { o.x = s.x0 - r; o.hit = [-1, 0]; } else if (k === 1) { o.x = s.x1 + r; o.hit = [1, 0]; } else if (k === 2) { o.z = s.z0 - r; o.hit = [0, -1]; } else { o.z = s.z1 + r; o.hit = [0, 1]; } }
   }
+}
+function carPush(o, r, cx, cz, yaw, hx, hz) {     // push a circle out of a car-shaped box; returns the push direction or null
+  const c = Math.cos(yaw), s = Math.sin(yaw), dx = o.x - cx, dz = o.z - cz, lx = dx * c + dz * s, lz = -dx * s + dz * c;
+  const qx = clamp(lx, -hx, hx), qz = clamp(lz, -hz, hz); let ex = lx - qx, ez = lz - qz, d = hyp(ex, ez), nx, nz, pen;
+  if (d >= r) return null;
+  if (d > 1e-4) { nx = ex / d; nz = ez / d; pen = r - d; }
+  else { const px = hx - Math.abs(lx), pz = hz - Math.abs(lz); if (px < pz) { nx = Math.sign(lx) || 1; nz = 0; pen = px + r; } else { nx = 0; nz = Math.sign(lz) || 1; pen = pz + r; } }
+  const wx = nx * c - nz * s, wz = nx * s + nz * c; o.x += wx * pen; o.z += wz * pen; return [wx, wz];
+}
+function worldPushDyn(o, r) {                // you vs cars, townspeople, kids and friends
+  for (const c of WORLD.cars) if (c !== WORLD.driving) carPush(o, r, c.x, c.z, c.yaw, 1.85, 0.95);
+  for (const n of WORLD.npcs) { const g = n.p.g.position, dx = o.x - g.x, dz = o.z - g.z, d = hyp(dx, dz), rr = r + 0.36; if (d < rr && d > 1e-4) { o.x = g.x + dx / d * rr; o.z = g.z + dz / d * rr; } }
+  for (const R2 of WREMOTE.values()) { const q = R2.rig; if (R2.driving) carPush(o, r, q.x, q.z, q.yaw, 1.85, 0.95); else { const dx = o.x - q.x, dz = o.z - q.z, d = hyp(dx, dz), rr = r + 0.42; if (d < rr && d > 1e-4) { o.x = q.x + dx / d * rr; o.z = q.z + dz / d * rr; } } }
 }
 function worldStep(dt) {
   stateT += dt;
@@ -5853,7 +5873,7 @@ function worldStep(dt) {
   worldCars(dt, inp);
   if (WORLD.driving) {                                                         // in a car: out with F (or the use button)
     const car = WORLD.driving; me.x = car.x; me.z = car.z; me.vx = me.vz = 0;
-    if (useKey && Math.abs(car.v) < 6) { WORLD.driving = null; car.v = 0; const sx = car.x - Math.sin(car.yaw) * 2.2, sz = car.z + Math.cos(car.yaw) * 2.2; me.x = sx; me.z = sz; me.root.visible = true; if (me.blob) me.blob.visible = true; toast('OUT OF THE CAR', 0.8); }
+    if (useKey && Math.abs(car.v) < 6) { WORLD.driving = null; car.v = 0; const op = { x: car.x - Math.sin(car.yaw) * 2.2, z: car.z + Math.cos(car.yaw) * 2.2 }; worldCollide(op, 0.42); worldPushDyn(op, 0.42); worldCollide(op, 0.42); me.x = op.x; me.z = op.z; me.root.visible = true; if (me.blob) me.blob.visible = true; toast('OUT OF THE CAR', 0.8); }
     worldPhys(dt, me); worldJobs(dt, me); worldMap(me); worldNpcs(dt); worldNet(dt); return;
   }
   // walk / sprint, relative to the camera (GTA style: the camera swings round behind you)
@@ -5869,7 +5889,7 @@ function worldStep(dt) {
   WORLD.boostT = Math.max(0, (WORLD.boostT || 0) - dt);
   const top = (me.wCrouch ? 2.2 : inp.sprint ? 7.4 : 5.0) * (me.wJy > 0 ? 0.9 : 1) * (me.charge > 0 ? 0.7 : 1) * (WORLD.boostT > 0 ? 1.25 : 1), acc = 28 * dt;
   let dvx = wx * top - me.vx, dvz = wz * top - me.vz; const dl = hyp(dvx, dvz); if (dl > acc) { dvx *= acc / dl; dvz *= acc / dl; }
-  me.vx += dvx; me.vz += dvz; const pos = { x: me.x + me.vx * dt, z: me.z + me.vz * dt }; worldCollide(pos, 0.42); me.x = pos.x; me.z = pos.z;
+  me.vx += dvx; me.vz += dvz; const pos = { x: me.x + me.vx * dt, z: me.z + me.vz * dt, y: (me.wJy || 0) + 0.42 }; worldCollide(pos, 0.42); worldPushDyn(pos, 0.42); worldCollide(pos, 0.42); me.x = pos.x; me.z = pos.z;
   if (hyp(me.vx, me.vz) > 0.6) { me.yaw += wrapA(Math.atan2(me.vz, me.vx) - me.yaw) * Math.min(1, dt * 12); if (mz < 0.2 && !worldMouse()) WORLD.camYaw += wrapA(me.yaw - WORLD.camYaw) * Math.min(1, dt * 2.2); }
   // get in one of your cars
   if (fKey || inp.skillDown) { const car = WORLD.cars.find(c => !c.traffic && hyp(c.x - me.x, c.z - me.z) < 3); if (car) { WORLD.driving = car; me.wCrouch = false; me.wJy = me.wJv = 0; me.root.visible = false; if (me.blob) me.blob.visible = false; WORLD.camYaw = car.yaw; toast('W/S DRIVE · A/D STEER · F TO GET OUT', 1.8); return; } }
@@ -5908,6 +5928,7 @@ function worldPhys(dt, me) {               // ball flight + coins (on foot and i
   B.vy -= G * dt; B.x += B.vx * dt; B.y += B.vy * dt; B.z += B.vz * dt;
   if (B.y < R) { B.y = R; if (B.vy < -1.2) { B.vy = -B.vy * 0.5; SFX.tap(Math.min(0.5, -B.vy / 12)); } else B.vy = 0; const f = Math.exp(-FRIC * dt); B.vx *= f; B.vz *= f; }
   const bp = { x: B.x, z: B.z, y: B.y }; worldCollide(bp, R); if (bp.hit) { const [nx, nz] = bp.hit, vn = B.vx * nx + B.vz * nz; if (vn < 0) { B.vx -= 1.6 * vn * nx; B.vz -= 1.6 * vn * nz; if (vn < -4) SFX.thud(Math.min(0.7, -vn / 18)); } } B.x = bp.x; B.z = bp.z;
+  if (B.y < 1.9) for (const n of WORLD.npcs) { const g = n.p.g.position, dx = B.x - g.x, dz = B.z - g.z, d = hyp(dx, dz), rr = R + 0.32; if (d < rr && d > 1e-4) { const nx = dx / d, nz = dz / d, vn = B.vx * nx + B.vz * nz; B.x = g.x + nx * rr; B.z = g.z + nz * rr; if (vn < 0) { B.vx -= 1.5 * vn * nx; B.vz -= 1.5 * vn * nz; if (vn < -5) SFX.thud(0.3); } } }
   const vh = hyp(B.vx, B.vz); if (vh > 0.01) { const ax = new THREE.Vector3(B.vz / vh, 0, -B.vx / vh); B.q.premultiply(new THREE.Quaternion().setFromAxisAngle(ax, vh * dt / R)); }
   WORLD.ballAway = dBall > 60 ? WORLD.ballAway + dt : 0;
   if (WORLD.ballAway > 25 || Math.abs(B.x - WX) > 100 || Math.abs(B.z - WZ) > 100) { B.x = WORLD.ballHome[0]; B.z = WORLD.ballHome[1]; B.y = R; B.vx = B.vz = B.vy = 0; WORLD.ballAway = 0; }   // left somewhere far: it turns up back in the square
@@ -5993,25 +6014,35 @@ function worldCars(dt, inp) {                // traffic + your car
       const thr = -inp.mz, steer = inp.mx, maxV = inp.sprint ? 26 : 20;
       if (thr > 0) c.v = Math.min(maxV, c.v + 11 * thr * dt); else if (thr < 0) c.v = Math.max(-7, c.v + (c.v > 0 ? 22 : 8) * thr * dt); else c.v *= Math.exp(-0.9 * dt);
       c.yaw += steer * dt * clamp(Math.abs(c.v) / 6, 0, 1) * 2.1 * Math.sign(c.v || 1);
-      const pos = { x: c.x + Math.cos(c.yaw) * c.v * dt, z: c.z + Math.sin(c.yaw) * c.v * dt }; worldCollide(pos, 1.3);
+      const pos = { x: c.x + Math.cos(c.yaw) * c.v * dt, z: c.z + Math.sin(c.yaw) * c.v * dt }; worldCollide(pos, 1.3); for (const R2 of WREMOTE.values()) { const q = R2.rig, dx = pos.x - q.x, dz = pos.z - q.z, dd = hyp(dx, dz), rr = R2.driving ? 2.4 : 1.6; if (dd < rr && dd > 1e-4) { pos.x = q.x + dx / dd * rr; pos.z = q.z + dz / dd * rr; pos.hit = [dx / dd, dz / dd]; } }
       if (pos.hit && Math.abs(c.v) > 3) { SFX.thud(Math.min(0.8, Math.abs(c.v) / 20)); c.v *= -0.25; } else if (pos.hit) c.v *= 0.5;
       c.x = pos.x; c.z = pos.z;
       if (!worldMouse() || performance.now() - (WORLD.mouseT || 0) > 1500) WORLD.camYaw += wrapA(c.yaw - WORLD.camYaw) * Math.min(1, dt * (Math.abs(c.v) > 2 ? 3 : 1));   // drifts back behind the car when you stop looking around
     } else if (c.traffic) {                                                   // round the block on the right, stopping for people and cars in front
       const a = c.route[c.k], b = c.route[(c.k + 1) % 4], L = hyp(b[0] - a[0], b[1] - a[1]), yaw = Math.atan2(b[1] - a[1], b[0] - a[0]);
-      let blocked = false; const fx = Math.cos(yaw), fz = Math.sin(yaw);
-      const obs = [[me.x, me.z]].concat(WORLD.cars.filter(o => o !== c).map(o => [o.x, o.z]));
-      for (const [ox, oz] of obs) { const dx = ox - c.x, dz = oz - c.z, ah = dx * fx + dz * fz, side = Math.abs(dx * -fz + dz * fx); if (ah > 0 && ah < 6 && side < 1.8) blocked = true; }
+      let blocked = false, blocker = null; const fx = Math.cos(yaw), fz = Math.sin(yaw);
+      const chk = (ox, oz, who) => { const dx = ox - c.x, dz = oz - c.z, ah = dx * fx + dz * fz, side = Math.abs(dx * -fz + dz * fx); if (ah > 0 && ah < 6 && side < 1.8) { blocked = true; if (who) blocker = who; } };
+      if (!WORLD.driving) chk(me.x, me.z, null); for (const o of WORLD.cars) if (o !== c) chk(o.x, o.z, o);
+      if (blocker && !blocker.traffic && blocker !== WORLD.driving && Math.abs(blocker.v) < 0.5 && blocker.home) {   // a car you left in the road gets towed home once you've walked off
+        c.jamT = (c.jamT || 0) + dt; if (c.jamT > 4 && hyp(blocker.x - me.x, blocker.z - me.z) > 18) { blocker.x = blocker.home[0]; blocker.z = blocker.home[1]; blocker.yaw = blocker.home[2]; c.jamT = 0; }
+      } else c.jamT = 0;
       c.v += ((blocked ? 0 : 7) - c.v) * Math.min(1, dt * (blocked ? 4 : 1.2));
       c.u += c.v * dt / L; if (c.u >= 1) { c.u -= 1; c.k = (c.k + 1) % 4; }
       const u = c.u; c.x = a[0] + (b[0] - a[0]) * u; c.z = a[1] + (b[1] - a[1]) * u; c.yaw += wrapA(yaw - c.yaw) * Math.min(1, dt * 6);
     }
     // bump: your car vs others
-    if (WORLD.driving && c !== WORLD.driving) { const d = WORLD.driving, dx = d.x - c.x, dz = d.z - c.z, dist = hyp(dx, dz); if (dist < 2.8 && dist > 0.01) { d.x = c.x + dx / dist * 2.8; d.z = c.z + dz / dist * 2.8; if (Math.abs(d.v) > 3) SFX.thud(0.5); d.v *= -0.3; } }
+    if (WORLD.driving && c !== WORLD.driving) { const d = WORLD.driving; let hit = false; for (const k of [-1.0, 0, 1.0]) { const o = { x: d.x + Math.cos(d.yaw) * k, z: d.z + Math.sin(d.yaw) * k }; if (carPush(o, 0.95, c.x, c.z, c.yaw, 1.85, 0.95)) { d.x += o.x - (d.x + Math.cos(d.yaw) * k); d.z += o.z - (d.z + Math.sin(d.yaw) * k); hit = true; } } if (hit) { if (Math.abs(d.v) > 3) SFX.thud(Math.min(0.8, Math.abs(d.v) / 20)); d.v *= -0.3; } }
     c.g.position.set(c.x, 0.06, c.z); c.g.rotation.y = -c.yaw;
   }
   // cars knock the ball about
-  for (const c of WORLD.cars) { const dx = ball.x - c.x, dz = ball.z - c.z, d = hyp(dx, dz); if (d < 1.9 && ball.y < 1.5) { const sp = Math.max(4, Math.abs(c.v) * 1.3); ball.vx = dx / d * sp + Math.cos(c.yaw) * c.v; ball.vz = dz / d * sp + Math.sin(c.yaw) * c.v; ball.vy = 2 + Math.abs(c.v) * 0.15; ball.x = c.x + dx / d * 2; ball.z = c.z + dz / d * 2; } }
+  for (const c of WORLD.cars) {
+    if (ball.y > 2.05) continue;
+    const o = { x: ball.x, z: ball.z }, n = carPush(o, R, c.x, c.z, c.yaw, 1.85, 0.95); if (!n) continue;
+    ball.x = o.x; ball.z = o.z;
+    const cvx = Math.cos(c.yaw) * c.v, cvz = Math.sin(c.yaw) * c.v, rv = (ball.vx - cvx) * n[0] + (ball.vz - cvz) * n[1];
+    if (rv < 0) { ball.vx -= 1.55 * rv * n[0]; ball.vz -= 1.55 * rv * n[1]; if (rv < -4) SFX.thud(Math.min(0.6, -rv / 20)); }
+    if (Math.abs(c.v) > 2) { ball.vx += n[0] * Math.abs(c.v) * 0.6; ball.vz += n[1] * Math.abs(c.v) * 0.6; ball.vy = Math.max(ball.vy, 2 + Math.abs(c.v) * 0.15); }
+  }
   if (WORLD.driving) { const me2 = P.R7; me2.x = WORLD.driving.x; me2.z = WORLD.driving.z; }
 }
 function startJob(id) {
@@ -6137,7 +6168,7 @@ window.__bb = {
     for (const [k, list] of Object.entries(sets)) { if (k === "shadows") { renderer.shadowMap.enabled = false; scene.traverse(o => { if (o.material) o.material.needsUpdate = true; }); res.noShadows = meas(); renderer.shadowMap.enabled = true; scene.traverse(o => { if (o.material) o.material.needsUpdate = true; }); continue; } const vis = list.map(o => o.visible); list.forEach(o => o.visible = false); res["no_" + k] = meas(); list.forEach((o, i) => o.visible = vis[i]); }
     return res; },
   perf(n = 60) { const t0 = performance.now(); for (let i = 0; i < n; i++) render(1 / 60); const ms = (performance.now() - t0) / n; let objs = 0, meshes = 0, shadow = 0; scene.traverse(o => { objs++; if (o.isMesh) { meshes++; if (o.castShadow) shadow++; } }); return { msPerFrame: +ms.toFixed(2), calls: renderer.info.render.calls, tris: renderer.info.render.triangles, objs, meshes, shadowCasters: shadow, pr: renderer.getPixelRatio() }; },
-  worldNpcList: () => WORLD.npcs, world: () => enterWorld(), get worldInfo() { return { state, me: [+P.R7.x.toFixed(1), +P.R7.z.toFixed(1)], ball: [+ball.x.toFixed(1), +ball.z.toFixed(1), +ball.y.toFixed(2)], near: WORLD.near && WORLD.near.label, coins: (loadClub(), club.coins), built: WORLD.built, meshes: WORLD.group ? WORLD.group.children.length : 0, driving: !!WORLD.driving, car: WORLD.driving ? [+WORLD.driving.x.toFixed(1), +WORLD.driving.z.toFixed(1), +WORLD.driving.v.toFixed(1)] : null, mission: WORLD.mission && WORLD.mission.id, target: WORLD.target && WORLD.target.visible ? [+(WORLD.target.position.x - WX).toFixed(1), +(WORLD.target.position.z - WZ).toFixed(1)] : null, obj: $("whObj").textContent, camYaw: +(WORLD.camYaw || 0).toFixed(2) }; }, worldGo: (x, z) => { P.R7.x = WX + x; P.R7.z = WZ + z; }, worldLook(dx, dy) { WORLD.camYaw += dx * 0.0032; WORLD.camPitch = clamp((WORLD.camPitch == null ? 0.38 : WORLD.camPitch) + dy * 0.0025, -0.12, 1.05); return [WORLD.camYaw, WORLD.camPitch]; }, get worldMouse() { return worldMouse(); }, get worldFriends() { return [...WREMOTE.entries()].map(([k, R2]) => [R2.tag.textContent, R2.rigId, +R2.rig.x.toFixed(1), +R2.rig.z.toFixed(1), R2.driving]); }, worldTick(n, input) { for (let i = 0; i < n; i++) { testInput = input || {}; if (state === 'world') worldStep(DT); } testInput = null; },
+  worldNpcList: () => WORLD.npcs, worldCars: () => WORLD.cars, worldSolids: () => ({ boxes: WORLD.solids.length, rounds: (WORLD.rounds || []).length }), world: () => enterWorld(), get worldInfo() { return { state, me: [+P.R7.x.toFixed(1), +P.R7.z.toFixed(1)], ball: [+ball.x.toFixed(1), +ball.z.toFixed(1), +ball.y.toFixed(2)], near: WORLD.near && WORLD.near.label, coins: (loadClub(), club.coins), built: WORLD.built, meshes: WORLD.group ? WORLD.group.children.length : 0, driving: !!WORLD.driving, car: WORLD.driving ? [+WORLD.driving.x.toFixed(1), +WORLD.driving.z.toFixed(1), +WORLD.driving.v.toFixed(1)] : null, mission: WORLD.mission && WORLD.mission.id, target: WORLD.target && WORLD.target.visible ? [+(WORLD.target.position.x - WX).toFixed(1), +(WORLD.target.position.z - WZ).toFixed(1)] : null, obj: $("whObj").textContent, camYaw: +(WORLD.camYaw || 0).toFixed(2) }; }, worldGo: (x, z) => { P.R7.x = WX + x; P.R7.z = WZ + z; }, worldLook(dx, dy) { WORLD.camYaw += dx * 0.0032; WORLD.camPitch = clamp((WORLD.camPitch == null ? 0.38 : WORLD.camPitch) + dy * 0.0025, -0.12, 1.05); return [WORLD.camYaw, WORLD.camPitch]; }, get worldMouse() { return worldMouse(); }, get worldFriends() { return [...WREMOTE.entries()].map(([k, R2]) => [R2.tag.textContent, R2.rigId, +R2.rig.x.toFixed(1), +R2.rig.z.toFixed(1), R2.driving]); }, worldTick(n, input) { for (let i = 0; i < n; i++) { testInput = input || {}; if (state === 'world') worldStep(DT); } testInput = null; },
   get shotCamT() { return shotCam.t; },
   get camLook() { return [+cam.t.x.toFixed(1), +cam.t.z.toFixed(1)]; },
   fakeHost(on) { NET.role = on ? 'host' : null; if (!on) { LOCAL.auto = false; NET.auto = false; } }, autoBtn() { $('autoPlay').click(); return { net: NET.auto, local: LOCAL.auto, player: LOCAL.player && LOCAL.player.id, tag: $('autoTag').textContent }; },
