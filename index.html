@@ -236,6 +236,10 @@
   #designer .dtools .st { padding: 5px 7px; font-size: 10px; }
   #designer .dtools input[type=color] { width: 24px; height: 22px; padding: 0; border: 2px solid #0008; background: none; cursor: pointer; }
   #designer .dtools .lbl { margin: 2px 0 0; }
+  #designer #dgName { width: 100%; box-sizing: border-box; font-size: 16px; padding: 7px 10px; background: #0b0f16; color: #fff; border: 2px solid #3a4354; font-weight: 900; letter-spacing: 2px; text-transform: uppercase; }
+  #designer #dgName:focus { border-color: #ffcf2e; outline: none; }
+  #worldHud .say { position: fixed; z-index: 7; transform: translate(-50%, -100%); background: #fff; color: #12151c; font-weight: 900; font-size: 13px; letter-spacing: 1px; padding: 5px 10px; border-radius: 10px; white-space: nowrap; box-shadow: 0 3px 0 #0005; pointer-events: none; }
+  #worldHud .say::after { content: ''; position: absolute; left: 50%; bottom: -7px; margin-left: -6px; border: 6px solid transparent; border-top-color: #fff; border-bottom: 0; }
   #designer .st { background: #232a36; color: #fff; border: 2px solid #3a4354; padding: 6px 9px; font-weight: 900; font-size: 11px; letter-spacing: 1px; cursor: pointer; }
   #designer .st.on { background: #ffcf2e; color: #111; border-color: #ffcf2e; }
   #designer .btns { display: flex; gap: 8px; margin-top: 14px; }
@@ -2534,7 +2538,7 @@ function updateShootoutHUD() {
 const K = {}, prev = {};
 addEventListener('keydown', e => {
   if (e.target && e.target.id === 'chatIn') { if (e.code === 'Enter' || e.code === 'NumpadEnter') { e.preventDefault(); chatSend(); } else if (e.code === 'Escape') { e.preventDefault(); chatOpen(false); } return; }
-  if (state === 'world' && WORLD.designing) { if (e.code === 'Escape' || e.code === 'Enter') { e.preventDefault(); closeDesigner(true); } return; }
+  if (state === 'world' && WORLD.designing) { if (e.code === 'Escape' || e.code === 'Enter' || e.code === 'NumpadEnter') { e.preventDefault(); closeDesigner(true); } return; }
   if (state === 'world' && e.code === 'KeyO' && !e.repeat && !paused && !chat.open) { openDesigner(false); return; }
   if (state === 'world' && e.code === 'KeyV' && !e.repeat && !paused) { worldLock(!worldMouse()); return; }   // V = free / lock the mouse in the open world
   if (NET.role && !chat.open && e.code === 'KeyV' && !e.repeat && !(e.target && /INPUT|TEXTAREA|SELECT/.test(e.target.tagName)) && !Object.values(skills.keys).includes('KeyV')) { voiceToggle(); return; }   // V = mute / unmute yourself
@@ -2604,9 +2608,10 @@ if (TOUCH) {
   const joy = $('joy'), knob = $('joyKnob'), RAD = 55;
   const onTouch = e => {
     if (state === 'menu' || paused || !$('end').classList.contains('hidden')) return;
+    if (state === 'world' && WORLD.designing) return;                                   // the character designer works like a normal page (taps, scrolling, typing)
     for (const t of e.changedTouches) {
       if (e.type === 'touchstart') {
-        if (t.target.closest && t.target.closest('button, #chatBox, #voiceList')) continue;    // buttons (and the chat box) handle themselves
+        if (t.target.closest && t.target.closest('button, #chatBox, #voiceList, #designer')) continue;    // buttons (and the chat box) handle themselves
         if (T.id == null && t.clientX < innerWidth * 0.55) { T.id = t.identifier; T.ox = t.clientX; T.oy = t.clientY; joy.style.left = T.ox + 'px'; joy.style.top = T.oy + 'px'; joy.style.display = 'block'; $('joyHint').style.display = 'none'; }
       } else if (t.identifier === T.id) {
         if (e.type === 'touchmove') {
@@ -2618,7 +2623,7 @@ if (TOUCH) {
         } else { T.id = null; T.mx = T.mz = 0; T.joySprint = false; knob.style.transform = ''; joy.style.display = 'none'; }
       }
     }
-    if (e.cancelable && !(e.target.closest && e.target.closest('.overlay, #autoPlay, #trainUI, #chatBox, #chatBtn, #voiceBtn, #voiceList'))) e.preventDefault();
+    if (e.cancelable && !(e.target.closest && e.target.closest('.overlay, #autoPlay, #trainUI, #chatBox, #chatBtn, #voiceBtn, #voiceList, #designer, #whOutfit'))) e.preventDefault();
   };
   for (const ev of ['touchstart', 'touchmove', 'touchend', 'touchcancel']) addEventListener(ev, onTouch, { passive: false });
   const bind = (id, down, up) => {
@@ -2690,7 +2695,7 @@ function updateFCHud() {
 let tbLabels = '';
 function updateTouchUI() {
   if (!TOUCH) return;
-  const playing = !['menu'].includes(state) && $('end').classList.contains('hidden');
+  const playing = !['menu'].includes(state) && $('end').classList.contains('hidden') && !(state === 'world' && WORLD.designing);
   $('touchUI').classList.toggle('hidden', !playing);
   if (!playing) return;
   const has = owner === user, keeper = user.role === 'gk' && (held === user || (sp && sp.taker === user && state === 'setpiece'));
@@ -4333,7 +4338,7 @@ function hostConn(conn) {
       // party leader picks the teams: players can't move themselves
     } else if (d.t === 'mylook') {                                                // a friend's custom face / skin / hair / drawings
       const hm = humans.find(q => q.key === conn.peer); if (!hm || !Array.isArray(d.look)) return;
-      hm.look = d.look.slice(0, 11).map(v => clamp(+v | 0, 0, 0xffffff)); hm.draw = typeof d.draw === 'string' && d.draw.length < 6000 ? d.draw : '';
+      hm.look = d.look.slice(0, 11).map(v => clamp(+v | 0, 0, 0xffffff)); hm.draw = typeof d.draw === 'string' && d.draw.length < 6000 ? d.draw : ''; hm.charName = cleanName(d.name);
       NET.lookDirty = true;
     } else if (d.t === 'wpos') {                                                  // a friend's spot in town (name/team come from the host, not the sender)
       const hm = humans.find(q => q.key === conn.peer); if (!hm || !Array.isArray(d.p)) return;
@@ -5626,13 +5631,13 @@ function buildWorld() {
       solid(0.15, 0.15, 7.8, M(0x2b313b), -6.2, -0.3, 2.1);
       solid(3, 1.1, 1, M(0x7a5434), 4.5, -3.5);
       const keeper = stadium.person(0xe2231a, 0x15181e, 'stand', G, ox + 4.5, oz - 4.4, -Math.PI / 2, 91); keeper.g.userData.dyn = true; keeper.g.rotation.y = Math.PI / 2 * -1;
-      WORLD.spots.push({ x: ox + 4.5, z: oz - 2.6, r: 2, label: 'E: TALK TO THE SHOPKEEPER', act: () => toast(pick(['"BOOTS, BALLS, KITS — BEST IN BLOCK TOWN!"', '"FOR CARDS, TRY THE CARD SHOP ON THE CORNER."', '"I HEAR ZION HAS NEVER LOST A 1V1…"']), 2.4), inside: true });
+      WORLD.spots.push({ x: ox + 4.5, z: oz - 2.6, r: 2, label: 'E: TALK TO THE SHOPKEEPER', act: () => toast(pick(['"' + charName() + '! BOOTS, BALLS, KITS — BEST IN BLOCK TOWN!"', '"FOR CARDS, TRY THE CARD SHOP ON THE CORNER."', '"I HEAR ZION HAS NEVER LOST A 1V1…"']), 2.4), inside: true });
     } else {                                                                       // café: tables, chairs, coffee bar, customers
       solid(5, 1.1, 1, M(0x5a3a1e), 3.5, -4); add(0.6, 0.7, 0.5, M(0x8a929c), ox + 2.5, 1.55, oz - 4); add(0.6, 0.7, 0.5, M(0xb9bec6), ox + 4.5, 1.55, oz - 4);
       const barista = stadium.person(0xf4f4f4, 0x15181e, 'stand', G, ox + 3.5, oz - 4.9, Math.PI / 2 * -1, 92); barista.g.userData.dyn = true; barista.g.rotation.y = -Math.PI / 2;
       for (const [x, z] of [[-4, -1.5], [-4, 2.5], [0, 1], [3.5, 2.8]]) { solid(1.2, 0.8, 1.2, M(0xf4f4f4), x, z); for (const s of [-1, 1]) { add(0.5, 0.5, 0.5, M(0xb85a5a), ox + x + s * 1.1, 0.35, oz + z); worldSolid(ox + x + s * 1.1 - 0.25, oz + z - 0.25, ox + x + s * 1.1 + 0.25, oz + z + 0.25, 0.6); } add(0.15, 0.15, 0.15, M(0xffffff), ox + x, 0.98, oz + z); }
       sitter(-5.1, -1.5, 0, 0x2fa84a, 93); sitter(1.1, 1, Math.PI, 0xffcf2e, 94);
-      WORLD.spots.push({ x: ox + 3.5, z: oz - 2.7, r: 2, label: 'E: BUY A HOT CHOCOLATE (5 COINS)', act: () => { loadClub(); if (club.coins >= 5) { club.coins -= 5; saveClub(); toast('MMM, HOT CHOCOLATE! YOU FEEL SPEEDY', 2); WORLD.boostT = 30; } else toast('NOT ENOUGH COINS', 1.2); }, inside: true });
+      WORLD.spots.push({ x: ox + 3.5, z: oz - 2.7, r: 2, label: 'E: BUY A HOT CHOCOLATE (5 COINS)', act: () => { loadClub(); if (club.coins >= 5) { club.coins -= 5; saveClub(); toast('"HERE YOU GO, ' + charName() + '!" HOT CHOCOLATE — YOU FEEL SPEEDY', 2.2); WORLD.boostT = 30; } else toast('NOT ENOUGH COINS', 1.2); }, inside: true });
     }
     const exit = { x: ox, z: oz + rd / 2 - 1.2 };
     WORLD.rooms.push({ name: R0.name, ox, oz, entry: [ox, oz + rd / 2 - 1.8], exit });
@@ -5795,7 +5800,7 @@ function lookBox(w, hh, d, c, x, y, z, par) { const m = new THREE.Mesh(new THREE
 const KIT_ROLES = { skin: 1, hair: 1, brow: 1, nose: 1, forearm: 1, hand: 1, shin: 1 };
 const LOOK_RIGS = { R: ['R7', 'R9', 'R4', 'R2'], B: ['B6', 'B8', 'B5', 'B3'] };
 function matchLookTargets() {                     // [rig, look, drawing, key]: offline it's you on #7; online every person gets a player of their own
-  if (!NET.role) return [[P.R7, myLook(), myDraw(), 'me']];
+  if (!NET.role) return [[P.R7, myLook(), myDraw(), 'me', customName()]];
   const out = [];
   for (const t of ['R', 'B']) {
     const pref = LOOK_RIGS[t], rank = p => { const i = pref.indexOf(p.id); return i < 0 ? 99 : i; };
@@ -5803,7 +5808,7 @@ function matchLookTargets() {                     // [rig, look, drawing, key]: 
     (NET.looks || []).filter(e => Array.isArray(e) && e[1] === t).forEach((e, i) => {
       const rig = rigs[i]; if (!rig || !Array.isArray(e[2])) return;
       const dr = typeof e[3] === 'string' ? e[3] : '';
-      out.push([rig, arrLook(e[2]), dr, e[2].join(',') + '|' + dr]);
+      out.push([rig, arrLook(e[2]), dr, e[2].join(',') + '|' + dr, typeof e[4] === 'string' ? cleanName(e[4]) : '']);
     });
   }
   return out;
@@ -5812,20 +5817,22 @@ function syncMatchLook() {
   if (state === 'world') return;
   const want = state !== 'menu' && !reel && !watchMode && !utMode;
   const used = new Set();
-  if (want) for (const [rig, L, D, key] of matchLookTargets()) {
+  if (want) for (const [rig, L, D, key, nm] of matchLookTargets()) {
     used.add(rig);
+    if (nm && rig.name !== nm) { if (rig._origName == null) rig._origName = rig.name; rig.name = nm; updateBackName(rig); }
     if (!rig._worn || !rig._worn.kit || rig._lookKey !== key) { rig._lookKey = key; wearLook(rig, L, true); wearDraw(rig, typeof D === 'string' ? (drawUnpack(D) || emptyDraw()) : D); }
   }
   for (const p of ALL_RIGS) if (!used.has(p) && p._worn && p._worn.kit) { unwearLook(p); p._lookKey = null; }
+  for (const p of ALL_RIGS) if (!used.has(p) && p._origName != null) { p.name = p._origName; p._origName = null; updateBackName(p); }
 }
 function netLooksTick(dt) {                       // online: everyone's look goes to the host, the host shares the full list
   if (!NET.role) return;
   NET.lookT = (NET.lookT == null ? 99 : NET.lookT) + dt;
   if (NET.role === 'guest') {
-    if (NET.lookT > 6 || NET.lookDirty) { NET.lookT = 0; NET.lookDirty = false; try { if (NET.hostConn && NET.hostConn.open) NET.hostConn.send({ t: 'mylook', look: lookArr(myLook()), draw: drawPack(myDraw()) }); } catch (e) {} }
+    if (NET.lookT > 6 || NET.lookDirty) { NET.lookT = 0; NET.lookDirty = false; try { if (NET.hostConn && NET.hostConn.open) NET.hostConn.send({ t: 'mylook', look: lookArr(myLook()), draw: drawPack(myDraw()), name: customName() }); } catch (e) {} }
   } else if (NET.lookT > 3 || NET.lookDirty) {
     NET.lookT = 0; NET.lookDirty = false;
-    const list = humans.filter(q => q.team === 'R' || q.team === 'B').map(q => [q.key, q.team, q === LOCAL ? lookArr(myLook()) : (q.look || null), q === LOCAL ? drawPack(myDraw()) : (q.draw || '')]);
+    const list = humans.filter(q => q.team === 'R' || q.team === 'B').map(q => [q.key, q.team, q === LOCAL ? lookArr(myLook()) : (q.look || null), q === LOCAL ? drawPack(myDraw()) : (q.draw || ''), q === LOCAL ? customName() : (q.charName || '')]);
     NET.looks = list; broadcast({ t: 'looks', list });
   }
 }
@@ -5922,17 +5929,23 @@ function unwearLook(p) {
   p._worn = null;
 }
 function dgSpin() { try { return localStorage.getItem('blockball_dgspin') !== '0'; } catch (e) { return true; } }
+// ---- your character's name: what the townspeople and the commentators call you
+const NAME_KEY = 'blockball_charname';
+function cleanName(s) { return String(s || '').toUpperCase().replace(/[^A-Z0-9 .'\-]/g, '').replace(/\s+/g, ' ').trim().slice(0, 12); }
+function customName() { if (WORLD.charName == null) { let s = ''; try { s = localStorage.getItem(NAME_KEY) || ''; } catch (e) {} WORLD.charName = cleanName(s); } return WORLD.charName; }
+function charName() { return customName() || 'ROCKET'; }
 function openDesigner(first) {
   if (state !== 'world' || WORLD.designing) return;
   if (WORLD.driving) { toast('GET OUT OF THE CAR FIRST', 1.2); return; }
   const me = P.R7; me.vx = me.vz = 0; me.wCrouch = false; me.charge = 0;
-  WORLD.designing = { first, before: Object.assign({}, myLook()), beforeDraw: JSON.parse(JSON.stringify(myDraw())), yaw0: me.yaw }; WORLD.dgWheel = null; WORLD.dgDraw = null; WORLD.dgUndo = [];
+  WORLD.designing = { first, beforeName: customName(), before: Object.assign({}, myLook()), beforeDraw: JSON.parse(JSON.stringify(myDraw())), yaw0: me.yaw }; WORLD.dgWheel = null; WORLD.dgDraw = null; WORLD.dgUndo = [];
   worldLock(false); drawDesigner(); $('designer').classList.remove('hidden'); $('whOutfit').style.display = 'none';
 }
 function drawDesigner() {
   const L = myLook(), D = WORLD.designing, hx = v => '#' + v.toString(16).padStart(6, '0');
   let html = '<h2>' + (D && D.first ? 'DESIGN YOUR CHARACTER' : 'YOUR OUTFIT') + '</h2><div class="sub">' + (D && D.first ? 'THIS IS YOU IN BLOCK TOWN · CHANGE IT ANY TIME WITH O' : 'PICK YOUR CLOTHES · ENTER WHEN DONE') + '</div>';
-  html += '<div class="sws"><button class="st' + (dgSpin() ? '' : ' on') + '" id="dgSpin">' + (dgSpin() ? 'STOP SPINNING' : 'KEEPING STILL · SPIN') + '</button><button class="st" id="dgFront">FACE FRONT</button></div><div class="sub" style="margin-top:4px">OR DRAG ON YOUR CHARACTER TO TURN THEM</div>';
+  html += '<div class="row" style="margin-top:0"><div class="lbl">YOUR NAME · WHAT PEOPLE CALL YOU</div><input id="dgName" maxlength="12" autocomplete="off" spellcheck="false" placeholder="ROCKET" value="' + customName().replace(/"/g, '') + '"></div>';
+  html += '<div class="sws" style="margin-top:8px"><button class="st' + (dgSpin() ? '' : ' on') + '" id="dgSpin">' + (dgSpin() ? 'STOP SPINNING' : 'KEEPING STILL · SPIN') + '</button><button class="st" id="dgFront">FACE FRONT</button></div><div class="sub" style="margin-top:4px">OR DRAG ON YOUR CHARACTER TO TURN THEM</div>';
   for (const [f, label] of LOOK_ROWS) {
     html += '<div class="row"><div class="lbl">' + label + '</div><div class="sws">';
     if (LOOK_STYLES[f]) LOOK_STYLES[f].forEach((n, i) => { html += '<button class="st' + (L[f] === i ? ' on' : '') + '" data-f="' + f + '" data-v="' + i + '">' + n + '</button>'; });
@@ -5965,6 +5978,7 @@ function drawDesigner() {
   $('designer').innerHTML = html;
   const wb = $('designer').querySelector('.wheel'); if (wb) dgWheelInit(wb);
   const dr = $('designer').querySelector('.drawer'); if (dr) dgDrawInit(dr);
+  const nb = $('dgName'); if (nb) nb.addEventListener('input', () => { const raw = nb.value.toUpperCase().replace(/[^A-Z0-9 .'-]/g, '').slice(0, 12); if (raw !== nb.value) { const pos = nb.selectionStart; nb.value = raw; try { nb.setSelectionRange(pos, pos); } catch (e) {} } WORLD.charName = cleanName(raw); });
 }
 function dgBrush() { return WORLD.dgBrush || (WORLD.dgBrush = { c: 0x15181e, tool: 'pen', size: 1, mirror: false }); }
 function dgDrawInit(el) {                          // the pixel drawing pad
@@ -6081,7 +6095,7 @@ $('designer').addEventListener('click', e => {
   wearLook(P.R7, L); drawDesigner();
 });
 // ---- character files: everything about your look (outfit, colours, hair, drawings) in one small file you can keep or share
-function charFileData() { const L = myLook(), look = {}; for (const f of LOOK_FIELDS) look[f] = L[f]; return { game: 'BLOCK BALL', type: 'character', version: 1, look, draw: drawPack(myDraw()) }; }
+function charFileData() { const L = myLook(), look = {}; for (const f of LOOK_FIELDS) look[f] = L[f]; return { game: 'BLOCK BALL', type: 'character', version: 1, name: customName(), look, draw: drawPack(myDraw()) }; }
 function saveCharFile() {
   const blob = new Blob([JSON.stringify(charFileData(), null, 1)], { type: 'application/json' }), url = URL.createObjectURL(blob), a = document.createElement('a');
   a.href = url; a.download = 'block-ball-character.json'; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(url), 4000);
@@ -6091,6 +6105,7 @@ function loadCharData(data) {
   if (!data || typeof data !== 'object' || data.type !== 'character' || !data.look || typeof data.look !== 'object') return false;
   WORLD.look = arrLook(lookArr(Object.assign({}, LOOK_DEF, data.look)));
   WORLD.draw = (typeof data.draw === 'string' ? drawUnpack(data.draw) : null) || cleanDraw(data.draw);
+  if (typeof data.name === 'string') WORLD.charName = cleanName(data.name);
   wearLook(P.R7, myLook()); wearDraw(P.R7, myDraw()); WORLD.drawPackC = null;
   return true;
 }
@@ -6105,12 +6120,12 @@ $('dgFile').addEventListener('change', () => {
 });
 function closeDesigner(save) {
   const D = WORLD.designing; if (!D) return;
-  if (save) { try { localStorage.setItem(LOOK_KEY, JSON.stringify(myLook())); localStorage.setItem(DRAW_KEY, JSON.stringify(myDraw())); } catch (e) {} WORLD.drawPackC = null; NET.lookDirty = true; }
-  else { WORLD.look = Object.assign({}, D.before); WORLD.draw = cleanDraw(D.beforeDraw); }
+  if (save) { try { localStorage.setItem(LOOK_KEY, JSON.stringify(myLook())); localStorage.setItem(DRAW_KEY, JSON.stringify(myDraw())); localStorage.setItem(NAME_KEY, customName()); } catch (e) {} WORLD.drawPackC = null; NET.lookDirty = true; }
+  else { WORLD.look = Object.assign({}, D.before); WORLD.draw = cleanDraw(D.beforeDraw); WORLD.charName = D.beforeName; }
   wearLook(P.R7, myLook()); wearDraw(P.R7, myDraw());
   WORLD.designing = null; camOverride = null; $('designer').classList.add('hidden'); $('whOutfit').style.display = '';
   const me = P.R7; me.yaw = D.yaw0; WORLD.camYaw = D.yaw0;
-  if (state === 'world') { worldLock(true); toast(D.first ? 'WELCOME TO BLOCK TOWN' : save ? 'LOOKING GOOD' : 'OUTFIT UNCHANGED', 1.6); }
+  if (state === 'world') { worldLock(true); toast(D.first ? 'WELCOME TO BLOCK TOWN, ' + charName() : save ? 'LOOKING GOOD, ' + charName() : 'OUTFIT UNCHANGED', 1.6); }
 }
 $('whOutfit').addEventListener('click', () => openDesigner(false));
 // drag on the 3D view to turn your character (and stop it spinning)
@@ -6148,11 +6163,12 @@ function enterWorld() {
   if (me._worn && me._worn.kit) unwearLook(me);
   wearLook(me, myLook()); wearDraw(me, myDraw());
   document.body.classList.remove('watching');
-  if (!loadLook()) openDesigner(true); else toast('WELCOME TO BLOCK TOWN', 2);
+  if (!loadLook()) openDesigner(true); else toast('WELCOME TO BLOCK TOWN, ' + charName(), 2);
 }
 function leaveWorld() {
   if (!WORLD.built || !WORLD.group.visible) return;
   if (WORLD.designing) closeDesigner(true);
+  for (const s of WORLD.says || []) s.el.remove(); WORLD.says = [];
   worldLock(false);
   for (const key of [...WREMOTE.keys()]) worldDropRemote(key);
   unwearLook(P.R7);
@@ -6284,13 +6300,25 @@ function worldPhys(dt, me) {               // ball flight + coins (on foot and i
   if (WORLD.sky) WORLD.sky.position.set(camera.position.x, 0, camera.position.z);
   sun.position.set(px + 18, 40, pz + 26); sun.target.position.set(px, 0, pz); sun.target.updateMatrix(); sun.target.updateMatrixWorld();
 }
+function worldSay(obj, text) {                   // a speech bubble over someone's head
+  if (!obj || WORLD.inside) return; const el = document.createElement('div'); el.className = 'say'; el.textContent = text; $('worldHud').appendChild(el);
+  (WORLD.says || (WORLD.says = [])).push({ el, obj, t: 2.8 });
+}
+function worldSaysTick(dt) {
+  const L2 = WORLD.says || []; for (let i = L2.length - 1; i >= 0; i--) {
+    const s = L2[i]; s.t -= dt; if (s.t <= 0) { s.el.remove(); L2.splice(i, 1); continue; }
+    s.obj.getWorldPosition(v3); v3.y += 0.95; v3.project(camera);
+    if (v3.z >= 1 || Math.abs(v3.x) > 1.1 || Math.abs(v3.y) > 1.1) { s.el.style.display = 'none'; continue; }
+    s.el.style.display = ''; s.el.style.left = ((v3.x + 1) / 2 * innerWidth) + 'px'; s.el.style.top = ((1 - v3.y) / 2 * innerHeight) + 'px'; s.el.style.opacity = Math.min(1, s.t * 3);
+  }
+}
 function worldNpcs(dt) {
   const t = performance.now() / 1000, me = P.R7, mx0 = WORLD.driving ? 1e9 : me.x, mz0 = me.z;
   for (const n of WORLD.npcs) {
     const a = n.pts[n.k], b = n.pts[(n.k + (n.dir > 0 ? 1 : 3)) % 4], L = hyp(b[0] - a[0], b[1] - a[1]), segYaw = Math.atan2(b[1] - a[1], b[0] - a[0]);
     const pdx = mx0 - n.p.g.position.x, pdz = mz0 - n.p.g.position.z, pd = hyp(pdx, pdz);
     // stop now and then at a corner (look around / check the phone), and stop to wave when you walk up to them
-    if (n.stop <= 0 && pd < 3.2 && hyp(me.vx, me.vz) < 1.5 && t - n.waved > 14) { n.stop = 2.6; n.idle = 2; n.wave = 2.4; n.waved = t; }
+    if (n.stop <= 0 && pd < 3.2 && hyp(me.vx, me.vz) < 1.5 && t - n.waved > 14) { n.stop = 2.6; n.idle = 2; n.wave = 2.4; n.waved = t; const nm = charName(); worldSay(n.p.head, pick(['HEY ' + nm + '!', 'HI ' + nm + '!', 'ALRIGHT ' + nm + '?', 'LOOK, IT\'S ' + nm + '!', nm + '! NICE TO SEE YOU', 'MORNING ' + nm + '!'])); }
     let moving = n.stop <= 0;
     if (!moving) n.stop -= dt;
     let spd = moving ? n.sp : 0;
@@ -6342,6 +6370,10 @@ function worldNpcs(dt) {
   }
   for (const I of WORLD.idlers) {                                                  // everyday things in the square
     const p = I.p, u = t + I.ph, A = p.arms, Hd = p.head;
+    if (!WORLD.driving && hyp(me.x - p.g.position.x, me.z - p.g.position.z) < 3 && t - (I.said || -99) > 18) {
+      I.said = t; const nm = charName();
+      worldSay(Hd, pick(({ chat: ['OI, ' + nm + '!', 'WE WERE JUST TALKING ABOUT YOU, ' + nm], icecream: ['WANT SOME, ' + nm + '?', 'BEST ICE CREAM IN TOWN, ' + nm], photo: ['SMILE, ' + nm + '!', 'SAY CHEESE, ' + nm], phone: ['ONE SEC ' + nm + ', ON THE PHONE'], phonesit: ['HEY ' + nm + ', SEEN THIS VIDEO?'], read: ['GOOD BOOK THIS, ' + nm], sit: ['NICE DAY, ISN\'T IT ' + nm + '?', 'HEY ' + nm + '!'] })[I.kind] || ['HEY ' + nm + '!']));
+    }
     let a0 = 0.05, a1 = 0.05, x0 = 0, x1 = 0, hy2 = 0.35 * Math.sin(u * 0.4), hp2 = 0;
     if (I.kind === 'chat') {
       const talking = Math.floor(u / 2.6) % 2 === 0;
@@ -6359,6 +6391,7 @@ function worldNpcs(dt) {
   }
   for (const D of WORLD.ducks) { D.a += D.sp * dt; const s2 = Math.sign(D.sp); D.g.position.set(D.cx + Math.cos(D.a) * D.r, 0.12 + 0.02 * Math.sin(t * 3 + D.r), D.cz + Math.sin(D.a) * D.r); D.g.rotation.y = -(D.a + s2 * Math.PI / 2); }
   for (const j of WORLD.jugglers) {
+    if (!WORLD.driving && hyp(me.x - j.gx, me.z - j.gz) < 4.5 && t - (j.said || -99) > 20) { j.said = t; worldSay(j.p.head, pick(['FANCY A 1V1, ' + charName() + '?', 'THINK YOU CAN BEAT ME, ' + charName() + '?', 'COME ON ' + charName() + ', LET\'S PLAY'])); }
     const c = t / 0.95 + j.ph, n = Math.floor(c), u = c - n, side = n % 2 ? 1 : -1;     // one touch per cycle, left foot then right
     const fx = Math.cos(j.yaw), fz = -Math.sin(j.yaw), sx = Math.sin(j.yaw), sz = Math.cos(j.yaw);   // the figure's forward and sideways
     const lift = Math.max(0, 1 - Math.min(u, 1 - u) * 5);                         // the foot comes up just as the ball drops onto it
@@ -6369,6 +6402,7 @@ function worldNpcs(dt) {
     j.p.head.rotation.z = -0.15 - (1 - Math.abs(u - 0.5) * 2) * 0.25;               // eyes on the ball
   }
   if (WORLD.portal) WORLD.portal.material.opacity = 0.25 + 0.15 * Math.sin(t * 3);
+  worldSaysTick(dt);
 }
 function worldCars(dt, inp) {                // traffic + your car
   const me = P.R7;
