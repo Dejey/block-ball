@@ -228,6 +228,14 @@
   #designer .wheel .prev { height: 26px; border: 2px solid #0008; }
   #designer .wheel .hex { font-family: monospace; font-size: 13px; color: #fff; }
   @media (max-width: 760px), (max-height: 520px) { #designer .wheel canvas { width: 104px; height: 104px; } }
+  #designer .drawer { display: flex; gap: 10px; margin-top: 8px; padding: 8px; background: #161c26; border: 2px solid #2a3240; align-items: flex-start; }
+  #designer .drawer canvas { image-rendering: pixelated; cursor: crosshair; touch-action: none; border: 2px solid #0008; flex: none; }
+  #designer .dtools { display: flex; flex-direction: column; gap: 6px; flex: 1; min-width: 0; }
+  #designer .dtools .sws { gap: 4px; }
+  #designer .dtools .sw { width: 20px; height: 20px; }
+  #designer .dtools .st { padding: 5px 7px; font-size: 10px; }
+  #designer .dtools input[type=color] { width: 24px; height: 22px; padding: 0; border: 2px solid #0008; background: none; cursor: pointer; }
+  #designer .dtools .lbl { margin: 2px 0 0; }
   #designer .st { background: #232a36; color: #fff; border: 2px solid #3a4354; padding: 6px 9px; font-weight: 900; font-size: 11px; letter-spacing: 1px; cursor: pointer; }
   #designer .st.on { background: #ffcf2e; color: #111; border-color: #ffcf2e; }
   #designer .btns { display: flex; gap: 8px; margin-top: 14px; }
@@ -4323,6 +4331,7 @@ function hostConn(conn) {
       const hm = humans.find(q => q.key === conn.peer); if (!hm || !Array.isArray(d.p)) return;
       const p = d.p.slice(0, 11).map((v, i) => (i > 2 && i < 8) || i > 8 ? clamp(+v || 0, -1e4, 1e4) : v); p[0] = hm.key; p[1] = hm.name; p[2] = hm.team;
       p[11] = Array.isArray(d.p[11]) ? d.p[11].slice(0, 9).map(v => clamp(+v | 0, 0, 0xffffff)) : 0;
+      if (typeof d.p[12] === 'string' && d.p[12].length < 6000) (WORLD.netDraw || (WORLD.netDraw = {}))[hm.key] = d.p[12];
       (WORLD.netPos || (WORLD.netPos = {}))[hm.key] = p;
     } else if (d.t === 'chat') {
       const hm = humans.find(q => q.key === conn.peer); if (!hm) return;
@@ -5653,11 +5662,14 @@ function worldNet(dt) {
     WORLD.netT = 0;
     const me = P.R7, car = WORLD.driving, r = v => Math.round(v * 100) / 100;
     const mine = [NET.myKey, NET.myName, LOCAL.team || NET.myTeam, r(me.x), r(me.z), r(car ? car.yaw : me.yaw), r(car ? Math.cos(car.yaw) * car.v : me.vx), r(car ? Math.sin(car.yaw) * car.v : me.vz), car ? 1 : 0, r(me.wJy || 0), me.wCrouch ? 1 : 0, lookArr(myLook())];
+    WORLD.netN = (WORLD.netN || 0) + 1; const withDraw = WORLD.netN % 30 === 1, myPack = withDraw ? (WORLD.drawPackC = WORLD.designing ? drawPack(myDraw()) : (WORLD.drawPackC || drawPack(myDraw()))) : '';
+    if (NET.role === 'guest' && withDraw) mine[12] = myPack;
     if (NET.role === 'guest') { try { if (NET.hostConn && NET.hostConn.open) NET.hostConn.send({ t: 'wpos', p: mine }); } catch (e) {} }
     else {
       const pos = WORLD.netPos || (WORLD.netPos = {}); pos.host = mine;
       const list = Object.values(pos).filter(e => e[0] === 'host' || humans.some(q => q.key === e[0]));
-      broadcast({ t: 'wall', list }); worldApplyList(list);
+      const out = withDraw ? list.map(e => e.slice(0, 12).concat([e[0] === 'host' || e[0] === NET.myKey ? myPack : (WORLD.netDraw && WORLD.netDraw[e[0]]) || ''])) : list;
+      broadcast({ t: 'wall', list: out }); worldApplyList(out);
     }
   }
   worldRemoteUpdate(dt);
@@ -5674,7 +5686,8 @@ function worldApplyList(list) {
       rig.x = e[3]; rig.z = e[4]; rig.act = null; rig.down = 0; rig.charge = 0; rig.root.visible = true; if (rig.root.parent !== scene) scene.add(rig.root);
     }
     R2.tx = e[3]; R2.tz = e[4]; R2.tyaw = e[5]; R2.vx = e[6]; R2.vz = e[7]; R2.driving = !!e[8]; R2.rig.wJy = clamp(+e[9] || 0, 0, 3); R2.rig.wCrouch = !!e[10]; R2.seen = now;
-    if (Array.isArray(e[11])) { const lk = e[11].join(','); if (lk !== R2.lk) { R2.lk = lk; wearLook(R2.rig, arrLook(e[11])); } }
+    if (Array.isArray(e[11])) { const lk = e[11].join(','); if (lk !== R2.lk) { R2.lk = lk; wearLook(R2.rig, arrLook(e[11])); if (R2.drD) wearDraw(R2.rig, R2.drD); } }
+    if (typeof e[12] === 'string' && e[12] !== R2.dr && R2.rig._worn) { R2.dr = e[12]; R2.drD = drawUnpack(e[12]); wearDraw(R2.rig, R2.drD); }
     const name = String(e[1] || 'FRIEND').slice(0, 12); if (R2.tag.textContent !== name) R2.tag.textContent = name;
     R2.tag.style.borderLeft = '3px solid ' + (e[2] === 'B' ? '#55a8ff' : '#ff5a4c');
   }
@@ -5793,8 +5806,54 @@ function wearLook(p, L) {
   else if (L.hat === 2) { lookBox(0.54, 0.22, 0.54, hcol, 0, 0.57, 0, W.hat); lookBox(0.56, 0.08, 0.56, dk(hcol), 0, 0.46, 0, W.hat); lookBox(0.1, 0.1, 0.1, white, 0, 0.72, 0, W.hat); }
   else if (L.hat === 3) { lookBox(0.5, 0.18, 0.5, hcol, 0, 0.57, 0, W.hat); lookBox(0.72, 0.03, 0.72, hcol, 0, 0.48, 0, W.hat); }
 }
+// ---- drawings you make for your head (over the face), shirt (front + back) and pants (both legs)
+const DRAW_PARTS = [{ id: 'head', w: 16, h: 16, label: 'HEAD' }, { id: 'shirt', w: 16, h: 24, label: 'SHIRT' }, { id: 'pants', w: 16, h: 22, label: 'PANTS' }];
+const DRAW_KEY = 'blockball_draw';
+function emptyDraw() { const D = {}; for (const P2 of DRAW_PARTS) D[P2.id] = new Array(P2.w * P2.h).fill(-1); return D; }
+function cleanDraw(src) { const D = emptyDraw(); if (src && typeof src === 'object') for (const P2 of DRAW_PARTS) { const a = src[P2.id]; if (Array.isArray(a)) for (let i = 0; i < D[P2.id].length; i++) { const v = +a[i]; D[P2.id][i] = Number.isFinite(v) && v >= 0 ? clamp(v | 0, 0, 0xffffff) : -1; } } return D; }
+function myDraw() { if (!WORLD.draw) { let s = null; try { s = JSON.parse(localStorage.getItem(DRAW_KEY)); } catch (e) {} WORLD.draw = cleanDraw(s); } return WORLD.draw; }
+function drawPack(D) {                            // compact text: a colour list, then one character per pixel ('.' = nothing)
+  const cols = [], parts = DRAW_PARTS.map(P2 => {
+    const a = D[P2.id]; if (!a.some(c => c >= 0)) return '';
+    let s = ''; for (const c of a) { if (c < 0) { s += '.'; continue; } let k = cols.indexOf(c);
+      if (k < 0) { if (cols.length < 36) { cols.push(c); k = cols.length - 1; } else { let bd = 1e9; cols.forEach((q, j) => { const d = Math.abs((q >> 16) - (c >> 16)) + Math.abs((q >> 8 & 255) - (c >> 8 & 255)) + Math.abs((q & 255) - (c & 255)); if (d < bd) { bd = d; k = j; } }); } }
+      s += k.toString(36); }
+    return s;
+  });
+  return cols.map(c => c.toString(16).padStart(6, '0')).join(',') + '|' + parts.join('|');
+}
+function drawUnpack(str) {
+  if (typeof str !== 'string' || str.length > 6000) return null;
+  const seg = str.split('|'); if (seg.length !== DRAW_PARTS.length + 1) return null;
+  const cols = seg[0] ? seg[0].split(',').slice(0, 36).map(x => clamp(parseInt(x, 16) || 0, 0, 0xffffff)) : [], D = emptyDraw();
+  DRAW_PARTS.forEach((P2, j) => { const s = seg[j + 1] || '', a = D[P2.id]; for (let i = 0; i < Math.min(s.length, a.length); i++) { if (s[i] === '.') continue; const k = parseInt(s[i], 36); if (k >= 0 && k < cols.length) a[i] = cols[k]; } });
+  return D;
+}
+function wearDraw(p, D) {
+  const W = p._worn; if (!W) return;
+  if (!W.dec) {                                   // see-through decal planes stuck on the face, chest, back and legs (they move with the body)
+    W.decMeshes = [];
+    const mk = P2 => { const cv = document.createElement('canvas'); cv.width = P2.w; cv.height = P2.h; const tx = new THREE.CanvasTexture(cv); tx.magFilter = THREE.NearestFilter; tx.minFilter = THREE.NearestFilter; tx.generateMipmaps = false; return { cv, tx, mat: new THREE.MeshLambertMaterial({ map: tx, alphaTest: 0.5 }) }; };
+    const plane = (mat, w, hh, u0, u1, v0, v1, par, x, y, z, ry) => { const g = new THREE.PlaneGeometry(w, hh), uv = g.attributes.uv; for (let i = 0; i < 4; i++) uv.setXY(i, uv.getX(i) > 0.5 ? u1 : u0, uv.getY(i) > 0.5 ? v1 : v0); const m = new THREE.Mesh(g, mat); m.position.set(x, y, z); m.rotation.y = ry; par.add(m); W.decMeshes.push(m); };
+    const Hd = mk(DRAW_PARTS[0]), Sh = mk(DRAW_PARTS[1]), Pa = mk(DRAW_PARTS[2]); W.dec = { head: Hd, shirt: Sh, pants: Pa };
+    plane(Hd.mat, 0.5, 0.5, 0, 1, 0, 1, p.head, 0.284, 0.25, 0, Math.PI / 2);
+    plane(Sh.mat, 0.5, 0.72, 0, 1, 0, 1, p.spine, 0.14, 0.39, 0, Math.PI / 2);
+    plane(Sh.mat, 0.5, 0.72, 0, 1, 0, 1, p.spine, -0.136, 0.39, 0, -Math.PI / 2);
+    const tf = 10 / 22;                            // the top 10 rows are the thighs, the rest the shins
+    for (const [s, u0, u1] of [['L', 0, 0.5], ['R', 0.5, 1]]) {
+      plane(Pa.mat, 0.25, 0.3, u0, u1, 1 - tf, 1, p.leg[s], 0.135, -0.13, 0, Math.PI / 2);
+      plane(Pa.mat, 0.25, 0.38, u0, u1, 0, 1 - tf, p.knee[s], 0.133, -0.17, 0, Math.PI / 2);
+    }
+  }
+  for (const P2 of DRAW_PARTS) {
+    const d = W.dec[P2.id], g = d.cv.getContext('2d'), a = (D && D[P2.id]) || []; g.clearRect(0, 0, P2.w, P2.h);
+    for (let i = 0; i < P2.w * P2.h; i++) { const c = a[i]; if (c == null || c < 0) continue; g.fillStyle = '#' + c.toString(16).padStart(6, '0'); g.fillRect(i % P2.w, Math.floor(i / P2.w), 1, 1); }
+    d.tx.needsUpdate = true;
+  }
+}
 function unwearLook(p) {
   const W = p._worn; if (!W) return;
+  if (W.decMeshes) { for (const m of W.decMeshes) { m.parent && m.parent.remove(m); m.geometry.dispose(); } for (const d of Object.values(W.dec)) { d.tx.dispose(); d.mat.dispose(); } }
   for (const [m, , mat] of W.parts) m.material = mat;
   p.numMesh.visible = W.num; p.nameMesh.visible = W.name;
   for (const g of [W.ex, W.hat]) { while (g.children.length) g.children.pop().geometry.dispose(); g.parent && g.parent.remove(g); }
@@ -5805,7 +5864,7 @@ function openDesigner(first) {
   if (state !== 'world' || WORLD.designing) return;
   if (WORLD.driving) { toast('GET OUT OF THE CAR FIRST', 1.2); return; }
   const me = P.R7; me.vx = me.vz = 0; me.wCrouch = false; me.charge = 0;
-  WORLD.designing = { first, before: Object.assign({}, myLook()), yaw0: me.yaw }; WORLD.dgWheel = null;
+  WORLD.designing = { first, before: Object.assign({}, myLook()), beforeDraw: JSON.parse(JSON.stringify(myDraw())), yaw0: me.yaw }; WORLD.dgWheel = null; WORLD.dgDraw = null; WORLD.dgUndo = [];
   worldLock(false); drawDesigner(); $('designer').classList.remove('hidden'); $('whOutfit').style.display = 'none';
 }
 function drawDesigner() {
@@ -5824,9 +5883,83 @@ function drawDesigner() {
     if (WORLD.dgWheel === f) html += '<div class="wheel" data-wf="' + f + '"><canvas width="150" height="150"></canvas><div class="wr"><div class="prev" style="background:' + hx(L[f]) + '"></div><span class="hex">' + hx(L[f]).toUpperCase() + '</span>BRIGHTNESS<input type="range" min="8" max="100" value="' + Math.round(hexHsv(L[f])[2] * 100) + '"></div></div>';
     html += '</div>';
   }
+  html += '<div class="row"><div class="lbl">DRAW ON YOUR CHARACTER</div><div class="sws">' + DRAW_PARTS.map(P2 => '<button class="st' + (WORLD.dgDraw === P2.id ? ' on' : '') + '" data-draw="' + P2.id + '">' + P2.label + '</button>').join('') + '</div>';
+  if (WORLD.dgDraw) {
+    const B = dgBrush(), BR = [0x15181e, 0xf4f4f4, 0xd8302a, 0xff8a1f, 0xffcf2e, 0x4ee06a, 0x2fa84a, 0x3bd8ff, 0x3b6fb6, 0x8a5bd6, 0xf28cb6, 0x7a4a2a];
+    html += '<div class="drawer" data-dp="' + WORLD.dgDraw + '"><canvas></canvas><div class="dtools">'
+      + '<div class="sws">' + BR.map(c => '<div class="sw' + (B.c === c && B.tool !== 'erase' ? ' on' : '') + '" data-brush="' + c + '" style="background:' + hx(c) + '"></div>').join('') + '<input type="color" value="' + hx(B.c) + '" title="ANY COLOUR"></div>'
+      + '<div class="sws">' + [['pen', 'PEN'], ['erase', 'ERASER'], ['fill', 'FILL']].map(([k, n]) => '<button class="st' + (B.tool === k ? ' on' : '') + '" data-tool="' + k + '">' + n + '</button>').join('') + '</div>'
+      + '<div class="sws"><button class="st' + (B.size === 1 ? ' on' : '') + '" data-size="1">THIN</button><button class="st' + (B.size === 2 ? ' on' : '') + '" data-size="2">THICK</button><button class="st' + (B.mirror ? ' on' : '') + '" data-dact="mirror">MIRROR</button></div>'
+      + '<div class="sws"><button class="st" data-dact="undo">UNDO</button><button class="st" data-dact="clear">CLEAR</button></div>'
+      + '<div class="sub" style="margin:0">' + (WORLD.dgDraw === 'head' ? 'PAINT OVER YOUR FACE · LEAVE IT EMPTY TO KEEP YOUR FACE' : WORLD.dgDraw === 'shirt' ? 'SHOWS ON THE FRONT AND BACK' : 'LEFT HALF = LEFT LEG · TOP = THIGHS') + '</div>'
+      + '</div></div>';
+  }
+  html += '</div>';
   html += '<div class="btns"><button id="dgRand">RANDOM</button>' + (D && !D.first ? '<button id="dgCancel">CANCEL</button>' : '') + '<button id="dgDone">DONE</button></div>';
   $('designer').innerHTML = html;
   const wb = $('designer').querySelector('.wheel'); if (wb) dgWheelInit(wb);
+  const dr = $('designer').querySelector('.drawer'); if (dr) dgDrawInit(dr);
+}
+function dgBrush() { return WORLD.dgBrush || (WORLD.dgBrush = { c: 0x15181e, tool: 'pen', size: 1, mirror: false }); }
+function dgDrawInit(el) {                          // the pixel drawing pad
+  const id = el.dataset.dp, P2 = DRAW_PARTS.find(q => q.id === id), D = myDraw(), a = D[id], B = dgBrush(), L = myLook(), cv = el.querySelector('canvas'), g = cv.getContext('2d');
+  const cell = innerWidth < 760 ? 7 : 10; cv.width = P2.w * cell; cv.height = P2.h * cell;
+  const hx = v => '#' + v.toString(16).padStart(6, '0');
+  const paint = () => {
+    for (let y = 0; y < P2.h; y++) for (let x = 0; x < P2.w; x++) {                    // what's underneath: skin / shirt / trousers (or legs in shorts)
+      const base = id === 'head' ? L.skin : id === 'shirt' ? L.topC : (y >= 10 && L.bot === 1 ? L.skin : L.botC);
+      g.fillStyle = hx(base); g.fillRect(x * cell, y * cell, cell, cell);
+    }
+    if (id === 'head') {                                                                // faint guide: where your eyes, nose and mouth are
+      g.fillStyle = 'rgba(255,255,255,0.35)'; for (const x of [3, 4, 11, 12]) g.fillRect(x * cell, 7 * cell, cell, cell * 2);
+      g.fillStyle = 'rgba(0,0,0,0.18)'; g.fillRect(7 * cell, 9 * cell, cell * 2, cell * 2); g.fillRect(6 * cell, 12 * cell, cell * 4, cell);
+      g.fillStyle = hx(L.hair); g.globalAlpha = 0.5; g.fillRect(0, 0, P2.w * cell, cell * 2); g.globalAlpha = 1;
+    }
+    if (id === 'pants') { g.fillStyle = 'rgba(0,0,0,0.5)'; g.fillRect(8 * cell - 1, 0, 2, P2.h * cell); }   // the gap between your legs
+    for (let i = 0; i < a.length; i++) if (a[i] >= 0) { g.fillStyle = hx(a[i]); g.fillRect((i % P2.w) * cell, Math.floor(i / P2.w) * cell, cell, cell); }
+    g.strokeStyle = 'rgba(0,0,0,0.12)'; g.lineWidth = 1; g.beginPath();
+    for (let x = 1; x < P2.w; x++) { g.moveTo(x * cell + 0.5, 0); g.lineTo(x * cell + 0.5, P2.h * cell); }
+    for (let y = 1; y < P2.h; y++) { g.moveTo(0, y * cell + 0.5); g.lineTo(P2.w * cell, y * cell + 0.5); }
+    g.stroke();
+  };
+  const show = () => { paint(); wearDraw(P.R7, D); };
+  const undo = WORLD.dgUndo || (WORLD.dgUndo = []);
+  const snap = () => { undo.push([id, a.slice()]); if (undo.length > 40) undo.shift(); };
+  const put = (x, y) => {
+    const v = B.tool === 'erase' ? -1 : B.c;
+    for (let dy = 0; dy < B.size; dy++) for (let dx = 0; dx < B.size; dx++) for (const mx of B.mirror ? [x + dx, P2.w - 1 - (x + dx)] : [x + dx]) { const yy = y + dy; if (mx >= 0 && mx < P2.w && yy >= 0 && yy < P2.h) a[yy * P2.w + mx] = v; }
+  };
+  const fill = (x, y) => {
+    const from = a[y * P2.w + x], to = B.tool === 'erase' ? -1 : B.c; if (from === to) return;
+    const st = [[x, y]]; while (st.length) { const [px2, py2] = st.pop(); if (px2 < 0 || py2 < 0 || px2 >= P2.w || py2 >= P2.h || a[py2 * P2.w + px2] !== from) continue; a[py2 * P2.w + px2] = to; st.push([px2 + 1, py2], [px2 - 1, py2], [px2, py2 + 1], [px2, py2 - 1]); }
+    if (B.mirror) { const mx = P2.w - 1 - x; if (a[y * P2.w + mx] === from) { const sv = B.mirror; B.mirror = false; fill(mx, y); B.mirror = sv; } }
+  };
+  const cellAt = e => { const b = cv.getBoundingClientRect(); return [Math.floor((e.clientX - b.left) / b.width * P2.w), Math.floor((e.clientY - b.top) / b.height * P2.h)]; };
+  let down = false, last = null;
+  cv.addEventListener('pointerdown', e => {
+    e.preventDefault(); try { cv.setPointerCapture(e.pointerId); } catch (e2) {}
+    const [x, y] = cellAt(e); snap();
+    if (B.tool === 'fill') { if (x >= 0 && y >= 0 && x < P2.w && y < P2.h) fill(x, y); SFX.tap(0.3); show(); return; }
+    down = true; last = [x, y]; put(x, y); show();
+  });
+  cv.addEventListener('pointermove', e => {
+    if (!down) return; const [x, y] = cellAt(e), [lx, ly] = last, n = Math.max(Math.abs(x - lx), Math.abs(y - ly));
+    for (let k = 1; k <= n; k++) put(Math.round(lx + (x - lx) * k / n), Math.round(ly + (y - ly) * k / n));   // join the dots so fast strokes stay solid
+    last = [x, y]; if (n) show();
+  });
+  const up = () => { down = false; }; cv.addEventListener('pointerup', up); cv.addEventListener('pointercancel', up);
+  el.querySelector('input[type=color]').addEventListener('input', e => { B.c = parseInt(e.target.value.slice(1), 16) || 0; if (B.tool === 'erase') B.tool = 'pen'; el.querySelectorAll('[data-brush]').forEach(s => s.classList.remove('on')); el.querySelectorAll('[data-tool]').forEach(s => s.classList.toggle('on', s.dataset.tool === B.tool)); });
+  el.querySelector('.dtools').addEventListener('click', e => {
+    const t = e.target.closest('[data-brush],[data-tool],[data-size],[data-dact]'); if (!t) return;
+    if (t.dataset.brush) { B.c = +t.dataset.brush; if (B.tool === 'erase') B.tool = 'pen'; }
+    else if (t.dataset.tool) B.tool = t.dataset.tool;
+    else if (t.dataset.size) B.size = +t.dataset.size;
+    else if (t.dataset.dact === 'mirror') B.mirror = !B.mirror;
+    else if (t.dataset.dact === 'clear') { snap(); a.fill(-1); }
+    else if (t.dataset.dact === 'undo') { for (let i = undo.length - 1; i >= 0; i--) if (undo[i][0] === id) { const [, prev] = undo.splice(i, 1)[0]; for (let k = 0; k < a.length; k++) a[k] = prev[k]; break; } }
+    SFX.tap(0.3); wearDraw(P.R7, D); drawDesigner();
+  });
+  paint();
 }
 function hexHsv(c) { const r = (c >> 16 & 255) / 255, g = (c >> 8 & 255) / 255, b = (c & 255) / 255, mx = Math.max(r, g, b), mn = Math.min(r, g, b), d = mx - mn;
   let hh = 0; if (d) hh = mx === r ? ((g - b) / d) % 6 : mx === g ? (b - r) / d + 2 : (r - g) / d + 4; hh = (hh * 60 + 360) % 360; return [hh, mx ? d / mx : 0, mx]; }
@@ -5862,7 +5995,9 @@ function dgWheelInit(wb) {                         // hue round the edge, satura
 $('designer').addEventListener('click', e => {
   const wsw = e.target.closest('[data-wheel]');
   if (wsw && WORLD.designing) { WORLD.dgWheel = WORLD.dgWheel === wsw.dataset.wheel ? null : wsw.dataset.wheel; SFX.tap(0.4); drawDesigner(); return; }
-  const t = e.target.closest('[data-f], button'); if (!t || !WORLD.designing || e.target.closest('.wheel')) return;
+  const dtab = e.target.closest('[data-draw]');
+  if (dtab && WORLD.designing) { WORLD.dgDraw = WORLD.dgDraw === dtab.dataset.draw ? null : dtab.dataset.draw; SFX.tap(0.4); drawDesigner(); return; }
+  const t = e.target.closest('[data-f], button'); if (!t || !WORLD.designing || e.target.closest('.wheel') || e.target.closest('.drawer')) return;
   const L = myLook();
   if (t.dataset.f) { L[t.dataset.f] = +t.dataset.v; SFX.tap(0.4); }
   else if (t.id === 'dgRand') { for (const f of LOOK_FIELDS) L[f] = LOOK_STYLES[f] ? Math.floor(Math.random() * LOOK_STYLES[f].length) : pick(LOOK_OPTS[f]); if (Math.random() < 0.4) L.hat = 0; SFX.tap(0.6); }
@@ -5875,9 +6010,9 @@ $('designer').addEventListener('click', e => {
 });
 function closeDesigner(save) {
   const D = WORLD.designing; if (!D) return;
-  if (save) { try { localStorage.setItem(LOOK_KEY, JSON.stringify(myLook())); } catch (e) {} }
-  else { WORLD.look = Object.assign({}, D.before); }
-  wearLook(P.R7, myLook());
+  if (save) { try { localStorage.setItem(LOOK_KEY, JSON.stringify(myLook())); localStorage.setItem(DRAW_KEY, JSON.stringify(myDraw())); } catch (e) {} WORLD.drawPackC = null; }
+  else { WORLD.look = Object.assign({}, D.before); WORLD.draw = cleanDraw(D.beforeDraw); }
+  wearLook(P.R7, myLook()); wearDraw(P.R7, myDraw());
   WORLD.designing = null; camOverride = null; $('designer').classList.add('hidden'); $('whOutfit').style.display = '';
   const me = P.R7; me.yaw = D.yaw0; WORLD.camYaw = D.yaw0;
   if (state === 'world') { worldLock(true); toast(D.first ? 'WELCOME TO BLOCK TOWN' : save ? 'LOOKING GOOD' : 'OUTFIT UNCHANGED', 1.6); }
@@ -5915,7 +6050,7 @@ function enterWorld() {
   WORLD.inside = null; WORLD.camYaw = -Math.PI / 2; WORLD.camPitch = 0.38; WORLD.mouseT = 0; worldLock(true); WORLD.driving = null; WORLD.mission = null; WORLD.parcel.visible = false; WORLD.target.visible = false; $('whObj').classList.remove('show');
   if (!WORLD.mapBase) WORLD.mapBase = worldMapBase();
   cam.p.set(me.x, 4, me.z + 7); cam.t.set(me.x, 1.4, me.z - 3); cam.seg = -1;          // snap the camera to town (don't fly 1.3 km through buildings)
-  wearLook(me, myLook());
+  wearLook(me, myLook()); wearDraw(me, myDraw());
   document.body.classList.remove('watching');
   if (!loadLook()) openDesigner(true); else toast('WELCOME TO BLOCK TOWN', 2);
 }
@@ -6300,6 +6435,7 @@ window.__bb = {
     for (const [k, list] of Object.entries(sets)) { if (k === "shadows") { renderer.shadowMap.enabled = false; scene.traverse(o => { if (o.material) o.material.needsUpdate = true; }); res.noShadows = meas(); renderer.shadowMap.enabled = true; scene.traverse(o => { if (o.material) o.material.needsUpdate = true; }); continue; } const vis = list.map(o => o.visible); list.forEach(o => o.visible = false); res["no_" + k] = meas(); list.forEach((o, i) => o.visible = vis[i]); }
     return res; },
   perf(n = 60) { const t0 = performance.now(); for (let i = 0; i < n; i++) render(1 / 60); const ms = (performance.now() - t0) / n; let objs = 0, meshes = 0, shadow = 0; scene.traverse(o => { objs++; if (o.isMesh) { meshes++; if (o.castShadow) shadow++; } }); return { msPerFrame: +ms.toFixed(2), calls: renderer.info.render.calls, tris: renderer.info.render.triangles, objs, meshes, shadowCasters: shadow, pr: renderer.getPixelRatio() }; },
+  drawRT: () => { const s = drawPack(myDraw()); return { len: s.length, same: JSON.stringify(drawUnpack(s)) === JSON.stringify(myDraw()) }; },
   worldNpcList: () => WORLD.npcs, worldCars: () => WORLD.cars, worldSolids: () => ({ boxes: WORLD.solids.length, rounds: (WORLD.rounds || []).length }), world: () => enterWorld(), get worldInfo() { return { state, me: [+P.R7.x.toFixed(1), +P.R7.z.toFixed(1)], ball: [+ball.x.toFixed(1), +ball.z.toFixed(1), +ball.y.toFixed(2)], near: WORLD.near && WORLD.near.label, coins: (loadClub(), club.coins), built: WORLD.built, meshes: WORLD.group ? WORLD.group.children.length : 0, driving: !!WORLD.driving, car: WORLD.driving ? [+WORLD.driving.x.toFixed(1), +WORLD.driving.z.toFixed(1), +WORLD.driving.v.toFixed(1)] : null, mission: WORLD.mission && WORLD.mission.id, target: WORLD.target && WORLD.target.visible ? [+(WORLD.target.position.x - WX).toFixed(1), +(WORLD.target.position.z - WZ).toFixed(1)] : null, obj: $("whObj").textContent, camYaw: +(WORLD.camYaw || 0).toFixed(2) }; }, worldGo: (x, z) => { P.R7.x = WX + x; P.R7.z = WZ + z; }, worldLook(dx, dy) { WORLD.camYaw += dx * 0.0032; WORLD.camPitch = clamp((WORLD.camPitch == null ? 0.38 : WORLD.camPitch) + dy * 0.0025, -0.12, 1.05); return [WORLD.camYaw, WORLD.camPitch]; }, get worldMouse() { return worldMouse(); }, get worldFriends() { return [...WREMOTE.entries()].map(([k, R2]) => [R2.tag.textContent, R2.rigId, +R2.rig.x.toFixed(1), +R2.rig.z.toFixed(1), R2.driving]); }, worldTick(n, input) { for (let i = 0; i < n; i++) { testInput = input || {}; if (state === 'world') worldStep(DT); } testInput = null; },
   get shotCamT() { return shotCam.t; },
   get camLook() { return [+cam.t.x.toFixed(1), +cam.t.z.toFixed(1)]; },
