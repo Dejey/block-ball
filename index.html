@@ -210,6 +210,10 @@
   #worldHud #whPrompt.show { display: block; }
   #worldHud #whHelp { position: fixed; left: 12px; bottom: 10px; z-index: 6; font-size: 11px; color: #fffd; text-shadow: 1px 1px 0 #000; }
   body.touch #worldHud #whHelp { display: none; }
+  #worldHud #whMap { position: fixed; right: 14px; bottom: 14px; z-index: 6; width: 180px; height: 180px; border: 3px solid #0d1117; border-radius: 50%; background: #2a3038; box-shadow: 0 4px 0 #0007; }
+  #worldHud #whObj { position: fixed; left: 50%; top: 14px; transform: translateX(-50%); z-index: 6; background: #0d1117e8; border-left: 4px solid #ffcf2e; padding: 7px 14px; font-weight: 900; font-size: 14px; color: #fff; letter-spacing: 1px; display: none; white-space: nowrap; }
+  #worldHud #whObj.show { display: block; }
+  @media (max-height: 520px), (max-width: 760px) { #worldHud #whMap { width: 110px; height: 110px; top: 50px; bottom: auto; } #worldHud #whObj { font-size: 11px; top: 48px; } }
   .mv.kick { background: #8a2020; } .mv.kick:hover { background: #b02a2a; }
   .mv { font: inherit; font-size: 9px; background: #2c3442; color: #fff; border: 2px solid #0d0f14; padding: 2px 6px; margin-left: 6px; cursor: pointer; pointer-events: auto; }
   .topBack { position: fixed; top: 14px; left: 14px; z-index: 30; background: #2c3442; pointer-events: auto; }
@@ -375,7 +379,7 @@
 <button id="voiceBtn" class="btn" title="Voice chat: turn your microphone on/off (V)"><i data-px="mic"></i> <span id="voiceLbl">VOICE OFF</span></button>
 <div id="voiceList"></div>
 <button id="chatBtn" class="btn" title="Chat"><i data-px="chat"></i></button>
-<div id="worldHud" class="hidden"><div id="whTop"></div><div id="whPrompt"></div><div id="whHelp"></div></div>
+<div id="worldHud" class="hidden"><div id="whTop"></div><div id="whObj"></div><canvas id="whMap" width="180" height="180"></canvas><div id="whPrompt"></div><div id="whHelp"></div></div>
 <div id="reelTag"><span class="rdot"></span><span id="reelTxt">HIGHLIGHTS</span></div>
 <div id="replayTag" class="hidden"><span class="rdot"></span>REPLAY<small>tap or press any key to skip</small></div>
 <div id="skillsUI" class="overlay hidden">
@@ -3898,7 +3902,10 @@ function updateCamera(dt) {
   const bx = ball.x, bz = ball.z;
   const look = predictBall(0.25);
   if (state === 'world') {                                                    // open world: follow your player from behind and above
-    const me = P.R7; P2 = new THREE.Vector3(me.x + me.vx * 0.3, 9.5, me.z + 12 + me.vz * 0.3); T2 = new THREE.Vector3(me.x + me.vx * 0.5, 1, me.z - 3 + me.vz * 0.5); tau = 0.22;
+    const me = P.R7, car = WORLD.driving, px = car ? car.x : me.x, pz = car ? car.z : me.z, cy = WORLD.camYaw, fx = Math.cos(cy), fz = Math.sin(cy);
+    const back = car ? 9 : 6.2, up = car ? 4.4 : 3.4;
+    let k = 1; for (let s = 0.15; s <= 1.0001; s += 0.085) { const x = px - fx * back * s, z = pz - fz * back * s, y = 1.6 + (up - 1.6) * s; if (WORLD.solids.some(o => x > o.x0 - 0.4 && x < o.x1 + 0.4 && z > o.z0 - 0.4 && z < o.z1 + 0.4 && y < o.h + 0.5)) { k = Math.max(0.15, s - 0.1); break; } }
+    P2 = new THREE.Vector3(px - fx * back * k, 1.6 + (up - 1.6) * k, pz - fz * back * k); T2 = new THREE.Vector3(px + fx * 3, car ? 1.2 : 1.4, pz + fz * 3); tau = 0.12;
   } else if (state === 'menu') {
     menuAng += dt * 0.12;
     P2 = MAP === 'arena' ? new THREE.Vector3(Math.cos(menuAng) * (GL - 1), 8.5, Math.sin(menuAng) * (GW - 1) + 1) : new THREE.Vector3(Math.cos(menuAng) * (GL + 8), 11 + (GL - 20) * 0.3, Math.sin(menuAng) * (GW + 9) + 4); T2 = new THREE.Vector3(0, 1, 0); tau = 0.5;
@@ -4118,7 +4125,7 @@ function render(dt) {
     ballMesh.position.set(mid.x + k.fx * 0.1, Math.max(R, mid.y), mid.z + k.fz * 0.1);
   }
   ballShadow.position.set(ballMesh.position.x, 0.012, ballMesh.position.z); ballShadow.scale.setScalar(clamp(1 - ball.y * 0.15, 0.4, 1));
-  const meP = meTag(), showMarker = !!meP && state !== 'menu' && state !== 'goal' && state !== 'fulltime' && state !== 'replay';
+  const meP = state === 'world' ? null : meTag(), showMarker = !!meP && state !== 'menu' && state !== 'goal' && state !== 'fulltime' && state !== 'replay';
   marker.visible = showMarker;
   if (showMarker) {
     marker.position.set(meP.x, (NET.role ? 3.0 : 2.75) + Math.sin(performance.now() / 180) * (NET.role ? 0.16 : 0.08) + meP.root.position.y, meP.z);
@@ -5253,6 +5260,7 @@ function buildWorld() {
         const w = rnd(9, 11.5), d = rnd(9, 11.5), hh = Math.round(rnd(7, 26) / 3) * 3, x = cx + dx * 6.6, z = cz + dz * 6.6;
         const geo = tile(new THREE.BoxGeometry(w, hh, d), w, hh, d, 3), m = new THREE.Mesh(geo, pick(facades)); m.position.set(x, hh / 2 + 0.12, z); m.castShadow = true; m.receiveShadow = true; G.add(m);
         add(w + 0.3, 0.3, d + 0.3, roofM, x, hh + 0.27, z); add(1.4, 2.2, 0.2, dark, x, 1.22, z + d / 2 + 0.05);
+        (WORLD.doors || (WORLD.doors = [])).push([x, z + d / 2 + 1.4]);
         worldSolid(x - w / 2, z - d / 2, x + w / 2, z + d / 2, hh);
       }
     } else if (kind === 'plaza') {                                                   // the town square: fountain, giant ball statue, benches, trees
@@ -5321,9 +5329,49 @@ function buildWorld() {
     WORLD.npcs.push({ p, pts, k: i % 4, u: Math.random(), sp: 1 + Math.random() * 0.6, dir: i % 2 ? 1 : -1 });
   }
   for (let i = 0; i < 3; i++) { const x = WX - 4 + i * 4, z = WZ + 8; const p = stadium.person(shirts[(i + 3) % 8], 0x2d3340, 'stand', G, x, z, -Math.PI / 2, 80 + i); p.g.userData.dyn = true; WORLD.jugglers.push({ p, ball: add(0.3, 0.3, 0.3, white, x, 1, z + 0.4), x, z: z + 0.4, ph: i * 1.3 }); }
+  // ---- cars: traffic loops round the blocks (driving on the right), your cars wait at the kerb
+  const carGeo = { body: new THREE.BoxGeometry(3.6, 0.9, 1.8), cab: new THREE.BoxGeometry(2, 0.75, 1.6), wheel: new THREE.BoxGeometry(0.7, 0.7, 0.3), lamp: new THREE.BoxGeometry(0.1, 0.22, 0.4) };
+  const glass = M(0x6b8fb3), tyre = M(0x15181e), headM = new THREE.MeshBasicMaterial({ color: 0xfff1b8 }), tailM = new THREE.MeshBasicMaterial({ color: 0xe2231a });
+  const makeCar = (col) => {
+    const g = new THREE.Group(); g.userData.dyn = true; G.add(g);
+    const part = (geo, mat, x, y, z) => { const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); m.castShadow = true; g.add(m); return m; };
+    part(carGeo.body, M(col), 0, 0.75, 0); part(carGeo.cab, glass, -0.2, 1.55, 0); part(new THREE.BoxGeometry(2.1, 0.12, 1.7), M(col), -0.2, 1.97, 0);
+    for (const sx of [-1.15, 1.15]) for (const sz of [-0.85, 0.85]) part(carGeo.wheel, tyre, sx, 0.35, sz);
+    for (const sz of [-0.6, 0.6]) { part(carGeo.lamp, headM, 1.81, 0.85, sz); part(carGeo.lamp, tailM, -1.81, 0.85, sz); }
+    return g;
+  };
+  const carCols = [0xe2231a, 0x2d6fe0, 0xffcf2e, 0x2fa84a, 0xf4f4f4, 0x15181e, 0xe8732a, 0xa07ae8];
+  WORLD.cars = [];
+  const loopBlocks = [[-1, -1], [1, -1], [-1, 1], [1, 1], [0, -2], [2, 0], [-2, 0], [0, 2]];
+  loopBlocks.forEach(([lbx, lbz], i) => {
+    const cx = WX + lbx * BLK, cz = WZ + lbz * BLK, e = BLK / 2 - 2;
+    const route = [[cx - e, cz - e], [cx + e, cz - e], [cx + e, cz + e], [cx - e, cz + e]];
+    WORLD.cars.push({ g: makeCar(carCols[i % carCols.length]), x: route[0][0], z: route[0][1], yaw: 0, v: 7, traffic: true, route, k: 0, u: (i * 0.23) % 1 });
+  });
+  const parked = [[WX + 8, WZ + BLK / 2 - 2, 0], [WX - 30, WZ + BLK / 2 + 2, Math.PI], [WX + 52, WZ - BLK / 2 + 2, 0], [WX - 52, WZ - BLK / 2 - 2, Math.PI], [WX + 18, WZ + 1.5 * BLK - 2, 0]];
+  parked.forEach(([x, z, yaw], i) => WORLD.cars.push({ g: makeCar([0xe2231a, 0x2d6fe0, 0xffcf2e, 0x2fa84a, 0xa07ae8][i]), x, z, yaw, v: 0, traffic: false }));
+  // ---- job markers: a post office (deliveries) and a race start by the gate
+  const po = [WX - BLK, WZ + BLK - 9];
+  add(6, 3.6, 4, M(0xd9c4a0), po[0], 1.92, po[1] - 2); add(6.4, 0.3, 4.4, roofM, po[0], 3.87, po[1] - 2); worldSolid(po[0] - 3, po[1] - 4, po[0] + 3, po[1], 3.6);
+  const posign = new THREE.Mesh(new THREE.PlaneGeometry(5, 1), signTex('POST OFFICE', '#e2231a', '#ffffff')); posign.position.set(po[0], 4.4, po[1] + 0.05); G.add(posign);
+  const ringGeo = new THREE.CylinderGeometry(1.6, 1.6, 1.4, 24, 1, true), ringMat = (c) => new THREE.MeshBasicMaterial({ color: c, transparent: true, opacity: 0.45, side: THREE.DoubleSide, depthWrite: false });
+  const ring = (x, z, c) => { const m = new THREE.Mesh(ringGeo, ringMat(c)); m.position.set(x, 0.8, z); m.userData.dyn = true; G.add(m); return m; };
+  WORLD.jobs = [
+    { id: 'delivery', x: po[0], z: po[1] + 2.5, label: 'E: DELIVERY JOB (PARCEL TO A FRONT DOOR)', ring: ring(po[0], po[1] + 2.5, 0xffcf2e), col: '#ffcf2e' },
+    { id: 'race', x: WX + 9, z: WZ + BLK - 8, label: 'E: CHECKPOINT RACE (YOU GET A CAR)', ring: ring(WX + 9, WZ + BLK - 8, 0xff4b9a), col: '#ff4b9a' },
+  ];
+  WORLD.target = ring(0, 0, 0x4ee06a); WORLD.target.visible = false;
+  WORLD.parcel = add(0.6, 0.45, 0.6, M(0xc49462), 0, 1.4, 0); WORLD.parcel.userData.dyn = true; WORLD.parcel.visible = false;
   for (const j of WORLD.jugglers) j.ball.userData.dyn = true;              // these balls move every frame: keep them out of the merge
   mergeGroup(G);
   WORLD.built = true;
+}
+function worldMapBase() {
+  const c = document.createElement('canvas'); c.width = c.height = 180; const g = c.getContext('2d'), s = 180 / 200;
+  g.fillStyle = '#4a5260'; g.fillRect(0, 0, 180, 180);
+  for (let bz = -2; bz <= 2; bz++) for (let bx = -2; bx <= 2; bx++) { const x = 90 + (bx * BLK - (BLK - ROADW) / 2) * s, y = 90 + (bz * BLK - (BLK - ROADW) / 2) * s; g.fillStyle = '#8a929c'; g.fillRect(x, y, (BLK - ROADW) * s, (BLK - ROADW) * s); }
+  g.fillStyle = '#5a6270'; for (const sd of WORLD.solids) if (sd.h > 5 && sd.x1 - sd.x0 < 20) g.fillRect(90 + (sd.x0 - WX) * s, 90 + (sd.z0 - WZ) * s, (sd.x1 - sd.x0) * s, (sd.z1 - sd.z0) * s);
+  return c;
 }
 function freeSpot() { for (let n = 0; n < 200; n++) { const x = WX + rnd(-86, 86), z = WZ + rnd(-86, 86); if (!WORLD.solids.some(s => x > s.x0 - 1 && x < s.x1 + 1 && z > s.z0 - 1 && z < s.z1 + 1)) return [x, z]; } return [WX, WZ + 20]; }
 function mergeGroup(G) {                     // bake the town's static boxes into a few meshes per material (like optimizeScene, but inside one group)
@@ -5354,7 +5402,7 @@ function enterWorld() {
   worldMatch = null;
   if (!WORLD.built) buildWorld();
   ['menu', 'end', 'pause', 'hud', 'countries'].forEach(id => { const e = $(id); if (e) e.classList.add('hidden'); }); paused = false;
-  $('worldHud').classList.remove('hidden'); $('whHelp').textContent = 'WASD MOVE · SHIFT SPRINT · HOLD K KICK · J PASS · E USE · ESC MENU';
+  $('worldHud').classList.remove('hidden'); $('whHelp').textContent = 'WASD MOVE · SHIFT SPRINT · F GET IN / OUT OF A CAR · E USE · HOLD K KICK · J PASS · ESC MENU';
   initAudio();
   // daylight, and hide the stadium while we're in town
   const keep = new Set([WORLD.group, ballMesh, ballShadow, marker, P.R7.root, P.R7.blob, sun, hemiLight, camera]);
@@ -5366,12 +5414,16 @@ function enterWorld() {
   // you + the ball, in the town square
   const me = P.R7; owner = null; held = null; cpuRed = false; user = me; state = 'world'; stateT = 0;
   me.root.visible = true; me.act = null; me.down = 0; me.charge = 0; me.x = WX; me.z = WZ + 4; me.vx = me.vz = 0; me.yaw = -Math.PI / 2; me._ox = null;
-  ball.x = WX + 0.6; ball.y = R; ball.z = WZ + 3; ball.vx = ball.vy = ball.vz = 0; WORLD.kickCd = 0;
-  cam.p.set(me.x, 9.5, me.z + 12); cam.t.set(me.x, 1, me.z - 3); cam.seg = -1;          // snap the camera to town (don't fly 1.3 km through buildings)
+  WORLD.ballHome = [WX - 9, WZ + 10];                                          // the ball waits in the corner of the square — go and get it
+  ball.x = WORLD.ballHome[0]; ball.y = R; ball.z = WORLD.ballHome[1]; ball.vx = ball.vy = ball.vz = 0; WORLD.kickCd = 0; WORLD.ballAway = 0;
+  WORLD.camYaw = -Math.PI / 2; WORLD.driving = null; WORLD.mission = null; WORLD.parcel.visible = false; WORLD.target.visible = false; $('whObj').classList.remove('show');
+  if (!WORLD.mapBase) WORLD.mapBase = worldMapBase();
+  cam.p.set(me.x, 4, me.z + 7); cam.t.set(me.x, 1.4, me.z - 3); cam.seg = -1;          // snap the camera to town (don't fly 1.3 km through buildings)
   toast('WELCOME TO BLOCK TOWN', 2);
 }
 function leaveWorld() {
   if (!WORLD.built || !WORLD.group.visible) return;
+  if (WORLD.driving) { WORLD.driving = null; P.R7.root.visible = true; } WORLD.mission = null;
   WORLD.group.visible = false; $('worldHud').classList.add('hidden');
   for (const o of WORLD.hidden) o.visible = true; WORLD.hidden = [];
   const L = WORLD.light; if (L) { scene.background.setHex(L.bg); scene.fog.color.setHex(L.fog[0]); scene.fog.near = L.fog[1]; scene.fog.far = L.fog[2]; hemiLight.color.setHex(L.hemi[0]); hemiLight.groundColor.setHex(L.hemi[1]); hemiLight.intensity = L.hemi[2]; sun.color.setHex(L.sun[0]); sun.intensity = L.sun[1]; }
@@ -5396,12 +5448,23 @@ function worldCollide(o, r) {                // push a circle out of the town's 
 function worldStep(dt) {
   stateT += dt;
   const inp = readInput(); lastInp = inp; const me = P.R7;
-  // walk / sprint (the camera looks north, so up = north)
+  const fKey = !!K.KeyF && !WORLD.fPrev; WORLD.fPrev = !!K.KeyF;
+  const useKey = inp.skillDown || fKey;
+  worldCars(dt, inp);
+  if (WORLD.driving) {                                                         // in a car: out with F (or the use button)
+    const car = WORLD.driving; me.x = car.x; me.z = car.z; me.vx = me.vz = 0;
+    if (useKey && Math.abs(car.v) < 6) { WORLD.driving = null; car.v = 0; const sx = car.x - Math.sin(car.yaw) * 2.2, sz = car.z + Math.cos(car.yaw) * 2.2; me.x = sx; me.z = sz; me.root.visible = true; if (me.blob) me.blob.visible = true; toast('OUT OF THE CAR', 0.8); }
+    worldPhys(dt, me); worldJobs(dt, me); worldMap(me); worldNpcs(dt); return;
+  }
+  // walk / sprint, relative to the camera (GTA style: the camera swings round behind you)
   let mx = inp.mx, mz = inp.mz; const m = hyp(mx, mz); if (m > 1) { mx /= m; mz /= m; }
+  const cy = WORLD.camYaw, cfx = Math.cos(cy), cfz = Math.sin(cy), wx = cfx * -mz + -cfz * mx, wz = cfz * -mz + cfx * mx;
   const top = (inp.sprint ? 7.4 : 5.0) * (me.charge > 0 ? 0.7 : 1), acc = 28 * dt;
-  let dvx = mx * top - me.vx, dvz = mz * top - me.vz; const dl = hyp(dvx, dvz); if (dl > acc) { dvx *= acc / dl; dvz *= acc / dl; }
+  let dvx = wx * top - me.vx, dvz = wz * top - me.vz; const dl = hyp(dvx, dvz); if (dl > acc) { dvx *= acc / dl; dvz *= acc / dl; }
   me.vx += dvx; me.vz += dvz; const pos = { x: me.x + me.vx * dt, z: me.z + me.vz * dt }; worldCollide(pos, 0.42); me.x = pos.x; me.z = pos.z;
-  if (hyp(me.vx, me.vz) > 0.6) me.yaw += wrapA(Math.atan2(me.vz, me.vx) - me.yaw) * Math.min(1, dt * 12);
+  if (hyp(me.vx, me.vz) > 0.6) { me.yaw += wrapA(Math.atan2(me.vz, me.vx) - me.yaw) * Math.min(1, dt * 12); if (mz < 0.2) WORLD.camYaw += wrapA(me.yaw - WORLD.camYaw) * Math.min(1, dt * 2.2); }
+  // get in one of your cars
+  if (fKey || inp.skillDown) { const car = WORLD.cars.find(c => !c.traffic && hyp(c.x - me.x, c.z - me.z) < 3); if (car) { WORLD.driving = car; me.root.visible = false; if (me.blob) me.blob.visible = false; WORLD.camYaw = car.yaw; toast('W/S DRIVE · A/D STEER · F TO GET OUT', 1.8); return; } }
   // the ball: dribble it when it's at your feet, hold K to charge a kick, J for a pass
   const B = ball, fx = Math.cos(me.yaw), fz = Math.sin(me.yaw);
   WORLD.kickCd -= dt;
@@ -5415,37 +5478,133 @@ function worldStep(dt) {
     const tx = me.x + fx * 0.6, tz = me.z + fz * 0.6; B.vx += ((tx - B.x) * 10 + me.vx - B.vx) * Math.min(1, dt * 10); B.vz += ((tz - B.z) * 10 + me.vz - B.vz) * Math.min(1, dt * 10);
   }
   if (!inp.shoot && !(inp.shootUp)) { if (me.charge > 0 && !dribbling) me.charge = 0; }
+  worldPhys(dt, me);
+  worldNpcs(dt);
+  worldJobs(dt, me, inp.skillDown);
+  worldMap(me);
+  // nearby places you can use
+  let near = null, nd = 1e9; for (const s of WORLD.spots) { const d = hyp(me.x - s.x, me.z - s.z); if (d < s.r && d < nd) { nd = d; near = s; } }
+  if (!near && !WORLD.mission) for (const j of WORLD.jobs) { const d = hyp(me.x - j.x, me.z - j.z); if (d < 2.4 && d < nd) { nd = d; near = { label: j.label, act: () => startJob(j.id) }; } }
+  if (!near) { const car = WORLD.cars.find(c => !c.traffic && hyp(c.x - me.x, c.z - me.z) < 3); if (car) near = { label: 'F: GET IN THE CAR', act: null, car: true }; }
+  const lbl = near ? near.label : '';
+  if (lbl !== WORLD.nearLbl) { WORLD.nearLbl = lbl; const el = $('whPrompt'); el.textContent = near ? (TOUCH ? lbl.replace(/^[EF]:/, 'TAP SKILL:') : lbl) : ''; el.classList.toggle('show', !!near); }
+  WORLD.near = near;
+  if (near && near.act && inp.skillDown) { near.act(); return; }
+  loadClub(); const top2 = 'BLOCK TOWN · ' + club.coins.toLocaleString() + ' COINS'; if ($('whTop').textContent !== top2) $('whTop').textContent = top2;
+  sun.position.set(me.x + 18, 40, me.z + 26); sun.target.position.set(me.x, 0, me.z); sun.target.updateMatrix(); sun.target.updateMatrixWorld();
+}
+function worldPhys(dt, me) {               // ball flight + coins (on foot and in a car)
+  const B = ball, px = WORLD.driving ? WORLD.driving.x : me.x, pz = WORLD.driving ? WORLD.driving.z : me.z, dBall = hyp(B.x - px, B.z - pz);
   B.vy -= G * dt; B.x += B.vx * dt; B.y += B.vy * dt; B.z += B.vz * dt;
   if (B.y < R) { B.y = R; if (B.vy < -1.2) { B.vy = -B.vy * 0.5; SFX.tap(Math.min(0.5, -B.vy / 12)); } else B.vy = 0; const f = Math.exp(-FRIC * dt); B.vx *= f; B.vz *= f; }
   const bp = { x: B.x, z: B.z, y: B.y }; worldCollide(bp, R); if (bp.hit) { const [nx, nz] = bp.hit, vn = B.vx * nx + B.vz * nz; if (vn < 0) { B.vx -= 1.6 * vn * nx; B.vz -= 1.6 * vn * nz; if (vn < -4) SFX.thud(Math.min(0.7, -vn / 18)); } } B.x = bp.x; B.z = bp.z;
   const vh = hyp(B.vx, B.vz); if (vh > 0.01) { const ax = new THREE.Vector3(B.vz / vh, 0, -B.vx / vh); B.q.premultiply(new THREE.Quaternion().setFromAxisAngle(ax, vh * dt / R)); }
-  if (dBall > 40) { B.x = me.x + fx; B.z = me.z + fz; B.y = R; B.vx = B.vz = B.vy = 0; }  // lost it? it comes back to you
+  WORLD.ballAway = dBall > 60 ? WORLD.ballAway + dt : 0;
+  if (WORLD.ballAway > 25 || Math.abs(B.x - WX) > 100 || Math.abs(B.z - WZ) > 100) { B.x = WORLD.ballHome[0]; B.z = WORLD.ballHome[1]; B.y = R; B.vx = B.vz = B.vy = 0; WORLD.ballAway = 0; }   // left somewhere far: it turns up back in the square
   // coins
   const t = performance.now() / 1000, o3 = new THREE.Object3D();
   WORLD.coinPos.forEach((cp, i) => {
     if (cp[2] > t) { o3.position.set(cp[0], -50, cp[1]); } else {
-      if (hyp(me.x - cp[0], me.z - cp[1]) < 1.2) { loadClub(); club.coins += 10; saveClub(); SFX.tap(0.6); toast('+10 COINS', 0.6); cp[2] = t + 40; const n = freeSpot(); cp[0] = n[0]; cp[1] = n[1]; }
+      if (hyp(px - cp[0], pz - cp[1]) < (WORLD.driving ? 2.2 : 1.2)) { loadClub(); club.coins += 10; saveClub(); SFX.tap(0.6); toast('+10 COINS', 0.6); cp[2] = t + 40; const n = freeSpot(); cp[0] = n[0]; cp[1] = n[1]; }
       o3.position.set(cp[0], 0.9 + Math.sin(t * 3 + i) * 0.15, cp[1]); o3.rotation.set(0, t * 2.5 + i, 0);
     }
     o3.updateMatrix(); WORLD.coins.setMatrixAt(i, o3.matrix);
   });
   WORLD.coins.instanceMatrix.needsUpdate = true;
-  // townspeople
+  sun.position.set(px + 18, 40, pz + 26); sun.target.position.set(px, 0, pz); sun.target.updateMatrix(); sun.target.updateMatrixWorld();
+}
+function worldNpcs(dt) {
+  const t = performance.now() / 1000;
   for (const n of WORLD.npcs) {
     const a = n.pts[n.k], b = n.pts[(n.k + (n.dir > 0 ? 1 : 3)) % 4], L = hyp(b[0] - a[0], b[1] - a[1]);
     n.u += n.sp * dt / L; if (n.u >= 1) { n.u = 0; n.k = (n.k + (n.dir > 0 ? 1 : 3)) % 4; continue; }
     const x = a[0] + (b[0] - a[0]) * n.u, z = a[1] + (b[1] - a[1]) * n.u, yaw = Math.atan2(b[1] - a[1], b[0] - a[0]), st = t * 6.5 + n.u * 9;
-    n.p.g.position.set(x, 0.12 + Math.abs(Math.sin(st)) * 0.04, z); n.p.g.rotation.y = -yaw; n.p.arms[0].rotation.z = Math.sin(st) * 0.45; n.p.arms[1].rotation.z = -Math.sin(st) * 0.45;
+    // a car coming? hop out of the way (nobody ever gets hurt in Block Town)
+    let dodge = n.dodge || 0;
+    for (const c of WORLD.cars) { const sp = Math.abs(c.v); if (sp < 2) continue; const dx = x - c.x, dz = z - c.z, ahead = dx * Math.cos(c.yaw) + dz * Math.sin(c.yaw); if (hyp(dx, dz) < 3.2 && ahead > -1) { dodge = 1.6; n.dodgeDir = (dx * -Math.sin(c.yaw) + dz * Math.cos(c.yaw)) >= 0 ? 1 : -1; n.dodgeYaw = c.yaw; } }
+    n.dodge = Math.max(0, dodge - dt * 1.2); const dd = Math.min(1, n.dodge) * 2.2 * (n.dodgeDir || 1), oy = n.dodgeYaw || 0;
+    n.p.g.position.set(x - Math.sin(oy) * dd, 0.12 + Math.abs(Math.sin(st)) * 0.04 + (n.dodge > 1.2 ? (n.dodge - 1.2) * 1.2 : 0), z + Math.cos(oy) * dd); n.p.g.rotation.y = -yaw; n.p.arms[0].rotation.z = n.dodge > 0.5 ? 2.6 : Math.sin(st) * 0.45; n.p.arms[1].rotation.z = n.dodge > 0.5 ? 2.6 : -Math.sin(st) * 0.45;
   }
   for (const j of WORLD.jugglers) { const u = (t * 1.6 + j.ph) % 1; j.ball.position.set(j.x, 0.35 + 4 * u * (1 - u) * 1.3, j.z); j.ball.rotation.x = t * 6; j.p.head.rotation.z = 0.2 + u * 0.2; }
   if (WORLD.portal) WORLD.portal.material.opacity = 0.25 + 0.15 * Math.sin(t * 3);
-  // nearby places you can use
-  let near = null, nd = 1e9; for (const s of WORLD.spots) { const d = hyp(me.x - s.x, me.z - s.z); if (d < s.r && d < nd) { nd = d; near = s; } }
-  if (near !== WORLD.near) { WORLD.near = near; const el = $('whPrompt'); el.textContent = near ? (TOUCH ? near.label.replace(/^E:/, 'TAP SKILL:') : near.label) : ''; el.classList.toggle('show', !!near); }
-  if (near && inp.skillDown) { near.act(); return; }
-  loadClub(); const top2 = 'BLOCK TOWN · ' + club.coins.toLocaleString() + ' COINS'; if ($('whTop').textContent !== top2) $('whTop').textContent = top2;
-  // keep the sun's shadows around you
-  sun.position.set(me.x + 18, 40, me.z + 26); sun.target.position.set(me.x, 0, me.z); sun.target.updateMatrix(); sun.target.updateMatrixWorld();
+}
+function worldCars(dt, inp) {                // traffic + your car
+  const me = P.R7;
+  for (const c of WORLD.cars) {
+    if (c === WORLD.driving) {
+      const thr = -inp.mz, steer = inp.mx, maxV = inp.sprint ? 26 : 20;
+      if (thr > 0) c.v = Math.min(maxV, c.v + 11 * thr * dt); else if (thr < 0) c.v = Math.max(-7, c.v + (c.v > 0 ? 22 : 8) * thr * dt); else c.v *= Math.exp(-0.9 * dt);
+      c.yaw += steer * dt * clamp(Math.abs(c.v) / 6, 0, 1) * 2.1 * Math.sign(c.v || 1);
+      const pos = { x: c.x + Math.cos(c.yaw) * c.v * dt, z: c.z + Math.sin(c.yaw) * c.v * dt }; worldCollide(pos, 1.3);
+      if (pos.hit && Math.abs(c.v) > 3) { SFX.thud(Math.min(0.8, Math.abs(c.v) / 20)); c.v *= -0.25; } else if (pos.hit) c.v *= 0.5;
+      c.x = pos.x; c.z = pos.z;
+      WORLD.camYaw += wrapA((c.v < -1 ? c.yaw : c.yaw) - WORLD.camYaw) * Math.min(1, dt * 3);
+    } else if (c.traffic) {                                                   // round the block on the right, stopping for people and cars in front
+      const a = c.route[c.k], b = c.route[(c.k + 1) % 4], L = hyp(b[0] - a[0], b[1] - a[1]), yaw = Math.atan2(b[1] - a[1], b[0] - a[0]);
+      let blocked = false; const fx = Math.cos(yaw), fz = Math.sin(yaw);
+      const obs = [[me.x, me.z]].concat(WORLD.cars.filter(o => o !== c).map(o => [o.x, o.z]));
+      for (const [ox, oz] of obs) { const dx = ox - c.x, dz = oz - c.z, ah = dx * fx + dz * fz, side = Math.abs(dx * -fz + dz * fx); if (ah > 0 && ah < 6 && side < 1.8) blocked = true; }
+      c.v += ((blocked ? 0 : 7) - c.v) * Math.min(1, dt * (blocked ? 4 : 1.2));
+      c.u += c.v * dt / L; if (c.u >= 1) { c.u -= 1; c.k = (c.k + 1) % 4; }
+      const u = c.u; c.x = a[0] + (b[0] - a[0]) * u; c.z = a[1] + (b[1] - a[1]) * u; c.yaw += wrapA(yaw - c.yaw) * Math.min(1, dt * 6);
+    }
+    // bump: your car vs others
+    if (WORLD.driving && c !== WORLD.driving) { const d = WORLD.driving, dx = d.x - c.x, dz = d.z - c.z, dist = hyp(dx, dz); if (dist < 2.8 && dist > 0.01) { d.x = c.x + dx / dist * 2.8; d.z = c.z + dz / dist * 2.8; if (Math.abs(d.v) > 3) SFX.thud(0.5); d.v *= -0.3; } }
+    c.g.position.set(c.x, 0.06, c.z); c.g.rotation.y = -c.yaw;
+  }
+  // cars knock the ball about
+  for (const c of WORLD.cars) { const dx = ball.x - c.x, dz = ball.z - c.z, d = hyp(dx, dz); if (d < 1.9 && ball.y < 1.5) { const sp = Math.max(4, Math.abs(c.v) * 1.3); ball.vx = dx / d * sp + Math.cos(c.yaw) * c.v; ball.vz = dz / d * sp + Math.sin(c.yaw) * c.v; ball.vy = 2 + Math.abs(c.v) * 0.15; ball.x = c.x + dx / d * 2; ball.z = c.z + dz / d * 2; } }
+  if (WORLD.driving) { const me2 = P.R7; me2.x = WORLD.driving.x; me2.z = WORLD.driving.z; }
+}
+function startJob(id) {
+  const me = P.R7;
+  if (id === 'delivery') {
+    const door = pick(WORLD.doors.filter(d => hyp(d[0] - me.x, d[1] - me.z) > 40));
+    WORLD.mission = { id, target: door, t: 75, pay: 70 }; WORLD.parcel.visible = true;
+    toast('DELIVER THE PARCEL TO THE GREEN MARKER — 75 SECONDS', 2.4);
+  } else {
+    const R2 = BLK / 2, cps = [[WX + R2, WZ + R2], [WX + R2, WZ - R2], [WX + R2 + BLK, WZ - R2], [WX + R2 + BLK, WZ - R2 - BLK], [WX - R2, WZ - R2 - BLK], [WX - R2 - BLK, WZ - R2], [WX - R2 - BLK, WZ + R2], [WX - R2, WZ + R2 + BLK], [WX + R2, WZ + R2]];
+    let car = WORLD.cars.find(c => !c.traffic && hyp(c.x - me.x, c.z - me.z) < 30) || WORLD.cars.find(c => !c.traffic);
+    car.x = me.x + 3; car.z = me.z; car.yaw = 0; car.v = 0; WORLD.driving = car; me.root.visible = false; if (me.blob) me.blob.visible = false; WORLD.camYaw = car.yaw;
+    WORLD.mission = { id, cps, i: 0, t: 0, pay: 0 };
+    toast('CHECKPOINT RACE — DRIVE THROUGH THE GREEN RINGS!', 2.2);
+  }
+}
+function worldJobs(dt, me) {
+  const t = performance.now() / 1000;
+  for (const j of WORLD.jobs) { j.ring.visible = !WORLD.mission; j.ring.scale.y = 1 + 0.15 * Math.sin(t * 3); }
+  const M2 = WORLD.mission, obj = $('whObj');
+  if (!M2) { if (obj.classList.contains('show')) obj.classList.remove('show'); WORLD.target.visible = false; WORLD.parcel.visible = false; return; }
+  const px = WORLD.driving ? WORLD.driving.x : me.x, pz = WORLD.driving ? WORLD.driving.z : me.z;
+  let text = '';
+  if (M2.id === 'delivery') {
+    M2.t -= dt; const [tx, tz] = M2.target; WORLD.target.visible = true; WORLD.target.position.set(tx, 0.8, tz);
+    WORLD.parcel.visible = !WORLD.driving; WORLD.parcel.position.set(me.x + Math.cos(me.yaw) * 0.45, 1.25, me.z + Math.sin(me.yaw) * 0.45);
+    text = 'DELIVER THE PARCEL · ' + Math.max(0, Math.ceil(M2.t)) + 's · ' + Math.round(hyp(tx - px, tz - pz)) + ' m';
+    if (hyp(tx - px, tz - pz) < 2.6) { const bonus = M2.t > 30 ? 40 : 0; loadClub(); club.coins += M2.pay + bonus; saveClub(); SFX.roar(); toast('DELIVERED! +' + (M2.pay + bonus) + ' COINS' + (bonus ? ' (SPEEDY!)' : ''), 2); WORLD.mission = null; }
+    else if (M2.t <= 0) { toast('TOO SLOW — THE PARCEL GOES BACK TO THE POST OFFICE', 2); WORLD.mission = null; }
+  } else {
+    M2.t += dt; const [tx, tz] = M2.cps[M2.i]; WORLD.target.visible = true; WORLD.target.position.set(tx, 0.8, tz); WORLD.target.scale.set(2.2, 1, 2.2);
+    text = 'CHECKPOINT ' + (M2.i + 1) + '/' + M2.cps.length + ' · ' + M2.t.toFixed(1) + 's';
+    if (hyp(tx - px, tz - pz) < 4.5) { M2.i++; SFX.tap(0.7); if (M2.i >= M2.cps.length) { const pay = M2.t < 45 ? 150 : M2.t < 60 ? 100 : 50; loadClub(); club.coins += pay; saveClub(); SFX.roar(); toast('FINISHED IN ' + M2.t.toFixed(1) + 's — ' + (pay === 150 ? 'GOLD' : pay === 100 ? 'SILVER' : 'BRONZE') + ' +' + pay + ' COINS', 2.6); WORLD.mission = null; WORLD.target.scale.set(1, 1, 1); } }
+  }
+  if (WORLD.mission) { if (!obj.classList.contains('show')) obj.classList.add('show'); if (obj.textContent !== text) obj.textContent = text; }
+}
+function worldMap(me) {                       // round minimap: north up, you in the middle
+  const cv = $('whMap'); if (!cv || !WORLD.mapBase) return;
+  WORLD.mapT = (WORLD.mapT || 0) + 1; if (WORLD.mapT % 3) return;
+  const g = cv.getContext('2d'), s = 180 / 200, px = WORLD.driving ? WORLD.driving.x : me.x, pz = WORLD.driving ? WORLD.driving.z : me.z;
+  g.save(); g.clearRect(0, 0, 180, 180); g.beginPath(); g.arc(90, 90, 90, 0, Math.PI * 2); g.clip();
+  g.drawImage(WORLD.mapBase, 0, 0);
+  const dot = (x, z, col, r) => { g.fillStyle = col; g.beginPath(); g.arc(90 + (x - WX) * s, 90 + (z - WZ) * s, r, 0, Math.PI * 2); g.fill(); };
+  for (const sp of WORLD.spots) dot(sp.x, sp.z, sp.label.includes('1V1') ? '#4aa3ff' : sp.label.includes('STADIUM') ? '#ff5a4c' : '#a07ae8', 3.5);
+  if (!WORLD.mission) for (const j of WORLD.jobs) dot(j.x, j.z, j.col, 4);
+  for (const c of WORLD.cars) if (!c.traffic && c !== WORLD.driving) { g.fillStyle = '#ffffff'; g.fillRect(90 + (c.x - WX) * s - 2, 90 + (c.z - WZ) * s - 2, 4, 4); }
+  dot(ball.x, ball.z, '#ffffff', 2);
+  if (WORLD.mission && WORLD.target.visible) { const on = Math.floor(performance.now() / 300) % 2; dot(WORLD.target.position.x, WORLD.target.position.z, on ? '#4ee06a' : '#1d6b2e', 5); }
+  const yaw = WORLD.driving ? WORLD.driving.yaw : me.yaw, ax = 90 + (px - WX) * s, az = 90 + (pz - WZ) * s;
+  g.translate(ax, az); g.rotate(yaw); g.fillStyle = '#ffcf2e'; g.strokeStyle = '#0d1117'; g.lineWidth = 1.5; g.beginPath(); g.moveTo(7, 0); g.lineTo(-5, -4.5); g.lineTo(-3, 0); g.lineTo(-5, 4.5); g.closePath(); g.fill(); g.stroke();
+  g.restore();
 }
 function optimizeScene() {
   scene.updateMatrixWorld(true);
@@ -5517,7 +5676,7 @@ window.__bb = {
     for (const [k, list] of Object.entries(sets)) { if (k === "shadows") { renderer.shadowMap.enabled = false; scene.traverse(o => { if (o.material) o.material.needsUpdate = true; }); res.noShadows = meas(); renderer.shadowMap.enabled = true; scene.traverse(o => { if (o.material) o.material.needsUpdate = true; }); continue; } const vis = list.map(o => o.visible); list.forEach(o => o.visible = false); res["no_" + k] = meas(); list.forEach((o, i) => o.visible = vis[i]); }
     return res; },
   perf(n = 60) { const t0 = performance.now(); for (let i = 0; i < n; i++) render(1 / 60); const ms = (performance.now() - t0) / n; let objs = 0, meshes = 0, shadow = 0; scene.traverse(o => { objs++; if (o.isMesh) { meshes++; if (o.castShadow) shadow++; } }); return { msPerFrame: +ms.toFixed(2), calls: renderer.info.render.calls, tris: renderer.info.render.triangles, objs, meshes, shadowCasters: shadow, pr: renderer.getPixelRatio() }; },
-  world: () => enterWorld(), get worldInfo() { return { state, me: [+P.R7.x.toFixed(1), +P.R7.z.toFixed(1)], ball: [+ball.x.toFixed(1), +ball.z.toFixed(1), +ball.y.toFixed(2)], near: WORLD.near && WORLD.near.label, coins: (loadClub(), club.coins), built: WORLD.built, meshes: WORLD.group ? WORLD.group.children.length : 0 }; }, worldGo: (x, z) => { P.R7.x = WX + x; P.R7.z = WZ + z; }, worldTick(n, input) { for (let i = 0; i < n; i++) { testInput = input || {}; if (state === 'world') worldStep(DT); } testInput = null; },
+  world: () => enterWorld(), get worldInfo() { return { state, me: [+P.R7.x.toFixed(1), +P.R7.z.toFixed(1)], ball: [+ball.x.toFixed(1), +ball.z.toFixed(1), +ball.y.toFixed(2)], near: WORLD.near && WORLD.near.label, coins: (loadClub(), club.coins), built: WORLD.built, meshes: WORLD.group ? WORLD.group.children.length : 0, driving: !!WORLD.driving, car: WORLD.driving ? [+WORLD.driving.x.toFixed(1), +WORLD.driving.z.toFixed(1), +WORLD.driving.v.toFixed(1)] : null, mission: WORLD.mission && WORLD.mission.id, target: WORLD.target && WORLD.target.visible ? [+(WORLD.target.position.x - WX).toFixed(1), +(WORLD.target.position.z - WZ).toFixed(1)] : null, obj: $("whObj").textContent, camYaw: +(WORLD.camYaw || 0).toFixed(2) }; }, worldGo: (x, z) => { P.R7.x = WX + x; P.R7.z = WZ + z; }, worldTick(n, input) { for (let i = 0; i < n; i++) { testInput = input || {}; if (state === 'world') worldStep(DT); } testInput = null; },
   get shotCamT() { return shotCam.t; },
   get camLook() { return [+cam.t.x.toFixed(1), +cam.t.z.toFixed(1)]; },
   fakeHost(on) { NET.role = on ? 'host' : null; if (!on) { LOCAL.auto = false; NET.auto = false; } }, autoBtn() { $('autoPlay').click(); return { net: NET.auto, local: LOCAL.auto, player: LOCAL.player && LOCAL.player.id, tag: $('autoTag').textContent }; },
