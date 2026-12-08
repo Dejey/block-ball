@@ -5955,6 +5955,7 @@ function drawDesigner() {
       + '<div class="sws"><button class="st" data-dact="symL">COPY LEFT SIDE TO RIGHT</button><button class="st" data-dact="symR">COPY RIGHT SIDE TO LEFT</button></div>'
       + '<div class="sws"><button class="st" data-dact="undo">UNDO</button><button class="st" data-dact="clear">CLEAR</button></div>'
       + (WORLD.dgDraw === 'head' ? '<div class="sws"><button class="st' + (myDraw().noFace ? ' on' : '') + '" data-dact="noface">' + (myDraw().noFace ? 'FACE HIDDEN · SHOW IT' : 'HIDE FACE (EYES, BROWS, NOSE, MOUTH)') + '</button></div>' : '')
+      + (WORLD.dgDraw === 'pants' ? '<div class="sws"><button class="st' + (myLook().feet === 1 ? ' on' : '') + '" data-dact="noshoes">' + (myLook().feet === 1 ? 'SHOES HIDDEN · SHOW THEM' : 'HIDE SHOES') + '</button></div>' : '')
       + '<div class="sub" style="margin:0">' + (WORLD.dgDraw === 'head' ? (myDraw().noFace ? 'YOUR DRAWING IS THE WHOLE FACE NOW' : 'PAINT OVER YOUR FACE · LEAVE IT EMPTY TO KEEP YOUR FACE') : WORLD.dgDraw === 'shirt' ? 'SHOWS ON THE FRONT AND BACK' : 'LEFT HALF = LEFT LEG · TOP = THIGHS') + '</div>'
       + '</div></div>';
   }
@@ -6022,6 +6023,7 @@ function dgDrawInit(el) {                          // the pixel drawing pad
     else if (t.dataset.size) B.size = +t.dataset.size;
     else if (t.dataset.dact === 'mirror') B.mirror = !B.mirror;
     else if (t.dataset.dact === 'noface') D.noFace = !D.noFace;
+    else if (t.dataset.dact === 'noshoes') { const L2 = myLook(); L2.feet = L2.feet === 1 ? 0 : 1; wearLook(P.R7, L2); }
     else if (t.dataset.dact === 'symL' || t.dataset.dact === 'symR') { snap(); const L2R = t.dataset.dact === 'symL'; for (let y = 0; y < P2.h; y++) for (let x = 0; x < P2.w / 2; x++) { const l = y * P2.w + x, r = y * P2.w + (P2.w - 1 - x); if (L2R) a[r] = a[l]; else a[l] = a[r]; } }
     else if (t.dataset.dact === 'clear') { snap(); a.fill(-1); }
     else if (t.dataset.dact === 'undo') { for (let i = undo.length - 1; i >= 0; i--) if (undo[i][0] === id) { const [, prev] = undo.splice(i, 1)[0]; for (let k = 0; k < a.length; k++) a[k] = prev[k]; break; } }
