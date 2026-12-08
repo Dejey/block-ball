@@ -206,6 +206,25 @@
   #skillHud .sc.ready { border-color: #a07ae8; }
   .tt.cool { filter: grayscale(.8) brightness(.6); }
   #worldHud #whTop { position: fixed; left: 12px; top: 12px; z-index: 6; background: #0d1117d8; padding: 7px 12px; font-family: 'Press Start 2P', monospace; font-size: 11px; color: #fff; border-left: 4px solid #2fa84a; }
+  #worldHud #whOutfit { position: fixed; left: 12px; top: 50px; z-index: 6; background: #0d1117d8; border: 0; border-left: 4px solid #ffcf2e; padding: 7px 12px; font-family: 'Press Start 2P', monospace; font-size: 10px; color: #ffcf2e; cursor: pointer; }
+  #worldHud #whOutfit:hover { background: #1b2230; }
+  #designer { position: fixed; left: 16px; top: 50%; transform: translateY(-50%); z-index: 40; width: min(400px, 56vw); max-height: 92vh; overflow-y: auto; background: #0d1117f2; border: 3px solid #ffcf2e; box-shadow: 0 6px 0 #0008; padding: 14px 16px; color: #fff; }
+  #designer.hidden { display: none; }
+  #designer h2 { margin: 0 0 4px; font-family: 'Press Start 2P', monospace; font-size: 14px; color: #ffcf2e; }
+  #designer .sub { font-size: 11px; color: #fffa; margin-bottom: 8px; letter-spacing: 1px; }
+  #designer .row { margin: 8px 0 0; }
+  #designer .lbl { font-size: 10px; font-weight: 900; letter-spacing: 2px; color: #fffb; margin-bottom: 4px; }
+  #designer .sws { display: flex; flex-wrap: wrap; gap: 5px; }
+  #designer .sw { width: 26px; height: 26px; border: 2px solid #0008; cursor: pointer; box-sizing: border-box; }
+  #designer .sw.on { border: 3px solid #ffcf2e; transform: scale(1.12); }
+  #designer .st { background: #232a36; color: #fff; border: 2px solid #3a4354; padding: 6px 9px; font-weight: 900; font-size: 11px; letter-spacing: 1px; cursor: pointer; }
+  #designer .st.on { background: #ffcf2e; color: #111; border-color: #ffcf2e; }
+  #designer .btns { display: flex; gap: 8px; margin-top: 14px; }
+  #designer .btns button { flex: 1; padding: 10px 6px; font-family: 'Press Start 2P', monospace; font-size: 11px; border: 0; cursor: pointer; box-shadow: 0 4px 0 #0007; }
+  #designer #dgDone { background: #2fa84a; color: #fff; }
+  #designer #dgRand { background: #3a4354; color: #fff; }
+  #designer #dgCancel { background: #5a2a2a; color: #fff; }
+  @media (max-width: 760px), (max-height: 520px) { #designer { width: 52vw; padding: 10px; left: 8px; } #designer .sw { width: 22px; height: 22px; } #designer h2 { font-size: 11px; } }
   #worldHud #whPrompt { position: fixed; left: 50%; bottom: 90px; transform: translateX(-50%); z-index: 6; background: #0d1117ee; border: 2px solid #ffcf2e; padding: 8px 16px; font-weight: 900; font-size: 15px; color: #ffcf2e; letter-spacing: 1px; display: none; white-space: nowrap; }
   #worldHud #whPrompt.show { display: block; }
   #worldHud #whHelp { position: fixed; left: 12px; bottom: 10px; z-index: 6; font-size: 11px; color: #fffd; text-shadow: 1px 1px 0 #000; }
@@ -379,7 +398,7 @@
 <button id="voiceBtn" class="btn" title="Voice chat: turn your microphone on/off (V)"><i data-px="mic"></i> <span id="voiceLbl">VOICE OFF</span></button>
 <div id="voiceList"></div>
 <button id="chatBtn" class="btn" title="Chat"><i data-px="chat"></i></button>
-<div id="worldHud" class="hidden"><div id="whTop"></div><div id="whObj"></div><canvas id="whMap" width="180" height="180"></canvas><div id="whPrompt"></div><div id="whHelp"></div></div>
+<div id="designer" class="hidden"></div><div id="worldHud" class="hidden"><div id="whTop"></div><button id="whOutfit">OUTFIT (O)</button><div id="whObj"></div><canvas id="whMap" width="180" height="180"></canvas><div id="whPrompt"></div><div id="whHelp"></div></div>
 <div id="reelTag"><span class="rdot"></span><span id="reelTxt">HIGHLIGHTS</span></div>
 <div id="replayTag" class="hidden"><span class="rdot"></span>REPLAY<small>tap or press any key to skip</small></div>
 <div id="skillsUI" class="overlay hidden">
@@ -1525,7 +1544,7 @@ class Player {
     num.rotation.y = -Math.PI / 2; num.position.set(-0.127, 0.36, 0); spine.add(num);
     const nm = new THREE.Mesh(new THREE.PlaneGeometry(0.46, 0.1), new THREE.MeshLambertMaterial({ transparent: true }));
     nm.rotation.y = -Math.PI / 2; nm.position.set(-0.1275, 0.6, 0); spine.add(nm); this.nameMesh = nm;   // surname across the back
-    this.numMesh = num; this.kit = kit; this.st = Object.assign({}, DEFAULT_ST);
+    this.numMesh = num; this.kit = kit; this.st = Object.assign({}, DEFAULT_ST); this.skin = spec.skin; this.hair = spec.hair;
     const head = this.head = new THREE.Group(); head.position.y = 0.75; spine.add(head);
     box(0.5, 0.5, 0.5, M(spec.skin), 0, 0.25, 0, head, true);
     box(0.52, 0.09, 0.52, M(spec.hair), 0, 0.47, 0, head, true);
@@ -2495,6 +2514,8 @@ function updateShootoutHUD() {
 const K = {}, prev = {};
 addEventListener('keydown', e => {
   if (e.target && e.target.id === 'chatIn') { if (e.code === 'Enter' || e.code === 'NumpadEnter') { e.preventDefault(); chatSend(); } else if (e.code === 'Escape') { e.preventDefault(); chatOpen(false); } return; }
+  if (state === 'world' && WORLD.designing) { if (e.code === 'Escape' || e.code === 'Enter') { e.preventDefault(); closeDesigner(true); } return; }
+  if (state === 'world' && e.code === 'KeyO' && !e.repeat && !paused && !chat.open) { openDesigner(false); return; }
   if (state === 'world' && e.code === 'KeyV' && !e.repeat && !paused) { worldLock(!worldMouse()); return; }   // V = free / lock the mouse in the open world
   if (NET.role && !chat.open && e.code === 'KeyV' && !e.repeat && !(e.target && /INPUT|TEXTAREA|SELECT/.test(e.target.tagName)) && !Object.values(skills.keys).includes('KeyV')) { voiceToggle(); return; }   // V = mute / unmute yourself
   if (NET.role && !chat.open && (e.code === 'KeyT' || e.code === 'Enter') && !(e.target && /INPUT|TEXTAREA|SELECT/.test(e.target.tagName))) { e.preventDefault(); chatOpen(true); return; }
@@ -4290,6 +4311,7 @@ function hostConn(conn) {
     } else if (d.t === 'wpos') {                                                  // a friend's spot in town (name/team come from the host, not the sender)
       const hm = humans.find(q => q.key === conn.peer); if (!hm || !Array.isArray(d.p)) return;
       const p = d.p.slice(0, 11).map((v, i) => (i > 2 && i < 8) || i > 8 ? clamp(+v || 0, -1e4, 1e4) : v); p[0] = hm.key; p[1] = hm.name; p[2] = hm.team;
+      p[11] = Array.isArray(d.p[11]) ? d.p[11].slice(0, 9).map(v => clamp(+v | 0, 0, 0xffffff)) : 0;
       (WORLD.netPos || (WORLD.netPos = {}))[hm.key] = p;
     } else if (d.t === 'chat') {
       const hm = humans.find(q => q.key === conn.peer); if (!hm) return;
@@ -5551,10 +5573,10 @@ document.addEventListener('mousemove', e => {
   WORLD.camPitch = clamp((WORLD.camPitch == null ? 0.38 : WORLD.camPitch) + (e.movementY || 0) * 0.0025, -0.12, 1.05);
   WORLD.mouseT = performance.now();
 });
-renderer.domElement.addEventListener('mousedown', () => { if (state === 'world' && !paused) worldLock(true); });
+renderer.domElement.addEventListener('mousedown', () => { if (state === 'world' && !paused && !WORLD.designing) worldLock(true); });
 document.addEventListener('pointerlockchange', () => {
   if (state !== 'world') return;
-  const free = !worldMouse() && !TOUCH && !paused;
+  const free = !worldMouse() && !TOUCH && !paused && !WORLD.designing;
   if (free) toast('MOUSE FREE — PRESS V OR CLICK TO LOOK AROUND AGAIN', 2);
 });
 // ---- open world together: positions + cars, relayed by the party leader
@@ -5566,7 +5588,7 @@ function worldNet(dt) {
   if (WORLD.netT >= 0.1) {
     WORLD.netT = 0;
     const me = P.R7, car = WORLD.driving, r = v => Math.round(v * 100) / 100;
-    const mine = [NET.myKey, NET.myName, LOCAL.team || NET.myTeam, r(me.x), r(me.z), r(car ? car.yaw : me.yaw), r(car ? Math.cos(car.yaw) * car.v : me.vx), r(car ? Math.sin(car.yaw) * car.v : me.vz), car ? 1 : 0, r(me.wJy || 0), me.wCrouch ? 1 : 0];
+    const mine = [NET.myKey, NET.myName, LOCAL.team || NET.myTeam, r(me.x), r(me.z), r(car ? car.yaw : me.yaw), r(car ? Math.cos(car.yaw) * car.v : me.vx), r(car ? Math.sin(car.yaw) * car.v : me.vz), car ? 1 : 0, r(me.wJy || 0), me.wCrouch ? 1 : 0, lookArr(myLook())];
     if (NET.role === 'guest') { try { if (NET.hostConn && NET.hostConn.open) NET.hostConn.send({ t: 'wpos', p: mine }); } catch (e) {} }
     else {
       const pos = WORLD.netPos || (WORLD.netPos = {}); pos.host = mine;
@@ -5588,6 +5610,7 @@ function worldApplyList(list) {
       rig.x = e[3]; rig.z = e[4]; rig.act = null; rig.down = 0; rig.charge = 0; rig.root.visible = true; if (rig.root.parent !== scene) scene.add(rig.root);
     }
     R2.tx = e[3]; R2.tz = e[4]; R2.tyaw = e[5]; R2.vx = e[6]; R2.vz = e[7]; R2.driving = !!e[8]; R2.rig.wJy = clamp(+e[9] || 0, 0, 3); R2.rig.wCrouch = !!e[10]; R2.seen = now;
+    if (Array.isArray(e[11])) { const lk = e[11].join(','); if (lk !== R2.lk) { R2.lk = lk; wearLook(R2.rig, arrLook(e[11])); } }
     const name = String(e[1] || 'FRIEND').slice(0, 12); if (R2.tag.textContent !== name) R2.tag.textContent = name;
     R2.tag.style.borderLeft = '3px solid ' + (e[2] === 'B' ? '#55a8ff' : '#ff5a4c');
   }
@@ -5608,7 +5631,7 @@ function worldRemoteUpdate(dt) {
 }
 function worldDropRemote(key) {
   const R2 = WREMOTE.get(key); if (!R2) return;
-  R2.rig.root.visible = false; if (R2.rig.blob) R2.rig.blob.visible = false; if (R2.car) { R2.car.parent && R2.car.parent.remove(R2.car); }
+  unwearLook(R2.rig); R2.rig.root.visible = false; if (R2.rig.blob) R2.rig.blob.visible = false; if (R2.car) { R2.car.parent && R2.car.parent.remove(R2.car); }
   R2.tag.remove(); WREMOTE.delete(key); if (WORLD.netPos) delete WORLD.netPos[key];
 }
 function worldTags() {                         // name tags over friends in town
@@ -5659,6 +5682,107 @@ function mergeGroup(G) {                     // bake the town's static boxes int
     const mesh = new THREE.Mesh(geo, list[0].material); mesh.castShadow = list[0].castShadow; mesh.receiveShadow = true; G.add(mesh);
   }
 }
+// ---- your town character: everyday clothes you design yourself (the kit goes back on when you leave town)
+const LOOK_KEY = 'blockball_look';
+const LOOK_OPTS = {
+  skin: [0xffdbac, 0xf1c27d, 0xe0ac69, 0xc68642, 0x8d5524, 0x5c3a1e, 0xe9b98c, 0x9c6339],
+  hair: [0x111111, 0x3b2414, 0x5a3519, 0x6b4423, 0xa83a1c, 0xd9a441, 0xe8e0c8, 0x3d2b8f, 0x2fa84a, 0xe2338a],
+  topC: [0xf4f4f4, 0x1d1f24, 0x3b6fb6, 0xd8302a, 0x2fa84a, 0xffcf2e, 0x8a5bd6, 0xe8732a, 0x8fd3ff, 0xf28cb6, 0x6b7280, 0x7a4a2a],
+  botC: [0x2f4a72, 0x1d1f24, 0x5b6b80, 0xc9b48a, 0x3d5a3a, 0xf4f4f4, 0x7a1f2b, 0x8a8f99],
+  shoes: [0xf4f4f4, 0x1d1f24, 0xd8302a, 0x3b6fb6, 0xffcf2e, 0x2fa84a],
+  hatC: [0x1d1f24, 0xf4f4f4, 0xd8302a, 0x3b6fb6, 0x2fa84a, 0xffcf2e, 0x8a5bd6, 0xe8732a]
+};
+const LOOK_STYLES = { top: ['T-SHIRT', 'HOODIE', 'TANK TOP'], bot: ['JEANS', 'SHORTS'], hat: ['NONE', 'CAP', 'BEANIE', 'BUCKET HAT'] };
+const LOOK_DEF = { skin: 0xe0ac69, hair: 0x3b2414, top: 0, topC: 0x3b6fb6, bot: 0, botC: 0x2f4a72, shoes: 0xf4f4f4, hat: 0, hatC: 0x1d1f24 };
+const LOOK_FIELDS = ['skin', 'hair', 'top', 'topC', 'bot', 'botC', 'shoes', 'hat', 'hatC'];
+const LOOK_ROWS = [['skin', 'SKIN'], ['hair', 'HAIR'], ['top', 'TOP'], ['topC', 'TOP COLOUR'], ['bot', 'BOTTOMS'], ['botC', 'BOTTOMS COLOUR'], ['shoes', 'SHOES'], ['hat', 'HAT'], ['hatC', 'HAT COLOUR']];
+function loadLook() { try { const s = JSON.parse(localStorage.getItem(LOOK_KEY)); if (s && typeof s === 'object') return arrLook(lookArr(Object.assign({}, LOOK_DEF, s))); } catch (e) {} return null; }
+function myLook() { return WORLD.look || (WORLD.look = loadLook() || Object.assign({}, LOOK_DEF)); }
+function lookArr(L) { return LOOK_FIELDS.map(f => L[f] | 0); }
+function arrLook(a) { const L = Object.assign({}, LOOK_DEF); LOOK_FIELDS.forEach((f, i) => { const v = +a[i]; if (Number.isFinite(v)) L[f] = LOOK_STYLES[f] ? clamp(v | 0, 0, LOOK_STYLES[f].length - 1) : clamp(v | 0, 0, 0xffffff); }); return L; }
+function lookBox(w, hh, d, c, x, y, z, par) { const m = new THREE.Mesh(new THREE.BoxGeometry(w, hh, d), M(c)); m.position.set(x, y, z); m.castShadow = true; par.add(m); return m; }
+function wearLook(p, L) {
+  if (!p._worn) {                                                      // note what the kit looks like so it can go back on later
+    const parts = [], seen = new Set(), add = (m, role) => { if (m && m.isMesh && !seen.has(m)) { seen.add(m); parts.push([m, role, m.material]); } };
+    const sp = p.spine.children; add(sp[0], 'top'); add(sp[1], 'waist'); add(sp[2], 'collar');
+    for (const s of ['L', 'R']) { add(p.arm[s].children[0], 'sleeve'); add(p.elbow[s].children[0], 'forearm'); add(p.elbow[s].children[1], 'hand'); add(p.leg[s].children[0], 'thigh'); add(p.knee[s].children[0], 'shin'); add(p.knee[s].children[1], 'sock'); add(p.knee[s].children[2], 'shoe'); }
+    const hc = p.head.children, skinM = hc[0].material, hairM = hc[1].material, noseM = hc[6] && hc[6].material;
+    const scan = o => o.traverse(m => { if (!m.isMesh || seen.has(m)) return; if (m.material === skinM) add(m, 'skin'); else if (m.material === hairM) add(m, 'hair'); else if (m.material === noseM) add(m, 'nose'); });
+    scan(p.head); for (const g of Object.values(p.face)) scan(g);
+    p._worn = { parts, num: p.numMesh.visible, name: p.nameMesh.visible, ex: new THREE.Group(), hat: new THREE.Group() };
+    p.spine.add(p._worn.ex); p.head.add(p._worn.hat);
+  }
+  const W = p._worn, dk = darken, white = 0xf4f4f4;
+  const col = { top: L.topC, sleeve: L.top === 2 ? L.skin : L.topC, collar: L.top === 2 ? L.topC : dk(L.topC), forearm: L.top === 1 ? L.topC : L.skin, hand: L.skin,
+    waist: L.bot === 0 ? 0x3a2a1e : dk(L.botC), thigh: L.botC, shin: L.bot === 0 ? L.botC : L.skin, sock: L.bot === 0 ? L.botC : white, shoe: L.shoes, skin: L.skin, hair: L.hair, nose: dk(L.skin) };
+  for (const [m, role] of W.parts) m.material = M(col[role]);
+  p.numMesh.visible = false; p.nameMesh.visible = false;
+  for (const g of [W.ex, W.hat]) while (g.children.length) { const m = g.children.pop(); m.geometry.dispose(); }
+  if (L.top === 1) { lookBox(0.14, 0.24, 0.42, dk(L.topC), -0.19, 0.64, 0, W.ex); for (const s of [-1, 1]) lookBox(0.02, 0.16, 0.03, white, 0.13, 0.58, s * 0.08, W.ex); lookBox(0.02, 0.16, 0.34, dk(L.topC), 0.128, 0.2, 0, W.ex); }   // hood, drawstrings, front pocket
+  else if (L.top === 0) lookBox(0.02, 0.1, 0.1, dk(L.topC), 0.128, 0.56, 0.12, W.ex);                                              // little chest pocket
+  const hcol = L.hatC;
+  if (L.hat === 1) { lookBox(0.54, 0.16, 0.54, hcol, 0, 0.55, 0, W.hat); lookBox(0.26, 0.03, 0.44, hcol, 0.35, 0.49, 0, W.hat); lookBox(0.06, 0.05, 0.06, dk(hcol), 0, 0.645, 0, W.hat); }
+  else if (L.hat === 2) { lookBox(0.54, 0.22, 0.54, hcol, 0, 0.57, 0, W.hat); lookBox(0.56, 0.08, 0.56, dk(hcol), 0, 0.46, 0, W.hat); lookBox(0.1, 0.1, 0.1, white, 0, 0.72, 0, W.hat); }
+  else if (L.hat === 3) { lookBox(0.5, 0.18, 0.5, hcol, 0, 0.57, 0, W.hat); lookBox(0.72, 0.03, 0.72, hcol, 0, 0.48, 0, W.hat); }
+}
+function unwearLook(p) {
+  const W = p._worn; if (!W) return;
+  for (const [m, , mat] of W.parts) m.material = mat;
+  p.numMesh.visible = W.num; p.nameMesh.visible = W.name;
+  for (const g of [W.ex, W.hat]) { while (g.children.length) g.children.pop().geometry.dispose(); g.parent && g.parent.remove(g); }
+  p._worn = null;
+}
+function dgSpin() { try { return localStorage.getItem('blockball_dgspin') !== '0'; } catch (e) { return true; } }
+function openDesigner(first) {
+  if (state !== 'world' || WORLD.designing) return;
+  if (WORLD.driving) { toast('GET OUT OF THE CAR FIRST', 1.2); return; }
+  const me = P.R7; me.vx = me.vz = 0; me.wCrouch = false; me.charge = 0;
+  WORLD.designing = { first, before: Object.assign({}, myLook()), yaw0: me.yaw };
+  worldLock(false); drawDesigner(); $('designer').classList.remove('hidden'); $('whOutfit').style.display = 'none';
+}
+function drawDesigner() {
+  const L = myLook(), D = WORLD.designing, hx = v => '#' + v.toString(16).padStart(6, '0');
+  let html = '<h2>' + (D && D.first ? 'DESIGN YOUR CHARACTER' : 'YOUR OUTFIT') + '</h2><div class="sub">' + (D && D.first ? 'THIS IS YOU IN BLOCK TOWN · CHANGE IT ANY TIME WITH O' : 'PICK YOUR CLOTHES · ENTER WHEN DONE') + '</div>';
+  html += '<div class="sws"><button class="st' + (dgSpin() ? '' : ' on') + '" id="dgSpin">' + (dgSpin() ? 'STOP SPINNING' : 'KEEPING STILL · SPIN') + '</button><button class="st" id="dgFront">FACE FRONT</button></div><div class="sub" style="margin-top:4px">OR DRAG ON YOUR CHARACTER TO TURN THEM</div>';
+  for (const [f, label] of LOOK_ROWS) {
+    html += '<div class="row"><div class="lbl">' + label + '</div><div class="sws">';
+    if (LOOK_STYLES[f]) LOOK_STYLES[f].forEach((n, i) => { html += '<button class="st' + (L[f] === i ? ' on' : '') + '" data-f="' + f + '" data-v="' + i + '">' + n + '</button>'; });
+    else LOOK_OPTS[f].forEach(c => { html += '<div class="sw' + (L[f] === c ? ' on' : '') + '" data-f="' + f + '" data-v="' + c + '" style="background:' + hx(c) + '"></div>'; });
+    html += '</div></div>';
+  }
+  html += '<div class="btns"><button id="dgRand">RANDOM</button>' + (D && !D.first ? '<button id="dgCancel">CANCEL</button>' : '') + '<button id="dgDone">DONE</button></div>';
+  $('designer').innerHTML = html;
+}
+$('designer').addEventListener('click', e => {
+  const t = e.target.closest('[data-f], button'); if (!t || !WORLD.designing) return;
+  const L = myLook();
+  if (t.dataset.f) { L[t.dataset.f] = +t.dataset.v; SFX.tap(0.4); }
+  else if (t.id === 'dgRand') { for (const f of LOOK_FIELDS) L[f] = LOOK_STYLES[f] ? Math.floor(Math.random() * LOOK_STYLES[f].length) : pick(LOOK_OPTS[f]); if (Math.random() < 0.4) L.hat = 0; SFX.tap(0.6); }
+  else if (t.id === 'dgSpin') { try { localStorage.setItem('blockball_dgspin', dgSpin() ? '0' : '1'); } catch (e2) {} SFX.tap(0.4); drawDesigner(); return; }
+  else if (t.id === 'dgFront') { P.R7.yaw = WORLD.designing.yaw0; try { localStorage.setItem('blockball_dgspin', '0'); } catch (e2) {} SFX.tap(0.4); drawDesigner(); return; }
+  else if (t.id === 'dgDone') { closeDesigner(true); return; }
+  else if (t.id === 'dgCancel') { closeDesigner(false); return; }
+  else return;
+  wearLook(P.R7, L); drawDesigner();
+});
+function closeDesigner(save) {
+  const D = WORLD.designing; if (!D) return;
+  if (save) { try { localStorage.setItem(LOOK_KEY, JSON.stringify(myLook())); } catch (e) {} }
+  else { WORLD.look = Object.assign({}, D.before); }
+  wearLook(P.R7, myLook());
+  WORLD.designing = null; camOverride = null; $('designer').classList.add('hidden'); $('whOutfit').style.display = '';
+  const me = P.R7; me.yaw = D.yaw0; WORLD.camYaw = D.yaw0;
+  if (state === 'world') { worldLock(true); toast(D.first ? 'WELCOME TO BLOCK TOWN' : save ? 'LOOKING GOOD' : 'OUTFIT UNCHANGED', 1.6); }
+}
+$('whOutfit').addEventListener('click', () => openDesigner(false));
+// drag on the 3D view to turn your character (and stop it spinning)
+renderer.domElement.addEventListener('pointerdown', e => { if (state === 'world' && WORLD.designing) WORLD.dgDrag = e.clientX; });
+addEventListener('pointermove', e => {
+  if (WORLD.dgDrag == null || !WORLD.designing) return;
+  P.R7.yaw += (e.clientX - WORLD.dgDrag) * 0.012; WORLD.dgDrag = e.clientX;
+  if (dgSpin()) { try { localStorage.setItem('blockball_dgspin', '0'); } catch (e2) {} drawDesigner(); }
+});
+addEventListener('pointerup', () => { WORLD.dgDrag = null; });
 function enterWorld() {
   if (NET.role) applyMode('5v5');                                            // friends' avatars use the spare player models
   stopReel(); if (watchMode) stopWatch(); if (trainingMode) stopTraining();
@@ -5666,7 +5790,7 @@ function enterWorld() {
   worldMatch = null;
   if (!WORLD.built) buildWorld();
   ['menu', 'end', 'pause', 'hud', 'countries'].forEach(id => { const e = $(id); if (e) e.classList.add('hidden'); }); paused = false;
-  $('worldHud').classList.remove('hidden'); $('whHelp').textContent = 'MOUSE LOOK · V FREE MOUSE · WASD MOVE · SHIFT SPRINT · SPACE JUMP · C CROUCH · F CAR · E USE · HOLD K KICK · J PASS · ESC MENU';
+  $('worldHud').classList.remove('hidden'); $('whHelp').textContent = 'MOUSE LOOK · V FREE MOUSE · O OUTFIT · WASD MOVE · SHIFT SPRINT · SPACE JUMP · C CROUCH · F CAR · E USE · HOLD K KICK · J PASS · ESC MENU';
   initAudio();
   // daylight, and hide the stadium while we're in town
   const keep = new Set([WORLD.group, ballMesh, ballShadow, marker, P.R7.root, P.R7.blob, sun, hemiLight, camera]);
@@ -5683,12 +5807,15 @@ function enterWorld() {
   WORLD.inside = null; WORLD.camYaw = -Math.PI / 2; WORLD.camPitch = 0.38; WORLD.mouseT = 0; worldLock(true); WORLD.driving = null; WORLD.mission = null; WORLD.parcel.visible = false; WORLD.target.visible = false; $('whObj').classList.remove('show');
   if (!WORLD.mapBase) WORLD.mapBase = worldMapBase();
   cam.p.set(me.x, 4, me.z + 7); cam.t.set(me.x, 1.4, me.z - 3); cam.seg = -1;          // snap the camera to town (don't fly 1.3 km through buildings)
-  toast('WELCOME TO BLOCK TOWN', 2);
+  wearLook(me, myLook());
+  if (!loadLook()) openDesigner(true); else toast('WELCOME TO BLOCK TOWN', 2);
 }
 function leaveWorld() {
   if (!WORLD.built || !WORLD.group.visible) return;
+  if (WORLD.designing) closeDesigner(true);
   worldLock(false);
   for (const key of [...WREMOTE.keys()]) worldDropRemote(key);
+  unwearLook(P.R7);
   if (WORLD.driving) { WORLD.driving = null; P.R7.root.visible = true; } WORLD.mission = null;
   WORLD.group.visible = false; $('worldHud').classList.add('hidden');
   for (const o of WORLD.hidden) o.visible = true; WORLD.hidden = [];
@@ -5713,6 +5840,13 @@ function worldCollide(o, r) {                // push a circle out of the town's 
 }
 function worldStep(dt) {
   stateT += dt;
+  if (WORLD.designing) {                        // in the wardrobe: stand still and turn slowly so you can see the outfit
+    const me = P.R7, D = WORLD.designing; me.vx = me.vz = 0; if (dgSpin()) me.yaw += dt * 0.55;
+    const c = Math.cos(D.yaw0), s = Math.sin(D.yaw0), wide = innerWidth > innerHeight;
+    const dist = wide ? 4.8 : 5.6, off = wide ? 1.25 : 0.75;
+    camOverride = { at: [me.x + c * dist, 1.6, me.z + s * dist], look: [me.x - s * off, 1.0, me.z + c * off] };
+    worldCars(dt, { mx: 0, mz: 0, sprint: false }); worldPhys(dt, me); worldNpcs(dt); worldNet(dt); return;
+  }
   const inp = readInput(); lastInp = inp; const me = P.R7;
   const fKey = !!K.KeyF && !WORLD.fPrev; WORLD.fPrev = !!K.KeyF;
   const useKey = inp.skillDown || fKey;
