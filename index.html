@@ -4080,9 +4080,9 @@ function frame(now) {
   requestAnimationFrame(frame);
   let dt = Math.min(0.05, (now - last) / 1000); last = now;
   if (reel && NET.role) { stopReel(); state = 'menu'; resetPositions('R'); placeBall(0, 0); }
+  netLooksTick(dt); syncMatchLook();                                          // everyone's custom faces (guests too)
   if (NET.role === 'guest' && state !== 'world') { guestFrame(dt); render(dt); return; }
   if (!paused) {
-    syncMatchLook();
     if (state === 'world') worldStep(dt);
     else if (state !== 'menu') { acc += dt * (state === 'goal' && stateT < 0.7 ? 0.3 : 1) * (reel && state !== 'goal' && state !== 'replay' ? reelRate() : 1); while (acc >= DT) { snapPrev(); step(DT, readInput()); acc -= DT; } }   // slow-mo as it hits the net
     else { for (const p of players) p.yaw += wrapA(Math.atan2(-p.z, -p.x) * 0 + (p.team === 'R' ? 0 : Math.PI) - p.yaw) * 0.05; }
@@ -4331,6 +4331,10 @@ function hostConn(conn) {
       if (state === 'world') setTimeout(() => { try { conn.send({ t: 'world' }); } catch (e) {} }, 300);   // the party is already in town: come straight in
     } else if (d.t === 'team') {
       // party leader picks the teams: players can't move themselves
+    } else if (d.t === 'mylook') {                                                // a friend's custom face / skin / hair / drawings
+      const hm = humans.find(q => q.key === conn.peer); if (!hm || !Array.isArray(d.look)) return;
+      hm.look = d.look.slice(0, 11).map(v => clamp(+v | 0, 0, 0xffffff)); hm.draw = typeof d.draw === 'string' && d.draw.length < 6000 ? d.draw : '';
+      NET.lookDirty = true;
     } else if (d.t === 'wpos') {                                                  // a friend's spot in town (name/team come from the host, not the sender)
       const hm = humans.find(q => q.key === conn.peer); if (!hm || !Array.isArray(d.p)) return;
       const p = d.p.slice(0, 11).map((v, i) => (i > 2 && i < 8) || i > 8 ? clamp(+v || 0, -1e4, 1e4) : v); p[0] = hm.key; p[1] = hm.name; p[2] = hm.team;
@@ -4559,6 +4563,7 @@ function guestData(d) {
     setTimeout(() => { leaveOnline(); location.href = location.pathname + '?room=' + NET.code + '&field=' + (d.field || FIELD) + '&map=' + (d.map || MAP); }, 600);
     return;
   }
+  if (d.t === 'looks' && Array.isArray(d.list)) { NET.looks = d.list.slice(0, 12); return; }
   if (d.t === 'lobby') { NET.lobby = d.list; opts.diff = d.diff; opts.len = d.len; opts.mode = d.mode || '5v5'; opts.offside = d.off !== false; NET.cR = d.cR || ''; NET.cB = d.cB || ''; NET.code = d.code || NET.code; renderLobby(); }
   else if (d.t === 'start') { opts.len = d.len; startGuestMatch(); }
   else if (d.t === 'remap' && MAPS[d.map] && FIELDS[d.field]) {
@@ -5788,11 +5793,41 @@ function lookArr(L) { return LOOK_FIELDS.map(f => L[f] | 0); }
 function arrLook(a) { const L = Object.assign({}, LOOK_DEF); LOOK_FIELDS.forEach((f, i) => { const v = +a[i]; if (Number.isFinite(v)) L[f] = LOOK_STYLES[f] ? clamp(v | 0, 0, LOOK_STYLES[f].length - 1) : clamp(v | 0, 0, 0xffffff); }); return L; }
 function lookBox(w, hh, d, c, x, y, z, par) { const m = new THREE.Mesh(new THREE.BoxGeometry(w, hh, d), M(c)); m.position.set(x, y, z); m.castShadow = true; par.add(m); return m; }
 const KIT_ROLES = { skin: 1, hair: 1, brow: 1, nose: 1, forearm: 1, hand: 1, shin: 1 };
+const LOOK_RIGS = { R: ['R7', 'R9', 'R4', 'R2'], B: ['B6', 'B8', 'B5', 'B3'] };
+function matchLookTargets() {                     // [rig, look, drawing, key]: offline it's you on #7; online every person gets a player of their own
+  if (!NET.role) return [[P.R7, myLook(), myDraw(), 'me']];
+  const out = [];
+  for (const t of ['R', 'B']) {
+    const pref = LOOK_RIGS[t], rank = p => { const i = pref.indexOf(p.id); return i < 0 ? 99 : i; };
+    const rigs = teamOf(t).filter(p => p.role !== 'gk').sort((a, b) => rank(a) - rank(b));
+    (NET.looks || []).filter(e => Array.isArray(e) && e[1] === t).forEach((e, i) => {
+      const rig = rigs[i]; if (!rig || !Array.isArray(e[2])) return;
+      const dr = typeof e[3] === 'string' ? e[3] : '';
+      out.push([rig, arrLook(e[2]), dr, e[2].join(',') + '|' + dr]);
+    });
+  }
+  return out;
+}
 function syncMatchLook() {
-  const me = P.R7; if (!me || state === 'world') return;
-  const want = state !== 'menu' && !reel && !watchMode && !NET.role && !utMode;
-  if (want && !me._worn) { wearLook(me, myLook(), true); wearDraw(me, myDraw()); }
-  else if (!want && me._worn && me._worn.kit) unwearLook(me);
+  if (state === 'world') return;
+  const want = state !== 'menu' && !reel && !watchMode && !utMode;
+  const used = new Set();
+  if (want) for (const [rig, L, D, key] of matchLookTargets()) {
+    used.add(rig);
+    if (!rig._worn || !rig._worn.kit || rig._lookKey !== key) { rig._lookKey = key; wearLook(rig, L, true); wearDraw(rig, typeof D === 'string' ? (drawUnpack(D) || emptyDraw()) : D); }
+  }
+  for (const p of ALL_RIGS) if (!used.has(p) && p._worn && p._worn.kit) { unwearLook(p); p._lookKey = null; }
+}
+function netLooksTick(dt) {                       // online: everyone's look goes to the host, the host shares the full list
+  if (!NET.role) return;
+  NET.lookT = (NET.lookT == null ? 99 : NET.lookT) + dt;
+  if (NET.role === 'guest') {
+    if (NET.lookT > 6 || NET.lookDirty) { NET.lookT = 0; NET.lookDirty = false; try { if (NET.hostConn && NET.hostConn.open) NET.hostConn.send({ t: 'mylook', look: lookArr(myLook()), draw: drawPack(myDraw()) }); } catch (e) {} }
+  } else if (NET.lookT > 3 || NET.lookDirty) {
+    NET.lookT = 0; NET.lookDirty = false;
+    const list = humans.filter(q => q.team === 'R' || q.team === 'B').map(q => [q.key, q.team, q === LOCAL ? lookArr(myLook()) : (q.look || null), q === LOCAL ? drawPack(myDraw()) : (q.draw || '')]);
+    NET.looks = list; broadcast({ t: 'looks', list });
+  }
 }
 function wearLook(p, L, kit) {
   kit = !!kit; if (p._worn && !!p._worn.kit !== kit) unwearLook(p);
@@ -5881,7 +5916,7 @@ function unwearLook(p) {
   const W = p._worn; if (!W) return;
   if (p.hideFace) setHideFace(p, false);
   if (W.decMeshes) { for (const m of W.decMeshes) { m.parent && m.parent.remove(m); m.geometry.dispose(); } for (const d of Object.values(W.dec)) { d.tx.dispose(); d.mat.dispose(); } }
-  for (const [m, role, mat] of W.parts) { m.material = mat; if (role === 'hair') m.visible = true; }
+  for (const [m, role, mat] of W.parts) { if (W.kit && !KIT_ROLES[role]) continue; m.material = mat; if (role === 'hair') m.visible = true; }
   p.numMesh.visible = W.num; p.nameMesh.visible = W.name;
   for (const g of [W.ex, W.hat]) { while (g.children.length) g.children.pop().geometry.dispose(); g.parent && g.parent.remove(g); }
   p._worn = null;
@@ -6068,7 +6103,7 @@ $('dgFile').addEventListener('change', () => {
 });
 function closeDesigner(save) {
   const D = WORLD.designing; if (!D) return;
-  if (save) { try { localStorage.setItem(LOOK_KEY, JSON.stringify(myLook())); localStorage.setItem(DRAW_KEY, JSON.stringify(myDraw())); } catch (e) {} WORLD.drawPackC = null; }
+  if (save) { try { localStorage.setItem(LOOK_KEY, JSON.stringify(myLook())); localStorage.setItem(DRAW_KEY, JSON.stringify(myDraw())); } catch (e) {} WORLD.drawPackC = null; NET.lookDirty = true; }
   else { WORLD.look = Object.assign({}, D.before); WORLD.draw = cleanDraw(D.beforeDraw); }
   wearLook(P.R7, myLook()); wearDraw(P.R7, myDraw());
   WORLD.designing = null; camOverride = null; $('designer').classList.add('hidden'); $('whOutfit').style.display = '';
@@ -6494,6 +6529,7 @@ window.__bb = {
     for (const [k, list] of Object.entries(sets)) { if (k === "shadows") { renderer.shadowMap.enabled = false; scene.traverse(o => { if (o.material) o.material.needsUpdate = true; }); res.noShadows = meas(); renderer.shadowMap.enabled = true; scene.traverse(o => { if (o.material) o.material.needsUpdate = true; }); continue; } const vis = list.map(o => o.visible); list.forEach(o => o.visible = false); res["no_" + k] = meas(); list.forEach((o, i) => o.visible = vis[i]); }
     return res; },
   perf(n = 60) { const t0 = performance.now(); for (let i = 0; i < n; i++) render(1 / 60); const ms = (performance.now() - t0) / n; let objs = 0, meshes = 0, shadow = 0; scene.traverse(o => { objs++; if (o.isMesh) { meshes++; if (o.castShadow) shadow++; } }); return { msPerFrame: +ms.toFixed(2), calls: renderer.info.render.calls, tris: renderer.info.render.triangles, objs, meshes, shadowCasters: shadow, pr: renderer.getPixelRatio() }; },
+  matchLooks: () => ALL_RIGS.filter(p => p._worn && p._worn.kit).map(p => [p.id, '#' + p.head.children[0].material.color.getHexString(), !p.head.children[1].visible]), looksList: () => NET.looks,
   charFile: () => charFileData(), charLoad: d => loadCharData(d),
   drawRT: () => { const s = drawPack(myDraw()); return { len: s.length, same: JSON.stringify(drawUnpack(s)) === JSON.stringify(myDraw()) }; },
   worldNpcList: () => WORLD.npcs, worldCars: () => WORLD.cars, worldSolids: () => ({ boxes: WORLD.solids.length, rounds: (WORLD.rounds || []).length }), world: () => enterWorld(), get worldInfo() { return { state, me: [+P.R7.x.toFixed(1), +P.R7.z.toFixed(1)], ball: [+ball.x.toFixed(1), +ball.z.toFixed(1), +ball.y.toFixed(2)], near: WORLD.near && WORLD.near.label, coins: (loadClub(), club.coins), built: WORLD.built, meshes: WORLD.group ? WORLD.group.children.length : 0, driving: !!WORLD.driving, car: WORLD.driving ? [+WORLD.driving.x.toFixed(1), +WORLD.driving.z.toFixed(1), +WORLD.driving.v.toFixed(1)] : null, mission: WORLD.mission && WORLD.mission.id, target: WORLD.target && WORLD.target.visible ? [+(WORLD.target.position.x - WX).toFixed(1), +(WORLD.target.position.z - WZ).toFixed(1)] : null, obj: $("whObj").textContent, camYaw: +(WORLD.camYaw || 0).toFixed(2) }; }, worldGo: (x, z) => { P.R7.x = WX + x; P.R7.z = WZ + z; }, worldLook(dx, dy) { WORLD.camYaw += dx * 0.0032; WORLD.camPitch = clamp((WORLD.camPitch == null ? 0.38 : WORLD.camPitch) + dy * 0.0025, -0.12, 1.05); return [WORLD.camYaw, WORLD.camPitch]; }, get worldMouse() { return worldMouse(); }, get worldFriends() { return [...WREMOTE.entries()].map(([k, R2]) => [R2.tag.textContent, R2.rigId, +R2.rig.x.toFixed(1), +R2.rig.z.toFixed(1), R2.driving]); }, worldTick(n, input) { for (let i = 0; i < n; i++) { testInput = input || {}; if (state === 'world') worldStep(DT); } testInput = null; },
