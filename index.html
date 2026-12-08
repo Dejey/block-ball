@@ -309,7 +309,7 @@
   <div class="sub">5-A-SIDE BLOCKY FOOTBALL</div>
   <div class="mgrid">
     <button class="mt play" id="playBtn"><i data-px="ball"></i><b>PLAY</b><small>WORLD TOUR — PICK YOUR COUNTRY &amp; OPPONENT</small></button>
-    <button class="mt play" id="worldBtn" style="background:#1f7fb8;padding:10px"><i data-px="house"></i><b style="font-size:18px">OPEN WORLD</b><small>ROAM BLOCK TOWN · STREET 1V1s · COINS · SHOPS</small></button>
+    <button class="mt play" id="worldBtn" style="background:#1f7fb8;padding:10px"><i data-px="house"></i><b style="font-size:18px">OPEN WORLD</b><small>ROAM BLOCK TOWN · STREET 1V1s · JOBS · SHOPS</small></button>
     <button class="mt" id="onlineBtn" style="--c:#2f74e0"><i data-px="globe"></i><b>PLAY ONLINE</b><small>WITH FRIENDS</small></button>
     <button class="mt" id="utBtn" style="--c:#c9971c"><i data-px="card"></i><b>ULTIMATE TEAM</b><small>CARDS · PACKS · SQUAD</small></button>
     <button class="mt" id="trainBtn" style="--c:#e8732a"><i data-px="target"></i><b>TRAINING</b><small>PRACTISE YOUR SKILLS</small></button>
@@ -5428,8 +5428,7 @@ function buildWorld() {
   for (let k = -90; k <= 90; k += 6) for (const s of [-1, 1]) { tree(WX + k, WZ + s * 94); tree(WX + s * 94, WZ + k); }
   // coins to collect (one instanced mesh, spinning)
   const coinM = new THREE.MeshLambertMaterial({ color: 0xffcf2e, emissive: 0x6b4a00 });
-  WORLD.coins = new THREE.InstancedMesh(new THREE.BoxGeometry(0.7, 0.7, 0.14), coinM, 28); WORLD.coins.userData.dyn = true; G.add(WORLD.coins);
-  for (let i = 0; i < 28; i++) WORLD.coinPos.push(freeSpot());
+  // (no coins lying on the ground any more — you earn coins from street 1v1s and jobs)
   // townspeople strolling the pavements, a few doing keepy-ups in the square
   const shirts = [0xe2231a, 0x2d6fe0, 0x2fa84a, 0xffcf2e, 0xa07ae8, 0xf4f4f4, 0xe8732a, 0x8fd3ff];
   for (let i = 0; i < 8; i++) {
@@ -5765,7 +5764,7 @@ function worldPhys(dt, me) {               // ball flight + coins (on foot and i
     }
     o3.updateMatrix(); WORLD.coins.setMatrixAt(i, o3.matrix);
   });
-  WORLD.coins.instanceMatrix.needsUpdate = true;
+  if (WORLD.coins) WORLD.coins.instanceMatrix.needsUpdate = true;
   if (WORLD.sky) WORLD.sky.position.set(camera.position.x, 0, camera.position.z);
   sun.position.set(px + 18, 40, pz + 26); sun.target.position.set(px, 0, pz); sun.target.updateMatrix(); sun.target.updateMatrixWorld();
 }
