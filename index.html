@@ -4333,7 +4333,7 @@ function hostConn(conn) {
     } else if (d.t === 'wpos') {                                                  // a friend's spot in town (name/team come from the host, not the sender)
       const hm = humans.find(q => q.key === conn.peer); if (!hm || !Array.isArray(d.p)) return;
       const p = d.p.slice(0, 11).map((v, i) => (i > 2 && i < 8) || i > 8 ? clamp(+v || 0, -1e4, 1e4) : v); p[0] = hm.key; p[1] = hm.name; p[2] = hm.team;
-      p[11] = Array.isArray(d.p[11]) ? d.p[11].slice(0, 9).map(v => clamp(+v | 0, 0, 0xffffff)) : 0;
+      p[11] = Array.isArray(d.p[11]) ? d.p[11].slice(0, 10).map(v => clamp(+v | 0, 0, 0xffffff)) : 0;
       if (typeof d.p[12] === 'string' && d.p[12].length < 6000) (WORLD.netDraw || (WORLD.netDraw = {}))[hm.key] = d.p[12];
       (WORLD.netPos || (WORLD.netPos = {}))[hm.key] = p;
     } else if (d.t === 'chat') {
@@ -5777,10 +5777,10 @@ const LOOK_OPTS = {
   shoes: [0xf4f4f4, 0x1d1f24, 0xd8302a, 0x3b6fb6, 0xffcf2e, 0x2fa84a],
   hatC: [0x1d1f24, 0xf4f4f4, 0xd8302a, 0x3b6fb6, 0x2fa84a, 0xffcf2e, 0x8a5bd6, 0xe8732a]
 };
-const LOOK_STYLES = { top: ['T-SHIRT', 'HOODIE', 'TANK TOP'], bot: ['JEANS', 'SHORTS'], hat: ['NONE', 'CAP', 'BEANIE', 'BUCKET HAT'] };
-const LOOK_DEF = { skin: 0xe0ac69, hair: 0x3b2414, top: 0, topC: 0x3b6fb6, bot: 0, botC: 0x2f4a72, shoes: 0xf4f4f4, hat: 0, hatC: 0x1d1f24 };
-const LOOK_FIELDS = ['skin', 'hair', 'top', 'topC', 'bot', 'botC', 'shoes', 'hat', 'hatC'];
-const LOOK_ROWS = [['skin', 'SKIN'], ['hair', 'HAIR'], ['top', 'TOP'], ['topC', 'TOP COLOUR'], ['bot', 'BOTTOMS'], ['botC', 'BOTTOMS COLOUR'], ['shoes', 'SHOES'], ['hat', 'HAT'], ['hatC', 'HAT COLOUR']];
+const LOOK_STYLES = { top: ['T-SHIRT', 'HOODIE', 'TANK TOP', 'NONE'], bot: ['JEANS', 'SHORTS', 'NONE'], feet: ['SHOES', 'BAREFOOT'], hat: ['NONE', 'CAP', 'BEANIE', 'BUCKET HAT'] };
+const LOOK_DEF = { skin: 0xe0ac69, hair: 0x3b2414, top: 0, topC: 0x3b6fb6, bot: 0, botC: 0x2f4a72, shoes: 0xf4f4f4, hat: 0, hatC: 0x1d1f24, feet: 0 };
+const LOOK_FIELDS = ['skin', 'hair', 'top', 'topC', 'bot', 'botC', 'shoes', 'hat', 'hatC', 'feet'];
+const LOOK_ROWS = [['skin', 'SKIN'], ['hair', 'HAIR'], ['top', 'TOP'], ['topC', 'TOP COLOUR'], ['bot', 'BOTTOMS'], ['botC', 'BOTTOMS COLOUR'], ['feet', 'FEET'], ['shoes', 'SHOE COLOUR'], ['hat', 'HAT'], ['hatC', 'HAT COLOUR']];
 function loadLook() { try { const s = JSON.parse(localStorage.getItem(LOOK_KEY)); if (s && typeof s === 'object') return arrLook(lookArr(Object.assign({}, LOOK_DEF, s))); } catch (e) {} return null; }
 function myLook() { return WORLD.look || (WORLD.look = loadLook() || Object.assign({}, LOOK_DEF)); }
 function lookArr(L) { return LOOK_FIELDS.map(f => L[f] | 0); }
@@ -5798,8 +5798,9 @@ function wearLook(p, L) {
     p.spine.add(p._worn.ex); p.head.add(p._worn.hat);
   }
   const W = p._worn, dk = darken, white = 0xf4f4f4;
-  const col = { top: L.topC, sleeve: L.top === 2 ? L.skin : L.topC, collar: L.top === 2 ? L.topC : dk(L.topC), forearm: L.top === 1 ? L.topC : L.skin, hand: L.skin,
-    waist: L.bot === 0 ? 0x3a2a1e : dk(L.botC), thigh: L.botC, shin: L.bot === 0 ? L.botC : L.skin, sock: L.bot === 0 ? L.botC : white, shoe: L.shoes, skin: L.skin, hair: L.hair, nose: dk(L.skin) };
+  const noTop = L.top === 3, noBot = L.bot === 2, bare = L.feet === 1;
+  const col = { top: noTop ? L.skin : L.topC, sleeve: L.top >= 2 ? L.skin : L.topC, collar: noTop ? L.skin : L.top === 2 ? L.topC : dk(L.topC), forearm: L.top === 1 ? L.topC : L.skin, hand: L.skin,
+    waist: noBot ? L.skin : L.bot === 0 ? 0x3a2a1e : dk(L.botC), thigh: noBot ? L.skin : L.botC, shin: L.bot === 0 ? L.botC : L.skin, sock: L.bot === 0 ? L.botC : noBot || bare ? L.skin : white, shoe: bare ? L.skin : L.shoes, skin: L.skin, hair: L.hair, nose: dk(L.skin) };
   for (const [m, role] of W.parts) m.material = M(col[role]);
   p.numMesh.visible = false; p.nameMesh.visible = false;
   for (const g of [W.ex, W.hat]) while (g.children.length) { const m = g.children.pop(); m.geometry.dispose(); }
@@ -5920,7 +5921,7 @@ function dgDrawInit(el) {                          // the pixel drawing pad
   const hx = v => '#' + v.toString(16).padStart(6, '0');
   const paint = () => {
     for (let y = 0; y < P2.h; y++) for (let x = 0; x < P2.w; x++) {                    // what's underneath: skin / shirt / trousers (or legs in shorts)
-      const base = id === 'head' ? L.skin : id === 'shirt' ? L.topC : (y >= 10 && L.bot === 1 ? L.skin : L.botC);
+      const base = id === 'head' ? L.skin : id === 'shirt' ? (L.top === 3 ? L.skin : L.topC) : (L.bot === 2 || (y >= 10 && L.bot === 1) ? L.skin : L.botC);
       g.fillStyle = hx(base); g.fillRect(x * cell, y * cell, cell, cell);
     }
     if (id === 'head' && !D.noFace) {                                                   // faint guide: where your eyes, nose and mouth are
@@ -6016,7 +6017,7 @@ $('designer').addEventListener('click', e => {
   const t = e.target.closest('[data-f], button'); if (!t || !WORLD.designing || e.target.closest('.wheel') || e.target.closest('.drawer')) return;
   const L = myLook();
   if (t.dataset.f) { L[t.dataset.f] = +t.dataset.v; SFX.tap(0.4); }
-  else if (t.id === 'dgRand') { for (const f of LOOK_FIELDS) L[f] = LOOK_STYLES[f] ? Math.floor(Math.random() * LOOK_STYLES[f].length) : pick(LOOK_OPTS[f]); if (Math.random() < 0.4) L.hat = 0; SFX.tap(0.6); }
+  else if (t.id === 'dgRand') { for (const f of LOOK_FIELDS) L[f] = LOOK_STYLES[f] ? Math.floor(Math.random() * LOOK_STYLES[f].length) : pick(LOOK_OPTS[f]); L.top = Math.floor(Math.random() * 3); L.bot = Math.floor(Math.random() * 2); L.feet = 0; if (Math.random() < 0.4) L.hat = 0; SFX.tap(0.6); }
   else if (t.id === 'dgSpin') { try { localStorage.setItem('blockball_dgspin', dgSpin() ? '0' : '1'); } catch (e2) {} SFX.tap(0.4); drawDesigner(); return; }
   else if (t.id === 'dgFront') { P.R7.yaw = WORLD.designing.yaw0; try { localStorage.setItem('blockball_dgspin', '0'); } catch (e2) {} SFX.tap(0.4); drawDesigner(); return; }
   else if (t.id === 'dgDone') { closeDesigner(true); return; }
