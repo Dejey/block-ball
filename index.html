@@ -238,6 +238,25 @@
   #designer .dtools .lbl { margin: 2px 0 0; }
   #designer #dgName { width: 100%; box-sizing: border-box; font-size: 16px; padding: 7px 10px; background: #0b0f16; color: #fff; border: 2px solid #3a4354; font-weight: 900; letter-spacing: 2px; text-transform: uppercase; }
   #designer #dgName:focus { border-color: #ffcf2e; outline: none; }
+  #talkBox { position: fixed; left: 50%; bottom: 14px; transform: translateX(-50%); z-index: 40; width: min(680px, 94vw); background: #0d1117f4; border: 3px solid #ffcf2e; box-shadow: 0 6px 0 #0008; padding: 12px 14px; color: #fff; }
+  #talkBox.hidden { display: none; }
+  #talkBox .tkH { display: flex; align-items: center; gap: 10px; margin-bottom: 6px; }
+  #talkBox .tkN { font-family: 'Press Start 2P', monospace; font-size: 13px; color: #ffcf2e; }
+  #talkBox .tkP { font-size: 10px; font-weight: 900; letter-spacing: 2px; color: #fff9; }
+  #talkBox .tkF { margin-left: auto; display: flex; gap: 3px; align-items: center; font-size: 9px; font-weight: 900; letter-spacing: 1px; color: #fff9; }
+  #talkBox .tkF i { width: 12px; height: 10px; background: #2a3240; display: inline-block; }
+  #talkBox .tkF i.on { background: #ff5a8a; }
+  #talkBox .tkL { font-size: 11px; color: #fff8; min-height: 14px; margin-bottom: 4px; font-weight: 900; letter-spacing: 1px; }
+  #talkBox .tkT { font-size: 17px; font-weight: 900; letter-spacing: 1px; min-height: 44px; line-height: 1.35; cursor: pointer; }
+  #talkBox .tkO { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin-top: 8px; }
+  #talkBox .tkO button { text-align: left; background: #232a36; color: #fff; border: 2px solid #3a4354; padding: 7px 9px; font-weight: 900; font-size: 12px; letter-spacing: 1px; cursor: pointer; }
+  #talkBox .tkO button:hover { border-color: #ffcf2e; }
+  #talkBox .tkO button b { color: #ffcf2e; margin-right: 6px; }
+  #talkBox .tkI { display: flex; gap: 6px; margin-top: 8px; }
+  #talkBox .tkI input { flex: 1; min-width: 0; background: #0b0f16; color: #fff; border: 2px solid #3a4354; padding: 8px 10px; font-weight: 900; font-size: 14px; letter-spacing: 1px; }
+  #talkBox .tkI input:focus { border-color: #ffcf2e; outline: none; }
+  #talkBox .tkI button { background: #2fa84a; color: #fff; border: 0; padding: 0 14px; font-family: 'Press Start 2P', monospace; font-size: 10px; cursor: pointer; }
+  @media (max-height: 520px) { #talkBox { padding: 8px 10px; bottom: 6px; } #talkBox .tkT { font-size: 14px; min-height: 36px; } #talkBox .tkO button { padding: 5px 7px; font-size: 11px; } }
   #worldHud .say { position: fixed; z-index: 7; transform: translate(-50%, -100%); background: #fff; color: #12151c; font-weight: 900; font-size: 13px; letter-spacing: 1px; padding: 5px 10px; border-radius: 10px; white-space: nowrap; box-shadow: 0 3px 0 #0005; pointer-events: none; }
   #worldHud .say::after { content: ''; position: absolute; left: 50%; bottom: -7px; margin-left: -6px; border: 6px solid transparent; border-top-color: #fff; border-bottom: 0; }
   #designer .st { background: #232a36; color: #fff; border: 2px solid #3a4354; padding: 6px 9px; font-weight: 900; font-size: 11px; letter-spacing: 1px; cursor: pointer; }
@@ -421,7 +440,7 @@
 <button id="voiceBtn" class="btn" title="Voice chat: turn your microphone on/off (V)"><i data-px="mic"></i> <span id="voiceLbl">VOICE OFF</span></button>
 <div id="voiceList"></div>
 <button id="chatBtn" class="btn" title="Chat"><i data-px="chat"></i></button>
-<div id="designer" class="hidden"></div><input type="file" id="dgFile" accept=".json,application/json" style="display:none"><div id="worldHud" class="hidden"><div id="whTop"></div><button id="whOutfit">OUTFIT (O)</button><div id="whObj"></div><canvas id="whMap" width="180" height="180"></canvas><div id="whPrompt"></div><div id="whHelp"></div></div>
+<div id="designer" class="hidden"></div><div id="talkBox" class="hidden"></div><input type="file" id="dgFile" accept=".json,application/json" style="display:none"><div id="worldHud" class="hidden"><div id="whTop"></div><button id="whOutfit">OUTFIT (O)</button><div id="whObj"></div><canvas id="whMap" width="180" height="180"></canvas><div id="whPrompt"></div><div id="whHelp"></div></div>
 <div id="reelTag"><span class="rdot"></span><span id="reelTxt">HIGHLIGHTS</span></div>
 <div id="replayTag" class="hidden"><span class="rdot"></span>REPLAY<small>tap or press any key to skip</small></div>
 <div id="skillsUI" class="overlay hidden">
@@ -2538,6 +2557,14 @@ function updateShootoutHUD() {
 const K = {}, prev = {};
 addEventListener('keydown', e => {
   if (e.target && e.target.id === 'chatIn') { if (e.code === 'Enter' || e.code === 'NumpadEnter') { e.preventDefault(); chatSend(); } else if (e.code === 'Escape') { e.preventDefault(); chatOpen(false); } return; }
+  if (state === 'world' && WORLD.talk) {
+    if (e.target && e.target.id === 'talkIn') { if (e.code === 'Enter' || e.code === 'NumpadEnter') { e.preventDefault(); talkSend(); } else if (e.code === 'Escape') { e.preventDefault(); endTalk(); } return; }
+    const n = e.code.match(/^(Digit|Numpad)([1-9])$/); if (n) { const opts = WORLD.talk.menu === 'where' ? TALK_PLACES : TALK_MAIN, q = opts[+n[2] - 1]; if (q) talkChoose(q[0]); return; }
+    if (e.code === 'Escape') { e.preventDefault(); endTalk(); return; }
+    if (e.code === 'Enter' || e.code === 'KeyT') { e.preventDefault(); const i2 = $('talkIn'); if (i2) i2.focus(); return; }
+    if (e.code === 'Space') { e.preventDefault(); WORLD.talk.shown = WORLD.talk.full.length; }
+    return;
+  }
   if (state === 'world' && WORLD.designing) { if (e.code === 'Escape' || e.code === 'Enter' || e.code === 'NumpadEnter') { e.preventDefault(); closeDesigner(true); } return; }
   if (state === 'world' && e.code === 'KeyO' && !e.repeat && !paused && !chat.open) { openDesigner(false); return; }
   if (state === 'world' && e.code === 'KeyV' && !e.repeat && !paused) { worldLock(!worldMouse()); return; }   // V = free / lock the mouse in the open world
@@ -2608,10 +2635,10 @@ if (TOUCH) {
   const joy = $('joy'), knob = $('joyKnob'), RAD = 55;
   const onTouch = e => {
     if (state === 'menu' || paused || !$('end').classList.contains('hidden')) return;
-    if (state === 'world' && WORLD.designing) return;                                   // the character designer works like a normal page (taps, scrolling, typing)
+    if (state === 'world' && (WORLD.designing || WORLD.talk)) return;                   // the character designer / a chat work like a normal page (taps, scrolling, typing)
     for (const t of e.changedTouches) {
       if (e.type === 'touchstart') {
-        if (t.target.closest && t.target.closest('button, #chatBox, #voiceList, #designer')) continue;    // buttons (and the chat box) handle themselves
+        if (t.target.closest && t.target.closest('button, #chatBox, #voiceList, #designer, #talkBox')) continue;    // buttons (and the chat box) handle themselves
         if (T.id == null && t.clientX < innerWidth * 0.55) { T.id = t.identifier; T.ox = t.clientX; T.oy = t.clientY; joy.style.left = T.ox + 'px'; joy.style.top = T.oy + 'px'; joy.style.display = 'block'; $('joyHint').style.display = 'none'; }
       } else if (t.identifier === T.id) {
         if (e.type === 'touchmove') {
@@ -2623,7 +2650,7 @@ if (TOUCH) {
         } else { T.id = null; T.mx = T.mz = 0; T.joySprint = false; knob.style.transform = ''; joy.style.display = 'none'; }
       }
     }
-    if (e.cancelable && !(e.target.closest && e.target.closest('.overlay, #autoPlay, #trainUI, #chatBox, #chatBtn, #voiceBtn, #voiceList, #designer, #whOutfit'))) e.preventDefault();
+    if (e.cancelable && !(e.target.closest && e.target.closest('.overlay, #autoPlay, #trainUI, #chatBox, #chatBtn, #voiceBtn, #voiceList, #designer, #whOutfit, #talkBox'))) e.preventDefault();
   };
   for (const ev of ['touchstart', 'touchmove', 'touchend', 'touchcancel']) addEventListener(ev, onTouch, { passive: false });
   const bind = (id, down, up) => {
@@ -2695,7 +2722,7 @@ function updateFCHud() {
 let tbLabels = '';
 function updateTouchUI() {
   if (!TOUCH) return;
-  const playing = !['menu'].includes(state) && $('end').classList.contains('hidden') && !(state === 'world' && WORLD.designing);
+  const playing = !['menu'].includes(state) && $('end').classList.contains('hidden') && !(state === 'world' && (WORLD.designing || WORLD.talk));
   $('touchUI').classList.toggle('hidden', !playing);
   if (!playing) return;
   const has = owner === user, keeper = user.role === 'gk' && (held === user || (sp && sp.taker === user && state === 'setpiece'));
@@ -4481,7 +4508,14 @@ function kickHuman(key) {                // party leader removes someone (and th
 setInterval(() => {                       // friends who closed their tab without saying bye
   if (NET.role !== 'host') return;
   const now = performance.now();
-  for (const hm of humans.slice()) if (hm !== LOCAL && hm.pings && now - hm.seen > 9000) dropHuman(hm);
+  // only call someone gone if their connection really closed, or they've been completely silent for 45 s —
+  // phones and background tabs pause the game for a while (switching apps, a notification), that's not leaving
+  for (const hm of humans.slice()) {
+    if (hm === LOCAL || !hm.pings) continue;
+    const c = NET.conns.get(hm.key), open = !!(c && c.open);
+    if (!open && now - hm.seen > 6000) dropHuman(hm);
+    else if (now - hm.seen > 45000) { toast(hm.name + ' LOST CONNECTION', 1.8); dropHuman(hm, true); chatSys(hm.name + ' lost connection'); }
+  }
 }, 2000);
 function broadcast(m) { for (const c of NET.conns.values()) if (c.open) { try { c.send(m); } catch (e) {} } }
 NET.cR = NET.cR || ''; NET.cB = NET.cB || '';
@@ -5546,7 +5580,7 @@ function buildWorld() {
     const bx = ((i * 4) % 9) - 4, bz = ((i * 7 + Math.floor(i / 9) * 2) % 9) - 4, cx = WX + bx * BLK, cz = WZ + bz * BLK, e = S / 2 - 1.0;
     const pts = [[cx - e, cz - e], [cx + e, cz - e], [cx + e, cz + e], [cx - e, cz + e]];
     const p = stadium.person(shirts[i % 8], [0x3a4150, 0x2f4a72, 0x5b6b80, 0x2d3340][i % 4], 'stand', G, pts[0][0], pts[0][1], 0, 70 + i); p.g.userData.dyn = true;
-    WORLD.npcs.push({ p, pts, k: i % 4, u: Math.random(), sp: 1.05 + Math.random() * 0.5, dir: i % 2 ? 1 : -1, ph: Math.random() * 6, yaw: null, stop: 0, idle: 0, wave: 0, waved: 0, seed: i * 1.7, dog: i === 3 || i === 12 ? makeDog(i === 3 ? 0x8a5a32 : 0xf4f4f4) : null });
+    WORLD.npcs.push({ p, pts, k: i % 4, u: Math.random(), sp: 1.05 + Math.random() * 0.5, dir: i % 2 ? 1 : -1, ph: Math.random() * 6, yaw: null, stop: 0, idle: 0, wave: 0, waved: 0, seed: i * 1.7, name: NPC_NAMES[i % NPC_NAMES.length], pers: NPC_PERS[i % NPC_PERS.length], friend: 0, met: 0, dog: i === 3 || i === 12 ? makeDog(i === 3 ? 0x8a5a32 : 0xf4f4f4) : null });
   }
   // people in the square doing everyday things: chatting, ice cream, a photo of the statue, phones, reading on a bench, sitting on the fountain
   const prop = (par, w, hh, d, col, x, y, z) => { const m = new THREE.Mesh(new THREE.BoxGeometry(w, hh, d), M(col)); m.position.set(x, y, z); par.add(m); return m; };
@@ -5554,7 +5588,7 @@ function buildWorld() {
   const idler = (kind, ox, oz, yaw, shirt, k, pose, y) => {
     const x = WX + ox, z = WZ + oz, p = stadium.person(shirt, [0x2f4a72, 0x3a4150, 0x5b6b80][k % 3], pose || 'stand', G, x, z, yaw, k); p.g.userData.dyn = true; if (y) p.g.position.y = y;
     if (!pose || pose === 'stand') worldRound(x, z, 0.4, 1.9);
-    const I = { p, kind, ph: Math.random() * 6, k }; WORLD.idlers.push(I); return I;
+    const I = { p, kind, ph: Math.random() * 6, k, name: NPC_NAMES[(30 + WORLD.idlers.length * 3) % NPC_NAMES.length], pers: NPC_PERS[(WORLD.idlers.length + 2) % NPC_PERS.length], friend: 0, met: 0 }; WORLD.idlers.push(I); return I;
   };
   idler('chat', -8, 6, face(-8, 6, -6.8, 6.9), 0xe8732a, 81); idler('chat', -6.8, 6.9, face(-6.8, 6.9, -8, 6), 0x8fd3ff, 82).ph = 3.1;
   { const I = idler('icecream', 3, 11, 2.2, 0xf28cb6, 83), a = I.p.arms[1]; prop(a, 0.11, 0.24, 0.11, 0xd9a05b, 0.06, -0.78, 0); prop(a, 0.17, 0.15, 0.17, 0xff9ec8, 0.06, -0.95, 0); }
@@ -5660,10 +5694,10 @@ document.addEventListener('mousemove', e => {
   WORLD.camPitch = clamp((WORLD.camPitch == null ? 0.38 : WORLD.camPitch) + (e.movementY || 0) * 0.0025, -0.12, 1.05);
   WORLD.mouseT = performance.now();
 });
-renderer.domElement.addEventListener('mousedown', () => { if (state === 'world' && !paused && !WORLD.designing) worldLock(true); });
+renderer.domElement.addEventListener('mousedown', () => { if (state === 'world' && !paused && !WORLD.designing && !WORLD.talk) worldLock(true); });
 document.addEventListener('pointerlockchange', () => {
   if (state !== 'world') return;
-  if (WORLD.designing && document.pointerLockElement) { try { document.exitPointerLock(); } catch (e) {} return; }   // keep the cursor while you're designing your character
+  if ((WORLD.designing || WORLD.talk) && document.pointerLockElement) { try { document.exitPointerLock(); } catch (e) {} return; }   // keep the cursor while you're designing your character
   const free = !worldMouse() && !TOUCH && !paused && !WORLD.designing;
   if (free) toast('MOUSE FREE — PRESS V OR CLICK TO LOOK AROUND AGAIN', 2);
 });
@@ -5706,11 +5740,13 @@ function worldApplyList(list) {
     const name = String(e[1] || 'FRIEND').slice(0, 12); if (R2.tag.textContent !== name) R2.tag.textContent = name;
     R2.tag.style.borderLeft = '3px solid ' + (e[2] === 'B' ? '#55a8ff' : '#ff5a4c');
   }
+  const keys = new Set(list.filter(Array.isArray).map(e => e[0]));          // the host's list is who's really here: anyone missing from it has left
+  for (const k of [...WREMOTE.keys()]) if (!keys.has(k)) worldDropRemote(k);
 }
 function worldRemoteUpdate(dt) {
   const now = performance.now();
   for (const [key, R2] of WREMOTE) {
-    if (now - (R2.seen || 0) > 4000) { worldDropRemote(key); continue; }   // they left
+    if (now - (R2.seen || 0) > 30000) { worldDropRemote(key); continue; }  // no news at all for 30 s (a short pause just freezes them in place)
     const rig = R2.rig, k = Math.min(1, dt * 10);
     rig.x += (R2.tx + R2.vx * 0.1 - rig.x) * k; rig.z += (R2.tz + R2.vz * 0.1 - rig.z) * k;
     rig.vx = R2.vx; rig.vz = R2.vz; rig.yaw += wrapA(R2.tyaw - rig.yaw) * k;
@@ -6168,6 +6204,7 @@ function enterWorld() {
 function leaveWorld() {
   if (!WORLD.built || !WORLD.group.visible) return;
   if (WORLD.designing) closeDesigner(true);
+  if (WORLD.talk) endTalk();
   for (const s of WORLD.says || []) s.el.remove(); WORLD.says = [];
   worldLock(false);
   for (const key of [...WREMOTE.keys()]) worldDropRemote(key);
@@ -6215,6 +6252,7 @@ function worldPushDyn(o, r) {                // you vs cars, townspeople, kids a
 }
 function worldStep(dt) {
   stateT += dt;
+  if (WORLD.talk) { talkStep(dt); worldCars(dt, { mx: 0, mz: 0, sprint: false }); worldPhys(dt, P.R7); worldNpcs(dt); worldMap(P.R7); worldNet(dt); return; }
   if (WORLD.designing) {                        // in the wardrobe: stand still and turn slowly so you can see the outfit
     const me = P.R7, D = WORLD.designing; me.vx = me.vz = 0; if (dgSpin()) me.yaw += dt * 0.55;
     const c = Math.cos(D.yaw0), s = Math.sin(D.yaw0), wide = innerWidth > innerHeight;
@@ -6266,15 +6304,17 @@ function worldStep(dt) {
   worldNpcs(dt);
   worldJobs(dt, me, inp.skillDown);
   worldMap(me);
+  worldWpTick(me);
   worldNet(dt);
   // nearby places you can use
   let near = null, nd = 1e9; for (const s of WORLD.spots) { const d = hyp(me.x - s.x, me.z - s.z); if (d < s.r && d < nd) { nd = d; near = s; } }
   if (!near && !WORLD.mission) for (const j of WORLD.jobs) { const d = hyp(me.x - j.x, me.z - j.z); if (d < 2.4 && d < nd) { nd = d; near = { label: j.label, act: () => startJob(j.id), job: true }; } }
+  if (!near && !WORLD.mission) { const tg = talkTargetNear(me); if (tg) near = { label: 'E: TALK TO ' + tg.o.name, act: () => startTalk(tg), talk: true }; }
   if (!near) { const car = WORLD.cars.find(c => !c.traffic && hyp(c.x - me.x, c.z - me.z) < 3); if (car) near = { label: 'F: GET IN THE CAR', act: null, car: true }; }
   const lbl = near ? near.label : '';
   if (lbl !== WORLD.nearLbl) { WORLD.nearLbl = lbl; const el = $('whPrompt'); el.textContent = near ? (TOUCH ? lbl.replace(/^[EF]:/, 'TAP SKILL:') : lbl) : ''; el.classList.toggle('show', !!near); }
   WORLD.near = near;
-  if (near && near.act && inp.skillDown) { if (NET.role && !near.job && !near.door && !near.inside) { toast('PLAY THAT IN SOLO OPEN WORLD — HERE YOU CAN EXPLORE, DRIVE AND DO JOBS TOGETHER', 2.4); } else { near.act(); return; } }
+  if (near && near.act && inp.skillDown) { if (NET.role && !near.job && !near.door && !near.inside && !near.talk) { toast('PLAY THAT IN SOLO OPEN WORLD — HERE YOU CAN EXPLORE, DRIVE AND DO JOBS TOGETHER', 2.4); } else { near.act(); return; } }
   loadClub(); const top2 = 'BLOCK TOWN · ' + club.coins.toLocaleString() + ' COINS'; if ($('whTop').textContent !== top2) $('whTop').textContent = top2;
   sun.position.set(me.x + 18, 40, me.z + 26); sun.target.position.set(me.x, 0, me.z); sun.target.updateMatrix(); sun.target.updateMatrixWorld();
 }
@@ -6299,6 +6339,167 @@ function worldPhys(dt, me) {               // ball flight + coins (on foot and i
   if (WORLD.coins) WORLD.coins.instanceMatrix.needsUpdate = true;
   if (WORLD.sky) WORLD.sky.position.set(camera.position.x, 0, camera.position.z);
   sun.position.set(px + 18, 40, pz + 26); sun.target.position.set(px, 0, pz); sun.target.updateMatrix(); sun.target.updateMatrixWorld();
+}
+// ---- talking to townspeople: pick things to say or type your own, they answer in character
+const NPC_NAMES = ['MAYA', 'LEO', 'PRIYA', 'SAM', 'OMAR', 'ZOE', 'KENJI', 'LUCA', 'AMARA', 'FINN', 'NINA', 'JAY', 'ROSA', 'THEO', 'IVY', 'MALIK', 'ELLA', 'RAFA', 'SOFIA', 'BEN', 'ARJUN', 'LILY', 'DEV', 'MIA', 'HUGO', 'ZARA', 'ODIN', 'CLEO', 'MARCO', 'TESS', 'YUKI', 'ALBA', 'NOAH', 'JADE', 'OTTO', 'RUBY', 'SAGE', 'MILO'];
+const NPC_PERS = ['cheery', 'footy', 'grumpy', 'joker', 'shy'];
+const PERS_LABEL = { cheery: 'ALWAYS SMILING', footy: 'FOOTBALL MAD', grumpy: 'A BIT GRUMPY', joker: 'THINKS THEY ARE FUNNY', shy: 'QUITE SHY' };
+const COLOR_NAMES = [[0xf4f4f4, 'WHITE'], [0x1d1f24, 'BLACK'], [0x3b6fb6, 'BLUE'], [0xd8302a, 'RED'], [0x2fa84a, 'GREEN'], [0xffcf2e, 'YELLOW'], [0x8a5bd6, 'PURPLE'], [0xe8732a, 'ORANGE'], [0x8fd3ff, 'SKY BLUE'], [0xf28cb6, 'PINK'], [0x6b7280, 'GREY'], [0x7a4a2a, 'BROWN'], [0x2f4a72, 'DENIM'], [0xc9b48a, 'BEIGE'], [0x7a1f2b, 'MAROON'], [0x3d5a3a, 'OLIVE']];
+function colorName(c) { let best = 'COLOURFUL', bd = 1e9; for (const [q, n] of COLOR_NAMES) { const d = Math.abs((q >> 16) - (c >> 16)) + Math.abs((q >> 8 & 255) - (c >> 8 & 255)) + Math.abs((q & 255) - (c & 255)); if (d < bd) { bd = d; best = n; } } return best; }
+const TALK_MAIN = [['how', "HOW'S IT GOING?"], ['where', 'WHERE CAN I FIND...'], ['tell', 'TELL ME SOMETHING'], ['outfit', 'WHAT DO YOU THINK OF MY OUTFIT?'], ['friend', 'WANT TO BE FRIENDS?'], ['bye', 'BYE!']];
+const TALK_PLACES = [['cafe', 'THE CAFÉ'], ['shops', 'THE SKILL + CARD SHOPS'], ['court', 'A STREET COURT'], ['stadium', 'THE STADIUM'], ['training', 'THE TRAINING GROUND'], ['post', 'THE POST OFFICE'], ['pond', 'THE DUCK POND'], ['sports', 'THE SPORTS SHOP'], ['back', 'NEVER MIND']];
+function placeSpot(id, me) {                      // where something is (nearest one), for directions
+  const near = list => list.reduce((b, s) => !b || hyp(s.x - me.x, s.z - me.z) < hyp(b.x - me.x, b.z - me.z) ? s : b, null);
+  const doorOf = ri => near((WORLD.doors || []).map((d, i) => ({ x: d[0], z: d[1], ri: d[2] != null ? d[2] : i % 3 })).filter(d => d.ri === ri));
+  const spot = word => near(WORLD.spots.filter(s => s.label.includes(word) && !s.inside));
+  if (id === 'cafe') return doorOf(2); if (id === 'sports') return doorOf(1);
+  if (id === 'shops') return spot('SKILL SHOP') || spot('CARD SHOP'); if (id === 'court') return spot('1V1');
+  if (id === 'stadium') return spot('STADIUM'); if (id === 'training') return spot('TRAINING');
+  if (id === 'post') { const j = WORLD.jobs.find(q => q.id === 'delivery'); return j ? { x: j.x, z: j.z } : null; }
+  if (id === 'pond') { const b = near(WORLD.blocks.filter(q => q.kind === 'pond').map(q => ({ x: q.cx, z: q.cz + 9 }))); return b; }
+  return null;
+}
+function setWaypoint(x, z, label) {
+  WORLD.wp = { x, z, label };
+  if (!WORLD.wpMesh) { const m = new THREE.Mesh(new THREE.CylinderGeometry(0.7, 0.7, 40, 14, 1, true), new THREE.MeshBasicMaterial({ color: 0x8fd3ff, transparent: true, opacity: 0.35, depthWrite: false, side: THREE.DoubleSide })); m.userData.dyn = true; WORLD.group.add(m); WORLD.wpMesh = m; }
+  WORLD.wpMesh.position.set(x, 20, z); WORLD.wpMesh.visible = true;
+}
+function worldWpTick(me) {
+  if (!WORLD.wp) return; WORLD.wpMesh.material.opacity = 0.25 + 0.12 * Math.sin(performance.now() / 250);
+  if (hyp(me.x - WORLD.wp.x, me.z - WORLD.wp.z) < 5) { toast('YOU FOUND ' + WORLD.wp.label, 1.6); SFX.tap(0.7); WORLD.wp = null; WORLD.wpMesh.visible = false; }
+}
+function talkTargetNear(me) {                     // the closest townsperson you could talk to
+  let best = null, bd = 2.4;
+  for (const n of WORLD.npcs) { const g = n.p.g.position, d = hyp(g.x - me.x, g.z - me.z); if (d < bd) { bd = d; best = { kind: 'walker', o: n }; } }
+  for (const I of WORLD.idlers) { const g = I.p.g.position, d = hyp(g.x - me.x, g.z - me.z); if (d < bd) { bd = d; best = { kind: 'idler', o: I }; } }
+  return best;
+}
+function lineFor(o, what) {                       // something this person would say, in their own way
+  const nm = charName(), P2 = o.pers;
+  const L = {
+    greet: { cheery: ['HIYA ' + nm + '! LOVELY DAY!', 'OH HELLO ' + nm + '! WHAT CAN I DO FOR YOU?'], footy: ['ALRIGHT ' + nm + '! YOU PLAYING TODAY?', nm + '! DID YOU SEE THAT GOAL LAST NIGHT?'], grumpy: ['WHAT IS IT, ' + nm + '?', 'OH. IT\'S YOU. HELLO ' + nm + '.'], joker: ['KNOCK KNOCK, ' + nm + '! ...OK YOU STARTED IT.', 'HEY ' + nm + '! WANNA HEAR A JOKE? LATER. HI!'], shy: ['OH! UM... HI ' + nm + '.', '...HELLO ' + nm + '.'] },
+    again: { cheery: ['YAY, ' + nm + ' AGAIN!'], footy: ['BACK FOR MORE FOOTY TALK, ' + nm + '?'], grumpy: ['YOU AGAIN, ' + nm + '?'], joker: ['WE HAVE TO STOP MEETING LIKE THIS, ' + nm + '!'], shy: ['OH... HI AGAIN ' + nm + '.'] },
+    how: { cheery: ['BRILLIANT, THANKS FOR ASKING!', 'SUPER! THE SUN IS OUT AND THE DUCKS ARE HAPPY!'], footy: ['GREAT! JUST PRACTISED MY STEPOVERS FOR AN HOUR.', 'BUSY! WATCHING EVERY MATCH ON THE BIG SCREEN.'], grumpy: ['MY BUS WAS LATE AND MY TOAST WAS COLD.', 'COULD BE WORSE. COULD BE RAINING.'], joker: ['I\'M ON A SEAFOOD DIET. I SEE FOOD AND I EAT IT!', 'TERRIBLE. I TOLD A CHEMISTRY JOKE AND GOT NO REACTION.'], shy: ['FINE, THANKS. YOU?', 'OK... I THINK.'] },
+    bye: { cheery: ['BYE ' + nm + '! HAVE A GREAT DAY!'], footy: ['LATER ' + nm + '! SCORE ONE FOR ME!'], grumpy: ['FINALLY. BYE.'], joker: ['BYE! DON\'T DO ANYTHING I WOULDN\'T DO!'], shy: ['BYE... NICE TALKING.'] },
+    huh: { cheery: ['HA, I DON\'T QUITE GET IT, BUT I LIKE YOUR ENERGY!'], footy: ['WHATEVER YOU SAY. ANYWAY, FOOTBALL!'], grumpy: ['I HAVE NO IDEA WHAT YOU MEAN.'], joker: ['THAT\'S WHAT SHE SAID. WAIT, WHAT DID YOU SAY?'], shy: ['UM... SORRY, I DON\'T UNDERSTAND.'] },
+  };
+  const set = L[what]; return set ? pick(set[P2] || set.cheery) : '...';
+}
+const TALK_FACTS = ['THEY SAY ZION AT THE GREEN COURT HAS NEVER LOST A 1V1.', 'THE DUCKS IN THE POND HAVE NAMES. THE BROWN ONE IS CALLED GERALD.', 'IF YOU DRINK A HOT CHOCOLATE AT THE CAFÉ YOU RUN FASTER. SCIENCE!', 'THE GIANT BALL IN THE SQUARE WAS BUILT FOR THE TOWN\'S FIRST CUP WIN.', 'THE POST OFFICE PAYS COINS IF YOU DELIVER PARCELS QUICKLY.', 'THE STADIUM GATE TAKES YOU TO THE WORLD TOUR. BIG CROWDS!', 'SOMEBODY SAW A CAR DRIVE INTO THE FOUNTAIN ONCE. NOBODY WAS HURT.', 'THE SKILL SHOP SELLS MOVES. I BOUGHT THE RAINBOW FLICK. STILL CAN\'T DO IT.', 'RIO AT THE BLUE COURT IS THE FRIENDLIEST BALLER IN TOWN.', 'SOME PEOPLE DRAW THEIR OWN FACES. WEIRD... BUT COOL.'];
+const TALK_JOKES = ['WHY DID THE FOOTBALL QUIT? IT WAS TIRED OF BEING KICKED AROUND!', 'WHAT DO YOU CALL A DINOSAUR THAT SCORES? A DINO-SCORE!', 'WHY ARE STADIUMS SO COOL? THEY\'RE FULL OF FANS!', 'WHAT DID THE DUCK SAY AFTER SHOPPING? PUT IT ON MY BILL!', 'WHY DID THE GOALIE GET A JOB AT THE BANK? HE WAS GREAT AT SAVING!'];
+function outfitOpinion(o) {
+  const L = myLook(), D = myDraw(), bits = [];
+  if (D.noFace) bits.push("UM... WHERE'S YOUR FACE?");
+  if (L.top === 3) bits.push("NO SHIRT?! AREN'T YOU COLD?"); else bits.push('NICE ' + colorName(L.topC) + ' ' + ['T-SHIRT', 'HOODIE', 'TANK TOP'][L.top] + '.');
+  if (L.hairS === 1) bits.push('THE BALD LOOK SUITS YOU.'); else if (L.hat === 0) bits.push('LOVE THE ' + colorName(L.hair) + ' HAIR.');
+  if (L.hat) bits.push('COOL ' + ['', 'CAP', 'BEANIE', 'BUCKET HAT'][L.hat] + '!');
+  if (L.feet === 1) bits.push('BAREFOOT? BRAVE.');
+  if (D.shirt && D.shirt.some(c => c >= 0)) bits.push('DID YOU DRAW ON YOUR SHIRT? GREAT ART!');
+  const top = bits.slice(0, 3).join(' ');
+  return o.pers === 'grumpy' ? 'HMPH. ' + top + ' I SUPPOSE.' : o.pers === 'shy' ? 'I... ' + top.toLowerCase().toUpperCase() : o.pers === 'joker' ? top + ' DID YOU GET DRESSED IN THE DARK? JOKING!' : top;
+}
+function startTalk(tg) {
+  const o = tg.o; if (WORLD.talk) return;
+  WORLD.talk = { tg, o, full: '', shown: 0, hist: [], menu: 'main', endAt: 0 };
+  o.talking = true; if (tg.kind === 'walker') o.stop = 1e9; else if (o.baseYaw == null) o.baseYaw = o.p.g.rotation.y;
+  P.R7.vx = P.R7.vz = 0; worldLock(false); $('whPrompt').classList.remove('show'); WORLD.nearLbl = '';
+  o.met = (o.met || 0) + 1;
+  talkSay(o.met > 1 ? lineFor(o, 'again') : lineFor(o, 'greet'));
+  drawTalk();
+}
+function endTalk() {
+  const T = WORLD.talk; if (!T) return; const o = T.o;
+  o.talking = false; if (T.tg.kind === 'walker') o.stop = 1.5;
+  WORLD.talk = null; camOverride = null; $('talkBox').classList.add('hidden');
+  if (state === 'world' && !TOUCH) worldLock(true);
+}
+function talkSay(text) { const T = WORLD.talk; if (!T) return; T.full = text; T.shown = 0; SFX.tap(0.25); }
+function talkFriend(o, d) {
+  const before = o.friend || 0; o.friend = clamp(before + d, 0, 100);
+  if (o.friend >= 60 && !o.gifted) { o.gifted = true; loadClub(); club.coins += 25; saveClub(); setTimeout(() => { if (WORLD.talk && WORLD.talk.o === o) talkSay("YOU'RE ALRIGHT, " + charName() + '. HERE, HAVE 25 COINS!'); toast('+25 COINS FROM ' + o.name, 1.6); }, 1600); }
+}
+function talkChoose(id) {
+  const T = WORLD.talk; if (!T) return; const o = T.o, me = P.R7;
+  if (T.menu === 'where') {
+    if (id === 'back') { T.menu = 'main'; talkSay(pick(['OK!', 'NO PROBLEM.', 'SURE.'])); drawTalk(); return; }
+    const pl = TALK_PLACES.find(q => q[0] === id), s = placeSpot(id, me);
+    T.hist.push('YOU: WHERE CAN I FIND ' + pl[1] + '?'); T.menu = 'main';
+    if (s) { setWaypoint(s.x, s.z, pl[1]); const d = Math.round(hyp(s.x - me.x, s.z - me.z)); talkSay((o.pers === 'grumpy' ? 'FINE. ' : o.pers === 'shy' ? 'UM... ' : 'EASY! ') + pl[1] + ' IS ABOUT ' + d + ' METRES AWAY. I PUT IT ON YOUR MAP — FOLLOW THE BLUE LIGHT!'); talkFriend(o, 4); }
+    else talkSay("HMM, I'M NOT SURE WHERE THAT IS.");
+    drawTalk(); return;
+  }
+  const label = (TALK_MAIN.find(q => q[0] === id) || [0, ''])[1]; if (label) T.hist.push('YOU: ' + label);
+  if (id === 'how') { talkSay(lineFor(o, 'how')); talkFriend(o, 8); }
+  else if (id === 'where') { T.menu = 'where'; talkSay(o.pers === 'grumpy' ? 'WHAT ARE YOU LOOKING FOR?' : 'SURE! WHERE DO YOU WANT TO GO?'); }
+  else if (id === 'tell') { talkSay(o.pers === 'joker' ? pick(TALK_JOKES) : pick(TALK_FACTS)); talkFriend(o, 8); }
+  else if (id === 'outfit') { talkSay(outfitOpinion(o)); talkFriend(o, 6); }
+  else if (id === 'friend') {
+    const f = o.friend || 0; talkFriend(o, 10);
+    talkSay(f >= 50 ? "WE'RE ALREADY FRIENDS, " + charName() + '!' : o.pers === 'grumpy' ? (f > 20 ? 'FINE. YOU CAN BE MY FRIEND. MAYBE.' : 'WE JUST MET. ASK ME AGAIN SOMETIME.') : o.pers === 'shy' ? 'REALLY? ...I\'D LIKE THAT.' : 'OF COURSE! FRIENDS!');
+  }
+  else if (id === 'bye') { talkSay(lineFor(o, 'bye')); T.endAt = performance.now() + 1600; }
+  drawTalk();
+}
+function talkReply(o, raw) {                      // a reply to something you typed
+  const s = ' ' + raw.toLowerCase().replace(/[^a-z0-9' ?]/g, ' ') + ' ', nm = charName(), has = re => re.test(s), me = P.R7;
+  const PLACE_WORDS = [['cafe', /caf|coffee|hot choc|drink/], ['shops', /skill shop|card shop|shops?\b|store/], ['court', /court|1v1|baller/], ['stadium', /stadium|world tour|gate/], ['training', /train/], ['post', /post|parcel|deliver/], ['pond', /pond|duck|lake|water/], ['sports', /sports shop|boots|kit shop/]];
+  if (has(/\b(stupid|idiot|dumb|hate you|ugly|shut up|loser|noob|smell|trash|rubbish)\b/)) { talkFriend(o, -30); return { line: o.pers === 'shy' ? "THAT'S... NOT VERY NICE." : o.pers === 'grumpy' ? 'RUDE. I\'M LEAVING.' : 'WOW. OK. BYE THEN.', end: true }; }
+  if (has(/\b(bye|goodbye|see ya|cya|later|gotta go)\b/)) return { line: lineFor(o, 'bye'), end: true };
+  if (has(/(who am i|my name|what am i called)/)) return { line: "YOU'RE " + nm + ', OBVIOUSLY!' };
+  if (has(/(your name|who are you|what are you called|whats yours)/)) return { line: "I'M " + o.name + '. NICE TO MEET YOU, ' + nm + '!' };
+  if (has(/(how are you|how's it going|hows it going|you ok|how r u|how are u|whats up|what's up|sup)/)) { talkFriend(o, 5); return { line: lineFor(o, 'how') }; }
+  for (const [id, re] of PLACE_WORDS) if (has(re) && (has(/where|find|how do i|way to|go to|directions|take me|show me/) || has(/\?/))) { const sp = placeSpot(id, me), nmP = TALK_PLACES.find(q => q[0] === id)[1]; if (sp) { setWaypoint(sp.x, sp.z, nmP); return { line: nmP + "? THAT WAY! I'VE PUT IT ON YOUR MAP." }; } }
+  if (has(/\b(hi|hello|hey|yo|hiya|howdy|morning|evening)\b/)) return { line: lineFor(o, o.met > 1 ? 'again' : 'greet') };
+  if (has(/joke|funny|make me laugh/)) { talkFriend(o, 6); return { line: pick(TALK_JOKES) }; }
+  if (has(/football|soccer|goal|match|messi|ronaldo|team|play|ball|skill/)) { talkFriend(o, 5); return { line: o.pers === 'footy' ? 'FOOTBALL IS LIFE! TRY THE STREET COURTS — ZION IS THE TOUGHEST.' : o.pers === 'grumpy' ? 'FOOTBALL? KEEP THAT BALL AWAY FROM MY WINDOWS.' : 'I LIKE WATCHING! YOU SHOULD TRY THE WORLD TOUR AT THE STADIUM.' }; }
+  if (has(/weather|sun|rain|hot|cold/)) return { line: o.pers === 'grumpy' ? "IT'LL RAIN LATER. IT ALWAYS DOES." : 'SUNNY AS ALWAYS IN BLOCK TOWN!' };
+  if (has(/duck/)) return { line: 'THE DUCKS? GERALD IS THE BROWN ONE. HE BITES. GENTLY.' };
+  if (has(/coin|money|rich|buy/)) return { line: 'YOU CAN EARN COINS FROM JOBS AND STREET 1V1S. SPEND THEM AT THE SHOPS!' };
+  if (has(/friend/)) { talkFriend(o, 8); return { line: (o.friend || 0) >= 50 ? "WE'RE GOOD FRIENDS NOW!" : 'GET TO KNOW ME A BIT MORE FIRST!' }; }
+  if (has(/(love|like|nice|cool|awesome|great|amazing|best|pretty|smart|funny)/) && has(/\b(you|your|ur)\b/)) { talkFriend(o, 12); return { line: o.pers === 'shy' ? 'OH! ...THANK YOU.' : o.pers === 'grumpy' ? 'HMPH. THANKS, I GUESS.' : "AW, THANKS " + nm + "! YOU'RE GREAT TOO!" }; }
+  if (has(/(outfit|clothes|look|hair|shirt|hat)/)) return { line: outfitOpinion(o) };
+  if (has(/(thank|thanks|cheers|ty)/)) { talkFriend(o, 4); return { line: 'ANY TIME, ' + nm + '!' }; }
+  if (has(/\b(yes|yeah|yep|sure|ok)\b/)) return { line: pick(['GREAT!', 'NICE!', 'COOL COOL.']) };
+  if (has(/\b(no|nope|nah)\b/)) return { line: pick(['OH, OK.', 'FAIR ENOUGH.', 'SUIT YOURSELF.']) };
+  if (has(/\?/)) return { line: o.pers === 'joker' ? 'GOOD QUESTION! THE ANSWER IS... BANANAS.' : 'HMM, GOOD QUESTION. NO IDEA, ' + nm + '!' };
+  return { line: lineFor(o, 'huh') };
+}
+function talkSend() {
+  const T = WORLD.talk, inp = $('talkIn'); if (!T || !inp) return;
+  const raw = inp.value.trim().slice(0, 80); inp.value = ''; if (!raw) return;
+  T.hist.push('YOU: ' + raw.toUpperCase()); const r = talkReply(T.o, raw); talkSay(r.line); if (r.end) T.endAt = performance.now() + 1800;
+  T.menu = 'main'; drawTalk(true);
+}
+function drawTalk(keepFocus) {
+  const T = WORLD.talk, box = $('talkBox'); if (!T) return; const o = T.o;
+  const opts = T.menu === 'where' ? TALK_PLACES : TALK_MAIN, hearts = Math.round((o.friend || 0) / 20);
+  box.innerHTML = '<div class="tkH"><span class="tkN"></span><span class="tkP"></span><span class="tkF">FRIENDS ' + [0, 1, 2, 3, 4].map(i => '<i class="' + (i < hearts ? 'on' : '') + '"></i>').join('') + '</span></div>'
+    + '<div class="tkL"></div><div class="tkT"></div>'
+    + '<div class="tkO">' + opts.map((q, i) => '<button data-to="' + q[0] + '"><b>' + (i + 1) + '</b></button>').join('') + '</div>'
+    + '<div class="tkI"><input id="talkIn" maxlength="80" autocomplete="off" spellcheck="false" placeholder="TYPE TO SAY ANYTHING... (ENTER)"><button id="talkSendBtn">SAY</button></div>';
+  box.querySelector('.tkN').textContent = o.name; box.querySelector('.tkP').textContent = PERS_LABEL[o.pers] || '';
+  box.querySelector('.tkL').textContent = T.hist.slice(-1)[0] || '';
+  box.querySelectorAll('.tkO button').forEach((b, i) => b.appendChild(document.createTextNode(opts[i][1])));
+  box.querySelector('.tkT').textContent = T.full.slice(0, Math.floor(T.shown));
+  box.classList.remove('hidden');
+  if (keepFocus) { const i2 = $('talkIn'); if (i2 && !TOUCH) i2.focus(); }
+}
+$('talkBox').addEventListener('click', e => {
+  const T = WORLD.talk; if (!T) return;
+  const b = e.target.closest('[data-to]'); if (b) { talkChoose(b.dataset.to); return; }
+  if (e.target.id === 'talkSendBtn') { talkSend(); return; }
+  if (e.target.closest('.tkT')) T.shown = T.full.length;            // tap the words to skip ahead
+});
+function talkStep(dt) {                           // while you're chatting: stand still, face them, camera over your shoulder
+  const T = WORLD.talk, me = P.R7, g = T.o.p.g.position; me.vx = me.vz = 0;
+  const dx = g.x - me.x, dz = g.z - me.z, d = Math.max(0.01, hyp(dx, dz)), ux = dx / d, uz = dz / d;
+  me.yaw += wrapA(Math.atan2(dz, dx) - me.yaw) * Math.min(1, dt * 6);
+  const hd = new THREE.Vector3(); T.o.p.head.getWorldPosition(hd);
+  camOverride = { at: [me.x - ux * 2.6 - uz * 1.6, 2.3, me.z - uz * 2.6 + ux * 1.6], look: [(hd.x + me.x) / 2 * 0.3 + hd.x * 0.7, hd.y + 0.1, (hd.z + me.z) / 2 * 0.3 + hd.z * 0.7] };
+  if (T.shown < T.full.length) { T.shown = Math.min(T.full.length, T.shown + dt * 55); const el = $('talkBox').querySelector('.tkT'); if (el) el.textContent = T.full.slice(0, Math.floor(T.shown)); }
+  T.speaking = T.shown < T.full.length;
+  if (T.endAt && performance.now() > T.endAt) endTalk();
+  else if (d > 6) endTalk();
 }
 function worldSay(obj, text) {                   // a speech bubble over someone's head
   if (!obj || WORLD.inside) return; const el = document.createElement('div'); el.className = 'say'; el.textContent = text; $('worldHud').appendChild(el);
@@ -6358,6 +6559,10 @@ function worldNpcs(dt) {
       hy = clamp(-rel, -1.1, 1.1); hp = 0.05; a1r = 2.7 + 0.25 * Math.sin(t * 11); a1x = -0.25;
       if (Math.abs(rel) > 1.2) n.yaw += wrapA(Math.atan2(pdz, pdx) - n.yaw) * Math.min(1, dt * 3);   // turn to face you
     } else if (pd < 5 && moving) hy = clamp(-wrapA(Math.atan2(pdz, pdx) - n.yaw), -0.9, 0.9) * 0.7;  // glance at you as you pass
+    if (n.talking) {                                                            // chatting with you
+      n.yaw += wrapA(Math.atan2(pdz, pdx) - n.yaw) * Math.min(1, dt * 5); hy = 0; hp = 0.05;
+      const T = WORLD.talk; if (T && T.speaking) { a0r = 0.35 + 0.4 * Math.abs(Math.sin(t * 5.2)); a1r = 0.3 + 0.45 * Math.abs(Math.sin(t * 3.9 + 1)); a0x = 0.15; a1x = -0.15; hp = 0.05 + 0.06 * Math.sin(t * 9); } else { a0r = a1r = 0.05; }
+    }
     if (n.dodge > 0.5) { a0r = a1r = 2.6; a0x = a1x = 0; }
     n.p.arms[0].rotation.set(-a0x, 0, a0r); n.p.arms[1].rotation.set(a1x, 0, a1r);
     n.p.head.rotation.y += (hy - n.p.head.rotation.y) * Math.min(1, dt * 5); n.p.head.rotation.z += (hp - n.p.head.rotation.z) * Math.min(1, dt * 5);
@@ -6370,7 +6575,7 @@ function worldNpcs(dt) {
   }
   for (const I of WORLD.idlers) {                                                  // everyday things in the square
     const p = I.p, u = t + I.ph, A = p.arms, Hd = p.head;
-    if (!WORLD.driving && hyp(me.x - p.g.position.x, me.z - p.g.position.z) < 3 && t - (I.said || -99) > 18) {
+    if (!WORLD.driving && !WORLD.talk && hyp(me.x - p.g.position.x, me.z - p.g.position.z) < 3 && t - (I.said || -99) > 18) {
       I.said = t; const nm = charName();
       worldSay(Hd, pick(({ chat: ['OI, ' + nm + '!', 'WE WERE JUST TALKING ABOUT YOU, ' + nm], icecream: ['WANT SOME, ' + nm + '?', 'BEST ICE CREAM IN TOWN, ' + nm], photo: ['SMILE, ' + nm + '!', 'SAY CHEESE, ' + nm], phone: ['ONE SEC ' + nm + ', ON THE PHONE'], phonesit: ['HEY ' + nm + ', SEEN THIS VIDEO?'], read: ['GOOD BOOK THIS, ' + nm], sit: ['NICE DAY, ISN\'T IT ' + nm + '?', 'HEY ' + nm + '!'] })[I.kind] || ['HEY ' + nm + '!']));
     }
@@ -6385,6 +6590,11 @@ function worldNpcs(dt) {
     else if (I.kind === 'phone' || I.kind === 'phonesit') { a1 = 1.2; x1 = 0.35; a0 = I.kind === 'phone' ? 0.1 : 0.4; hp2 = -0.38; hy2 = 0.05 * Math.sin(u); }
     else if (I.kind === 'read') { a0 = a1 = 0.95; x0 = -0.3; x1 = 0.3; hp2 = -0.35; hy2 = 0.12 * Math.sin(u * 0.5); }
     else if (I.kind === 'sit') { a0 = a1 = 0.5; x0 = -0.1; x1 = 0.1; hy2 = 0.6 * Math.sin(u * 0.35); hp2 = 0.05 * Math.sin(u * 0.8); }
+    if (I.talking) {                                                            // turn to you (or just the head, if they're sitting) and chat
+      const ang = Math.atan2(me.z - p.g.position.z, me.x - p.g.position.x);
+      if (p.legs.length) { p.g.rotation.y += wrapA(-ang - p.g.rotation.y) * Math.min(1, dt * 4); hy2 = 0; } else hy2 = clamp(-wrapA(ang + p.g.rotation.y), -1.1, 1.1);
+      hp2 = 0.04; const T = WORLD.talk; if (T && T.speaking) { a0 = 0.35 + 0.4 * Math.abs(Math.sin(u * 5.2)); a1 = 0.3 + 0.45 * Math.abs(Math.sin(u * 3.9 + 1)); x0 = -0.15; x1 = 0.15; hp2 = 0.05 + 0.06 * Math.sin(u * 9); }
+    } else if (I.baseYaw != null) { p.g.rotation.y += wrapA(I.baseYaw - p.g.rotation.y) * Math.min(1, dt * 3); if (Math.abs(wrapA(I.baseYaw - p.g.rotation.y)) < 0.01) { p.g.rotation.y = I.baseYaw; I.baseYaw = null; } }
     A[0].rotation.set(x0, 0, a0); A[1].rotation.set(x1, 0, a1);
     Hd.rotation.y += (hy2 - Hd.rotation.y) * Math.min(1, dt * 4); Hd.rotation.z += (hp2 - Hd.rotation.z) * Math.min(1, dt * 4);
     if (p.legs.length) p.g.rotation.x = 0.02 * Math.sin(u * 0.9);                  // shifting their weight
@@ -6490,6 +6700,7 @@ function worldMap(me) {                       // round minimap: north up, you in
   for (const c of WORLD.cars) if (!c.traffic && c !== WORLD.driving) { g.fillStyle = '#ffffff'; g.fillRect(ox + (c.x - WX) * s - 2, oz + (c.z - WZ) * s - 2, 4, 4); }
   dot(ball.x, ball.z, '#ffffff', 2);
   for (const R2 of WREMOTE.values()) dot(R2.rig.x, R2.rig.z, R2.rig.team === 'B' ? '#55a8ff' : '#ff5a4c', 4);
+  if (WORLD.wp) dot(WORLD.wp.x, WORLD.wp.z, '#8fd3ff', 5, true);
   if (WORLD.mission && WORLD.target.visible) { const on = Math.floor(performance.now() / 300) % 2; dot(WORLD.target.position.x, WORLD.target.position.z, on ? '#4ee06a' : '#1d6b2e', 5, true); }
   const yaw = WORLD.driving ? WORLD.driving.yaw : me.yaw, ax = 90, az = 90;
   g.translate(ax, az); g.rotate(yaw); g.fillStyle = '#ffcf2e'; g.strokeStyle = '#0d1117'; g.lineWidth = 1.5; g.beginPath(); g.moveTo(7, 0); g.lineTo(-5, -4.5); g.lineTo(-3, 0); g.lineTo(-5, 4.5); g.closePath(); g.fill(); g.stroke();
@@ -6565,6 +6776,7 @@ window.__bb = {
     for (const [k, list] of Object.entries(sets)) { if (k === "shadows") { renderer.shadowMap.enabled = false; scene.traverse(o => { if (o.material) o.material.needsUpdate = true; }); res.noShadows = meas(); renderer.shadowMap.enabled = true; scene.traverse(o => { if (o.material) o.material.needsUpdate = true; }); continue; } const vis = list.map(o => o.visible); list.forEach(o => o.visible = false); res["no_" + k] = meas(); list.forEach((o, i) => o.visible = vis[i]); }
     return res; },
   perf(n = 60) { const t0 = performance.now(); for (let i = 0; i < n; i++) render(1 / 60); const ms = (performance.now() - t0) / n; let objs = 0, meshes = 0, shadow = 0; scene.traverse(o => { objs++; if (o.isMesh) { meshes++; if (o.castShadow) shadow++; } }); return { msPerFrame: +ms.toFixed(2), calls: renderer.info.render.calls, tris: renderer.info.render.triangles, objs, meshes, shadowCasters: shadow, pr: renderer.getPixelRatio() }; },
+  talkInfo: () => WORLD.talk ? { name: WORLD.talk.o.name, pers: WORLD.talk.o.pers, line: WORLD.talk.full, menu: WORLD.talk.menu, friend: WORLD.talk.o.friend, wp: WORLD.wp } : null, talkTo: i => { const tg = i < WORLD.npcs.length ? { kind: 'walker', o: WORLD.npcs[i] } : { kind: 'idler', o: WORLD.idlers[i - WORLD.npcs.length] }; P.R7.x = tg.o.p.g.position.x + 1.4; P.R7.z = tg.o.p.g.position.z; startTalk(tg); },
   matchLooks: () => ALL_RIGS.filter(p => p._worn && p._worn.kit).map(p => [p.id, '#' + p.head.children[0].material.color.getHexString(), !p.head.children[1].visible]), looksList: () => NET.looks,
   charFile: () => charFileData(), charLoad: d => loadCharData(d),
   drawRT: () => { const s = drawPack(myDraw()); return { len: s.length, same: JSON.stringify(drawUnpack(s)) === JSON.stringify(myDraw()) }; },
