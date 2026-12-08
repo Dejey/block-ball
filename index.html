@@ -983,27 +983,73 @@ function signSpot(p) {                       // full time: each outfield player 
   const k = ((idx < 0 ? 0 : idx) * 2 + Math.floor(Math.max(0, stateT - 2.5) / 4.5)) % 7;
   return [kidX(k) + ((idx % 2) ? 0.65 : -0.65), -(GW - 0.25)];
 }
+function darkenHex(hx) { const c = new THREE.Color(hx); c.multiplyScalar(0.88); return c.getHex(); }
 const stadium = (() => {
   const BR = MAP === 'arena' ? 10 : MAP === 'beach' ? 4 : 6;
   const mk = (w, hh, d, mat, x, y, z, parent) => { const m = new THREE.Mesh(new THREE.BoxGeometry(w, hh, d), mat); m.position.set(x, y, z); m.castShadow = true; parent.add(m); return m; };
   const SKINS = [0xe9b98c, 0xc68642, 0xffdbac, 0x8d5524, 0xf1c27d, 0x5c3a1e, 0xe0ac69];
   const HAIRS = [0x2a1d14, 0x111111, 0x6b4423, 0xd9a441, 0x7a3b1a, 0x3b2414];
   // a simple blocky person (a lighter cousin of the players): pose 'stand' | 'kneel' | 'sit'
-  function person(shirt, pants, pose, parent, x, z, yaw, k) {
+  // every background human uses the footballers' build (big head, sleeved shirt, shorts, socks, boots, face, hair),
+  // told apart by accessories. Each moving part is ONE vertex-coloured mesh, so a whole person costs six draw calls.
+  const HUMAN_MAT = new THREE.MeshLambertMaterial({ vertexColors: true }), tmpC = new THREE.Color();
+  function vcMesh(boxes) {
+    const pos = [], nor = [], col = [], idx = [], roles = []; let v = 0;
+    for (const [w, hh, d, x, y, z, hex, role, rz] of boxes) {
+      const bg = new THREE.BoxGeometry(w, hh, d); if (rz) bg.rotateZ(rz); bg.translate(x, y, z);
+      const p = bg.attributes.position, n = bg.attributes.normal; tmpC.setHex(hex);
+      for (let i = 0; i < p.count; i++) { pos.push(p.getX(i), p.getY(i), p.getZ(i)); nor.push(n.getX(i), n.getY(i), n.getZ(i)); col.push(tmpC.r, tmpC.g, tmpC.b); }
+      for (let i = 0; i < bg.index.count; i++) idx.push(bg.index.array[i] + v);
+      if (role) roles.push([role, v, p.count]); v += p.count; bg.dispose();
+    }
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); geo.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3)); geo.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+    geo.setIndex(idx); geo.computeBoundingSphere();
+    const m = new THREE.Mesh(geo, HUMAN_MAT); m.userData.roles = roles; return m;
+  }
+  const ACC = [0xe2231a, 0x2d6fe0, 0xffcf2e, 0x2fa84a, 0x15181e, 0xf4f4f4, 0xa07ae8, 0xe8732a];
+  function person(shirt, pants, pose, parent, x, z, yaw, k, acc) {
     const g = new THREE.Group(); g.position.set(x, 0, z); g.rotation.y = yaw; g.userData.dyn = true; g.userData.noShadow = true; parent.add(g);
-    const skin = M(SKINS[k % SKINS.length]), hair = M(HAIRS[(k * 3) % HAIRS.length]), sh = M(shirt), pa = M(pants), dark = M(0x15181e);
+    const skin = SKINS[k % SKINS.length], hair = HAIRS[(k * 3) % HAIRS.length], dark = 0x15181e, boot = 0x1d1d1d, white = 0xffffff;
+    const lum = (((pants >> 16) & 255) * 0.3 + ((pants >> 8) & 255) * 0.59 + (pants & 255) * 0.11) / 255, longPants = lum < 0.3;
+    const sock = longPants ? pants : shirt, shin = longPants ? pants : skin;
+    const A = Object.assign({ hat: [null, 'cap', null, 'beanie', null, 'bucket', null, 'cap'][k % 8], glasses: [null, null, 'sun', null, null, 'specs'][k % 6], back: k % 4 === 1, scarf: k % 5 === 2, phones: k % 7 === 3 }, acc || {});
+    const c1 = ACC[k % ACC.length], c2 = ACC[(k + 3) % ACC.length];
     const hip = pose === 'stand' ? 0.75 : pose === 'kneel' ? 0.42 : 0.5;
-    const legs = [];
-    if (pose === 'stand') { for (const s of [-1, 1]) { const lg = new THREE.Group(); lg.position.set(0, 0.75, s * 0.12); g.add(lg); mk(0.2, 0.75, 0.22, pa, 0, -0.375, 0, lg); legs.push(lg); } }   // hip pivots
-    else if (pose === 'kneel') { mk(0.2, 0.42, 0.22, pa, 0, 0.21, 0.12, g); mk(0.5, 0.2, 0.22, pa, -0.15, 0.1, -0.12, g); }
-    else { for (const s of [-1, 1]) { mk(0.45, 0.2, 0.22, pa, 0.2, 0.42, s * 0.12, g); mk(0.2, 0.42, 0.22, pa, 0.38, 0.21, s * 0.12, g); } }
-    mk(0.26, 0.62, 0.5, sh, 0, hip + 0.31, 0, g);                                   // body
-    const head = new THREE.Group(); head.position.set(0, hip + 0.62, 0); g.add(head);
-    mk(0.42, 0.42, 0.42, skin, 0, 0.21, 0, head); mk(0.44, 0.1, 0.44, hair, -0.01, 0.43, 0, head); mk(0.1, 0.28, 0.44, hair, -0.17, 0.3, 0, head);
-    for (const s of [-1, 1]) mk(0.02, 0.06, 0.06, dark, 0.215, 0.25, s * 0.09, head);   // eyes
+    const meshes = [], vc = (boxes, par) => { const m = vcMesh(boxes); par.add(m); meshes.push(m); return m; };
+    // body: shirt, waistband, collar trim (+ backpack / scarf)
+    const body = [[0.25, 0.72, 0.5, 0, hip + 0.39, 0, shirt, 'shirt'], [0.26, 0.1, 0.51, 0, hip + 0.05, 0, pants, 'shorts'], [0.25, 0.06, 0.2, 0.004, hip + 0.7, 0, white]];
+    if (A.back) body.push([0.2, 0.48, 0.42, -0.23, hip + 0.4, 0, c1], [0.21, 0.12, 0.3, -0.24, hip + 0.22, 0, c2], [0.27, 0.05, 0.05, -0.01, hip + 0.66, 0.17, c1], [0.27, 0.05, 0.05, -0.01, hip + 0.66, -0.17, c1]);
+    if (A.scarf) body.push([0.31, 0.12, 0.55, 0, hip + 0.72, 0, c2], [0.05, 0.32, 0.12, 0.15, hip + 0.52, 0.13, c2]);
+    vc(body, g);
+    // head: skin, hair (top, back, fringe, sides), nose, eyes, brows, mouth (+ hat / glasses / headphones)
+    const head = new THREE.Group(); head.position.set(0, hip + 0.75, 0); g.add(head);
+    const hb = [[0.5, 0.5, 0.5, 0, 0.25, 0, skin], [0.52, 0.09, 0.52, 0, 0.47, 0, hair], [0.12, 0.36, 0.52, -0.2, 0.3, 0, hair], [0.12, 0.05, 0.52, 0.2, 0.415, 0, hair],
+      [0.3, 0.16, 0.02, -0.05, 0.36, 0.255, hair], [0.3, 0.16, 0.02, -0.05, 0.36, -0.255, hair], [0.03, 0.05, 0.06, 0.26, 0.19, 0, darkenHex(skin)]];
+    for (const s of [-1, 1]) hb.push([0.02, 0.09, 0.1, 0.255, 0.27, s * 0.11, white], [0.02, 0.06, 0.05, 0.262, 0.26, s * 0.1, 0x2a64c8], [0.02, 0.03, 0.12, 0.256, 0.35, s * 0.11, hair]);
+    hb.push([0.02, 0.03, 0.14, 0.256, 0.12, 0, 0x6b1f1f]);
+    if (A.hat === 'cap') hb.push([0.54, 0.16, 0.54, 0, 0.55, 0, c1], [0.24, 0.03, 0.42, 0.34, 0.49, 0, c1], [0.06, 0.06, 0.06, 0, 0.64, 0, c2]);
+    else if (A.hat === 'beanie') hb.push([0.54, 0.22, 0.54, 0, 0.56, 0, c2], [0.56, 0.07, 0.56, 0, 0.46, 0, c1], [0.1, 0.1, 0.1, 0, 0.71, 0, white]);
+    else if (A.hat === 'bucket') hb.push([0.5, 0.18, 0.5, 0, 0.56, 0, c1], [0.7, 0.03, 0.7, 0, 0.48, 0, c1]);
+    if (A.glasses === 'sun') hb.push([0.03, 0.09, 0.46, 0.266, 0.27, 0, dark]);
+    else if (A.glasses === 'specs') for (const s of [-1, 1]) hb.push([0.03, 0.11, 0.13, 0.268, 0.27, s * 0.11, 0x2b313b], [0.031, 0.07, 0.09, 0.27, 0.27, s * 0.11, 0xcfe8ff]);
+    if (A.phones) hb.push([0.1, 0.06, 0.56, 0, 0.53, 0, dark], [0.12, 0.16, 0.04, 0, 0.27, 0.27, c1], [0.12, 0.16, 0.04, 0, 0.27, -0.27, c1]);
+    vc(hb, head);
+    // arms: sleeve, forearm, hand (on shoulder pivots, so they can still wave and point)
     const arms = [];
-    for (const s of [-1, 1]) { const a = new THREE.Group(); a.position.set(0, hip + 0.56, s * 0.33); g.add(a); mk(0.18, 0.5, 0.18, sh, 0, -0.22, 0, a); mk(0.17, 0.12, 0.17, skin, 0, -0.5, 0, a); arms.push(a); }
-    return { g, head, arms, hip, legs };
+    for (const s of [-1, 1]) { const a = new THREE.Group(); a.position.set(0, hip + 0.68, s * 0.375); g.add(a); vc([[0.26, 0.28, 0.26, 0, -0.08, 0, shirt, 'shirt'], [0.24, 0.39, 0.24, 0, -0.405, 0, skin], [0.25, 0.11, 0.25, 0, -0.655, 0, skin]], a); arms.push(a); }
+    // legs: shorts, shin, sock, boot — standing legs swing on hip pivots; sitting / kneeling legs are bent
+    const legs = [];
+    for (const s of [-1, 1]) {
+      const lg = new THREE.Group(); lg.position.set(0, hip, s * 0.125); g.add(lg);
+      let boxes;
+      if (pose === 'stand') boxes = [[0.26, 0.3, 0.25, 0, -0.13, 0, pants, 'shorts'], [0.24, 0.16, 0.24, 0, -0.35, 0, shin, longPants ? 'shorts' : null], [0.25, 0.23, 0.25, 0, -0.535, 0, sock, longPants ? 'shorts' : 'socks'], [0.32, 0.1, 0.26, 0.035, -0.7, 0, boot]];
+      else if (pose === 'sit' || s < 0) boxes = [[0.46, 0.25, 0.25, 0.18, 0, 0, pants, 'shorts'], [0.24, 0.2, 0.24, 0.4, -0.2, 0, shin, longPants ? 'shorts' : null], [0.25, 0.22, 0.25, 0.4, -0.38, 0, sock, longPants ? 'shorts' : 'socks'], [0.32, 0.1, 0.26, 0.44, hip === 0.5 ? -0.45 : -0.37, 0, boot]];
+      else boxes = [[0.26, 0.3, 0.25, 0, -0.15, 0, pants, 'shorts'], [0.5, 0.12, 0.24, -0.22, -0.36, 0, sock, longPants ? 'shorts' : 'socks'], [0.12, 0.1, 0.26, -0.5, -0.36, 0, boot]];   // kneeling leg: knee down, shin flat behind
+      vc(boxes, lg); if (pose === 'stand') legs.push(lg);
+    }
+    function recolor(role, hex) { tmpC.setHex(hex); for (const m of meshes) { const ca = m.geometry.attributes.color; let hit = false; for (const [r, st, n] of m.userData.roles) if (r === role) { for (let i = st; i < st + n; i++) ca.setXYZ(i, tmpC.r, tmpC.g, tmpC.b); hit = true; } if (hit) ca.needsUpdate = true; } }
+    return { g, head, arms, hip, legs, recolor };
   }
   // ---- TV cameras on tripods, each with an operator who pans to follow the ball
   const cams = [];
@@ -1218,10 +1264,9 @@ const stadium = (() => {
       const hot = (state === 'goal' && stateT < 3) ? (goalInfo ? goalInfo.side : 0) : (shotWatch && hyp(ball.vx, ball.vz) > 10 && Math.abs(ball.x) > GL - 14 ? Math.sign(ball.x) : 0);
       for (const s of snappers) { s.t -= dt; if (hot === s.side && s.t <= 0 && Math.random() < 0.25) { s.fl.visible = true; s.t = rnd(0.15, 0.6); } else if (s.t < 0.08) s.fl.visible = false; }
       for (const sb of subs) {                                                         // subs wear the team's kit
-        const src = sb.team === 'R' ? P.R2 : P.B3; if (!src || !src.spine) continue;
-        const shirt = src.spine.children[0].material, shorts = src.spine.children[1].material, kids = sb.p.g.children;
-        for (const m of kids) if (m.isMesh) m.material = m.position.y > sb.p.hip ? shirt : (m.geometry.parameters.height === 0.62 ? shirt : shorts);
-        for (const a of sb.p.arms) a.children[0].material = shirt;
+        const src = sb.team === 'R' ? P.R2 : P.B3; if (!src || !src.kit) continue;
+        const kk = src.kit.shirt + '/' + src.kit.shorts + '/' + src.kit.socks;
+        if (sb.kitKey !== kk) { sb.kitKey = kk; sb.p.recolor('shirt', src.kit.shirt); sb.p.recolor('shorts', src.kit.shorts); sb.p.recolor('socks', src.kit.socks); }
         if (state === 'goal' && goalInfo && goalInfo.team === sb.team) { sb.p.g.position.y = 0.15 * Math.abs(Math.sin(performance.now() / 120 + sb.p.hip)); for (const a of sb.p.arms) a.rotation.z = 2.8; }
         else { sb.p.g.position.y = 0; for (const a of sb.p.arms) a.rotation.z = 0.3; }
       }
@@ -5255,17 +5300,55 @@ function signTex(text, bg, fg, w = 256, hh = 64) {
   while (g.measureText(text).width > w - 20 && fs2 > 10) { fs2 -= 2; g.font = 'bold ' + fs2 + 'px monospace'; }
   g.fillText(text, w / 2, hh / 2 + 2); const t = new THREE.CanvasTexture(c); t.magFilter = THREE.NearestFilter; return new THREE.MeshBasicMaterial({ map: t });
 }
+function townTex(fn, rx, ry) {
+  const c = document.createElement('canvas'); c.width = c.height = 64; const g = c.getContext('2d');
+  const rnd2 = (a, b) => a + Math.random() * (b - a), px = (x, y, w, hh, col) => { g.fillStyle = col; g.fillRect(x, y, w, hh); };
+  const shade = (hex, k) => { const n = parseInt(hex.slice(1), 16); const f = v => Math.max(0, Math.min(255, Math.round(v * k))); return 'rgb(' + f(n >> 16) + ',' + f((n >> 8) & 255) + ',' + f(n & 255) + ')'; };
+  fn(g, px, rnd2, shade);
+  const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.magFilter = THREE.NearestFilter; t.minFilter = THREE.NearestMipmapLinearFilter;
+  t.anisotropy = Math.min(ULTRA ? 16 : 8, renderer.capabilities.getMaxAnisotropy()); if (rx) t.repeat.set(rx, ry || rx);
+  return t;
+}
+const noiseFill = (px, rnd2, shade, base, k0, k1, cell = 2) => { for (let y = 0; y < 64; y += cell) for (let x = 0; x < 64; x += cell) px(x, y, cell, cell, shade(base, rnd2(k0, k1))); };
+// building fronts: 2x2 windows per 6 m tile in brick / plaster / concrete, one lit and one with curtains
+function facadeTex(kind, wallHex) {
+  return townTex((g, px, rnd2, shade) => {
+    if (kind === 'brick') { for (let y = 0; y < 64; y += 4) for (let x = -((y / 4) % 2) * 4; x < 64; x += 8) { px(x, y, 8, 4, shade(wallHex, rnd2(0.85, 1.08))); px(x, y + 3, 8, 1, shade('#d9d2c4', 1)); px(x + 7, y, 1, 4, shade('#d9d2c4', 1)); } }
+    else if (kind === 'plaster') noiseFill(px, rnd2, shade, wallHex, 0.93, 1.04);
+    else { noiseFill(px, rnd2, shade, wallHex, 0.95, 1.03); for (let y = 0; y < 64; y += 16) px(0, y, 64, 1, shade(wallHex, 0.8)); for (let x = 0; x < 64; x += 32) px(x, 0, 1, 64, shade(wallHex, 0.82)); }
+    [[0, 0, 'glass'], [32, 0, 'lit'], [0, 32, 'curtain'], [32, 32, 'glass']].forEach(([ox, oy, type]) => {
+      const x0 = ox + 8, y0 = oy + 7, w = 16, hh = 18;
+      px(x0 - 2, y0 - 2, w + 4, hh + 4, '#3a3f46');                                  // frame
+      if (type === 'lit') { for (let y = 0; y < hh; y++) px(x0, y0 + y, w, 1, y < 4 ? '#fff4c8' : '#ffe08a'); px(x0 + 3, y0 + 10, 3, 8, '#c98a2a'); }
+      else if (type === 'curtain') { for (let y = 0; y < hh; y++) px(x0, y0 + y, w, 1, '#7fa8cf'); px(x0, y0, 5, hh, '#c0392b'); px(x0 + w - 5, y0, 5, hh, '#c0392b'); for (let y = 0; y < hh; y += 3) { px(x0 + 1, y0 + y, 1, 2, '#962d22'); px(x0 + w - 2, y0 + y, 1, 2, '#962d22'); } }
+      else { for (let y = 0; y < hh; y++) px(x0, y0 + y, w, 1, 'rgb(' + (110 + y * 3) + ',' + (150 + y * 3) + ',' + (190 + y * 2) + ')'); for (let k = 0; k < 6; k++) px(x0 + 3 + k, y0 + 2 + k, 2, 1, '#e8f4ff'); }   // sky reflection + shine
+      px(x0 + w / 2 - 0.5, y0, 1, hh, '#3a3f46'); px(x0, y0 + hh / 2, w, 1, '#3a3f46');   // window bars
+      px(x0 - 3, y0 + hh + 2, w + 6, 2, '#eeeeee'); px(x0 - 3, y0 + hh + 4, w + 6, 1, '#9aa0a8');   // sill
+    });
+  });
+}
 function buildWorld() {
   const G = WORLD.group = new THREE.Group(); G.userData.dyn = true; scene.add(G);
   const add = (w, hh, d, mat, x, y, z) => { const m = new THREE.Mesh(new THREE.BoxGeometry(w, hh, d), mat); m.position.set(x, y, z); m.castShadow = hh > 0.3; m.receiveShadow = true; G.add(m); return m; };
   const tile = (g, sx, sy, sz, t) => { const uv = g.attributes.uv; for (let f = 0; f < 6; f++) { const [su, sv] = f < 2 ? [sz, sy] : f < 4 ? [sx, sz] : [sx, sy]; for (let k = 0; k < 4; k++) { const i = f * 4 + k; uv.setXY(i, uv.getX(i) * su / t, uv.getY(i) * sv / t); } } return g; };
-  const asphalt = pixelMat(['#3a3f46', '#363b42', '#40454c', '#33383f'], 1, 1); asphalt.map.repeat.set(90, 90);
-  const pave = pixelMat(['#9aa0a8', '#8f959e', '#a3a9b1', '#878d96'], 1, 1);
-  const grassM = pixelMat(['#5fb33f', '#68bd46', '#57a838', '#6cc24b'], 1, 1);
+  const asphalt = new THREE.MeshLambertMaterial({ map: townTex((g, px, rnd2, shade) => {      // speckled tarmac with a few cracks
+    noiseFill(px, rnd2, shade, '#3c4148', 0.85, 1.12, 2);
+    for (let i = 0; i < 70; i++) px(Math.floor(rnd2(0, 64)), Math.floor(rnd2(0, 64)), 1, 1, Math.random() < 0.5 ? '#5a6068' : '#2a2e33');
+    let x = 10, y = 40; for (let i = 0; i < 18; i++) { px(x, y, 1, 1, '#25282c'); x += Math.random() < 0.5 ? 1 : 0; y += Math.random() < 0.6 ? -1 : 1; }
+  }, 60, 60) });
+  const pave = new THREE.MeshLambertMaterial({ map: townTex((g, px, rnd2, shade) => {         // square paving slabs with grout
+    for (let sy = 0; sy < 64; sy += 16) for (let sx = 0; sx < 64; sx += 16) { const base = rnd2(0.9, 1.05); for (let y = 0; y < 16; y += 2) for (let x = 0; x < 16; x += 2) px(sx + x, sy + y, 2, 2, shade('#a7adb5', base * rnd2(0.95, 1.04))); px(sx, sy, 16, 1, '#6e747c'); px(sx, sy, 1, 16, '#6e747c'); px(sx + 1, sy + 1, 14, 1, shade('#a7adb5', base * 1.08)); }
+  }, 9.3, 9.3) });
+  const grassM = new THREE.MeshLambertMaterial({ map: townTex((g, px, rnd2, shade) => {      // lawn with blades and little flowers
+    noiseFill(px, rnd2, shade, '#5aa83a', 0.85, 1.12, 2);
+    for (let i = 0; i < 120; i++) { const x = Math.floor(rnd2(0, 64)), y = Math.floor(rnd2(0, 63)); px(x, y, 1, 2, Math.random() < 0.5 ? '#78c84f' : '#3f8a2a'); }
+    for (let i = 0; i < 6; i++) px(Math.floor(rnd2(0, 63)), Math.floor(rnd2(0, 63)), 1, 1, Math.random() < 0.5 ? '#ffffff' : '#ffd23a');
+  }, 9.3, 9.3) });
   const white = M(0xf4f4f4), dark = M(0x15181e), iron = M(0x2b313b), wood = M(0x8a5a32), leafM = M(0x3f8f2c), trunkM = M(0x6d4828), lampM = new THREE.MeshBasicMaterial({ color: 0xfff1b8 });
   const winTex = pixelTex(16, 16, (x, y) => (x % 8 >= 2 && x % 8 <= 5 && y % 8 >= 2 && y % 8 <= 5) ? (Math.random() < 0.3 ? '#ffe9a8' : '#6b8fb3') : '#ffffff');
-  const facades = [0xc9724a, 0xd9c4a0, 0x8fa3b8, 0xb85a5a, 0x9ab87a, 0xe0d070].map(c => new THREE.MeshLambertMaterial({ color: c, map: winTex }));
-  const roofM = M(0x5a6270);
+  const facades = [['brick', '#b8583c'], ['brick', '#9c4a3a'], ['plaster', '#e3d2ae'], ['plaster', '#9ab87a'], ['concrete', '#a9b4c2'], ['plaster', '#e6c96a'], ['concrete', '#c9c2b8'], ['brick', '#c97a4a']]
+    .map(([k, c]) => new THREE.MeshLambertMaterial({ map: facadeTex(k, c) }));
+  const roofM = new THREE.MeshLambertMaterial({ map: townTex((g, px, rnd2, shade) => noiseFill(px, rnd2, shade, '#5a6270', 0.8, 1.15, 2), 3, 3) });   // gravel roofs
   // sky dome: deep blue overhead fading to a pale horizon, with a soft sun
   const skyMat = new THREE.ShaderMaterial({ side: THREE.BackSide, depthWrite: false, fog: false,
     uniforms: { top: { value: new THREE.Color(0x3d8be0) }, bot: { value: new THREE.Color(0xd9eefc) }, sunDir: { value: new THREE.Vector3(0.45, 0.62, 0.64).normalize() } },
@@ -5285,7 +5368,7 @@ function buildWorld() {
     if (kind === 'bld') {                                                           // four buildings per block, each its own height and colour
       for (const [dx, dz] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) {
         const w = rnd(9, 11.5), d = rnd(9, 11.5), hh = Math.round(rnd(7, 26) / 3) * 3, x = cx + dx * 6.6, z = cz + dz * 6.6;
-        const geo = tile(new THREE.BoxGeometry(w, hh, d), w, hh, d, 3), m = new THREE.Mesh(geo, pick(facades)); m.position.set(x, hh / 2 + 0.12, z); m.castShadow = true; m.receiveShadow = true; G.add(m);
+        const geo = tile(new THREE.BoxGeometry(w, hh, d), w, hh, d, 6), m = new THREE.Mesh(geo, pick(facades)); m.position.set(x, hh / 2 + 0.12, z); m.castShadow = true; m.receiveShadow = true; G.add(m);
         add(w + 0.3, 0.3, d + 0.3, roofM, x, hh + 0.27, z); add(1.4, 2.2, 0.2, dark, x, 1.22, z + d / 2 + 0.05);
         (WORLD.doors || (WORLD.doors = [])).push([x, z + d / 2 + 1.4]);
         worldSolid(x - w / 2, z - d / 2, x + w / 2, z + d / 2, hh);
@@ -5396,7 +5479,11 @@ function buildWorld() {
   WORLD.rooms = [];
   const ROOMS = [{ name: 'FLAT', floor: 0x9a6436, wall: 0xe9e4da }, { name: 'SPORTS SHOP', floor: 0xc9ccd1, wall: 0xdfe9f1 }, { name: 'CAFÉ', floor: 0x7a5434, wall: 0xf2dfc4 }];
   ROOMS.forEach((R0, ri) => {
-    const ox = WX + ri * 40, oz = WZ + 320, rw = 14, rd = 11, rh = 4.2, wallM = M(R0.wall), flM = M(R0.floor);
+    const ox = WX + ri * 40, oz = WZ + 320, rw = 14, rd = 11, rh = 4.2;
+    const flM = new THREE.MeshLambertMaterial({ map: ri === 1
+      ? townTex((g, px, rnd2, shade) => { for (let y = 0; y < 64; y += 16) for (let x = 0; x < 64; x += 16) { const w = ((x + y) / 16) % 2; for (let yy = 0; yy < 16; yy += 2) for (let xx = 0; xx < 16; xx += 2) px(x + xx, y + yy, 2, 2, shade(w ? '#e9ecef' : '#5a6270', rnd2(0.96, 1.03))); } }, rw / 2, rd / 2)   // checker vinyl
+      : townTex((g, px, rnd2, shade) => { const base = ri === 0 ? '#a8723e' : '#7a5232'; for (let y = 0; y < 64; y += 8) { const off = Math.floor(rnd2(0, 48)); for (let x = 0; x < 64; x += 2) px(x, y, 2, 8, shade(base, rnd2(0.92, 1.06) * (y % 16 ? 1 : 0.94))); px(0, y + 7, 64, 1, shade(base, 0.6)); px(off, y, 1, 7, shade(base, 0.65)); for (let k = 0; k < 4; k++) px(Math.floor(rnd2(0, 60)), y + 2 + Math.floor(rnd2(0, 4)), 4, 1, shade(base, 0.82)); } }, rw / 2.5, rd / 2.5) });   // wooden planks
+    const wallM = new THREE.MeshLambertMaterial({ map: townTex((g, px, rnd2, shade) => { const a = R0.wall === 0xe9e4da ? '#e9e4da' : R0.wall === 0xdfe9f1 ? '#dfe9f1' : '#f2dfc4'; for (let x = 0; x < 64; x += 2) px(x, 0, 2, 64, shade(a, (x % 16 < 8 ? 1 : 0.94) * rnd2(0.98, 1.02))); for (let i = 0; i < 10; i++) px(Math.floor(rnd2(0, 60)), Math.floor(rnd2(0, 60)), 2, 2, shade(a, 0.88)); }, 4, 1.5) });   // striped wallpaper
     add(rw, 0.2, rd, flM, ox, 0.0, oz).castShadow = false;
     const ceil = new THREE.Mesh(new THREE.PlaneGeometry(rw, rd), M(0xf4f4f4)); ceil.rotation.x = Math.PI / 2; ceil.position.set(ox, rh, oz); G.add(ceil);
     for (const [w, d, x, z] of [[rw, 0.3, 0, -rd / 2], [0.3, rd, -rw / 2, 0], [0.3, rd, rw / 2, 0], [(rw - 2) / 2, 0.3, -(rw + 2) / 4, rd / 2], [(rw - 2) / 2, 0.3, (rw + 2) / 4, rd / 2]]) { add(w, rh, d, wallM, ox + x, rh / 2, oz + z); worldSolid(ox + x - w / 2, oz + z - d / 2, ox + x + w / 2, oz + z + d / 2, rh); }
