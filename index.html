@@ -496,6 +496,7 @@
 <div id="pause" class="overlay hidden">
   <div class="logo" style="font-size:64px">PAUSED</div>
   <button class="btn big" id="resumeBtn">RESUME</button>
+  <button class="btn hidden" id="editCharBtn" style="margin-top:16px;background:#c9971c">EDIT CHARACTER</button>
   <button class="btn" id="subBtn" style="margin-top:16px">SUBSTITUTION</button>
   <button class="btn hidden" id="lobbyBtn" style="margin-top:16px;background:#1f7fb8">BACK TO LOBBY (EVERYONE)</button>
   <button class="btn" id="quitBtn" style="margin-top:16px">QUIT TO MENU</button>
@@ -2582,6 +2583,7 @@ function setAuto(on) {
   }
 }
 function togglePause() {
+  $('editCharBtn').classList.toggle('hidden', state !== 'world');                // in town you can go back and change your outfit / drawings
   if (NET.role === 'guest') { $('pause').classList.toggle('hidden'); return; }      // guests only open the menu; the host's game keeps going
   paused = !paused; $('pause').classList.toggle('hidden', !paused);
   if (state === 'world') worldLock(!paused);                                     // the pause menu needs the mouse; back in town it locks again
@@ -5317,6 +5319,7 @@ $('ctBack').onclick = () => { if (ctStep === 'opp') { openCountries('me'); retur
 $('ctQuick').onclick = () => { if (ctStep === 'me') { myCountry = null; openCountries('opp'); return; } country = null; $('countries').classList.add('hidden'); initAudio(); goFull(); startMatch(); };
 $('againBtn').onclick = () => { if (worldMatch) { enterWorld(); return; } if (watchMode) { nextWatch(); return; } if (utMode) { toMenu(); openUT('play'); return; } initAudio(); goFull(); if (NET.role === 'host') { $('end').classList.add('hidden'); hostStart(); } else startMatch(); };
 $('resumeBtn').onclick = () => togglePause();
+$('editCharBtn').onclick = () => { if (state !== 'world') return; $('pause').classList.add('hidden'); if (NET.role !== 'guest') paused = false; openDesigner(false); };
 $('subBtn').onclick = () => {
   if (NET.role || disc.R.subs >= SUB_MAX) return;
   disc.R.want = true; toast('SUB READY — HE COMES ON AT THE NEXT STOPPAGE', 2.2); togglePause();
