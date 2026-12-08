@@ -335,7 +335,7 @@
   <div class="opts"><span>OFFSIDES</span>
     <button class="btn sel" data-off="1">ON</button><button class="btn" data-off="0">OFF</button></div>
   <div class="opts"><span>GRAPHICS</span>
-    <button class="btn" data-gfx="high">HIGH</button><button class="btn" data-gfx="fast">FAST</button></div>
+    <button class="btn" data-gfx="ultra">ULTRA</button><button class="btn" data-gfx="high">HIGH</button><button class="btn" data-gfx="fast">FAST</button></div>
   <div class="opts"><span>SHOT CAM</span>
     <button class="btn sel" data-shotcam="1">FOLLOW BALL</button><button class="btn" data-shotcam="0">STAY ON ME</button></div>
   <div class="opts"><span>COMMENTARY</span>
@@ -544,13 +544,13 @@ const $ = id => document.getElementById(id);
 // ============================================================================ renderer + scene
 const TOUCH = (window.matchMedia && matchMedia('(pointer: coarse)').matches) || /[?&]mobile/.test(location.search);
 // GRAPHICS setting: HIGH = real shadows + smoothing; FAST = blob shadows, no smoothing, 1x resolution (default on phones)
-const GFX = (() => { try { const o = JSON.parse(localStorage.getItem('blockball_opts') || 'null'); if (o && (o.gfx === 'high' || o.gfx === 'fast')) return o.gfx; } catch (e) {} return TOUCH ? 'fast' : 'high'; })();
-const FAST = GFX === 'fast';
+const GFX = (() => { try { const o = JSON.parse(localStorage.getItem('blockball_opts') || 'null'); if (o && (o.gfx === 'high' || o.gfx === 'fast' || o.gfx === 'ultra')) return o.gfx; } catch (e) {} return TOUCH ? 'fast' : 'high'; })();
+const FAST = GFX === 'fast', ULTRA = GFX === 'ultra';
 const renderer = new THREE.WebGLRenderer({ antialias: !FAST, powerPreference: 'high-performance' });
-renderer.setPixelRatio(FAST ? 1 : Math.min(window.devicePixelRatio, 1.5));
+renderer.setPixelRatio(FAST ? 1 : Math.min(window.devicePixelRatio, ULTRA ? 2 : 1.5));
 renderer.setSize(innerWidth, innerHeight);
 renderer.shadowMap.enabled = !FAST;
-renderer.shadowMap.type = THREE.PCFShadowMap;      // a little cheaper than the soft filter
+renderer.shadowMap.type = ULTRA ? THREE.PCFSoftShadowMap : THREE.PCFShadowMap;      // ULTRA: soft shadow edges; HIGH: a little cheaper
 document.body.appendChild(renderer.domElement);
 const scene = new THREE.Scene();
 scene.background = new THREE.Color(THEME.sky);
@@ -563,7 +563,7 @@ const hemiLight = new THREE.HemisphereLight(...THEME.hemi); scene.add(hemiLight)
 const sun = new THREE.DirectionalLight(...THEME.sun);
 sun.position.set(...THEME.sunPos);
 sun.castShadow = true;
-sun.shadow.mapSize.set(TOUCH ? 1024 : 2048, TOUCH ? 1024 : 2048);
+sun.shadow.mapSize.set(ULTRA ? 4096 : TOUCH ? 1024 : 2048, ULTRA ? 4096 : TOUCH ? 1024 : 2048);
 Object.assign(sun.shadow.camera, { left: -(GL + 8), right: GL + 8, top: GW + 7, bottom: -(GW + 7), near: 5, far: 90 + (GL - 20) * 2 });
 sun.shadow.bias = -0.0008;
 scene.add(sun);
@@ -577,7 +577,7 @@ function pixelTex(w, h, fn) {
   const t = new THREE.CanvasTexture(c);
   const pot = (w & (w - 1)) === 0 && (h & (h - 1)) === 0;
   t.magFilter = THREE.NearestFilter; t.minFilter = pot ? THREE.NearestMipmapLinearFilter : THREE.NearestFilter;   // far-away pixels blend instead of shimmering
-  if (pot) t.anisotropy = Math.min(8, renderer.capabilities.getMaxAnisotropy());
+  if (pot) t.anisotropy = Math.min(ULTRA ? 16 : 8, renderer.capabilities.getMaxAnisotropy());
   t.wrapS = t.wrapT = THREE.RepeatWrapping;
   return t;
 }
@@ -3909,7 +3909,7 @@ function updateCamera(dt) {
   const look = predictBall(0.25);
   if (state === 'world') {                                                    // open world: follow your player from behind and above
     const me = P.R7, car = WORLD.driving, px = car ? car.x : me.x, pz = car ? car.z : me.z, cy = WORLD.camYaw, fx = Math.cos(cy), fz = Math.sin(cy);
-    const dist = car ? 9.5 : 6.6, pit = WORLD.camPitch == null ? 0.38 : WORLD.camPitch, back = dist * Math.cos(pit), up = Math.max(0.6, 1.6 + dist * Math.sin(pit));
+    const dist = car ? 9.5 : WORLD.inside ? 4.2 : 6.6, pit = WORLD.camPitch == null ? 0.38 : WORLD.camPitch, back = dist * Math.cos(pit), up = Math.min(WORLD.inside ? 3.5 : 99, Math.max(0.6, 1.6 + dist * Math.sin(pit)));
     let k = 1; for (let s = 0.15; s <= 1.0001; s += 0.085) { const x = px - fx * back * s, z = pz - fz * back * s, y = 1.6 + (up - 1.6) * s; if (WORLD.solids.some(o => x > o.x0 - 0.4 && x < o.x1 + 0.4 && z > o.z0 - 0.4 && z < o.z1 + 0.4 && y < o.h + 0.5)) { k = Math.max(0.15, s - 0.1); break; } }
     P2 = new THREE.Vector3(px - fx * back * k, 1.6 + (up - 1.6) * k, pz - fz * back * k); T2 = new THREE.Vector3(px + fx * 3, car ? 1.2 : 1.4, pz + fz * 3); tau = 0.12;
   } else if (state === 'menu') {
@@ -5266,6 +5266,12 @@ function buildWorld() {
   const winTex = pixelTex(16, 16, (x, y) => (x % 8 >= 2 && x % 8 <= 5 && y % 8 >= 2 && y % 8 <= 5) ? (Math.random() < 0.3 ? '#ffe9a8' : '#6b8fb3') : '#ffffff');
   const facades = [0xc9724a, 0xd9c4a0, 0x8fa3b8, 0xb85a5a, 0x9ab87a, 0xe0d070].map(c => new THREE.MeshLambertMaterial({ color: c, map: winTex }));
   const roofM = M(0x5a6270);
+  // sky dome: deep blue overhead fading to a pale horizon, with a soft sun
+  const skyMat = new THREE.ShaderMaterial({ side: THREE.BackSide, depthWrite: false, fog: false,
+    uniforms: { top: { value: new THREE.Color(0x3d8be0) }, bot: { value: new THREE.Color(0xd9eefc) }, sunDir: { value: new THREE.Vector3(0.45, 0.62, 0.64).normalize() } },
+    vertexShader: 'varying vec3 vW; void main(){ vW = normalize(position); gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
+    fragmentShader: 'uniform vec3 top; uniform vec3 bot; uniform vec3 sunDir; varying vec3 vW; void main(){ float h = clamp(vW.y * 1.4 + 0.08, 0.0, 1.0); vec3 c = mix(bot, top, pow(h, 0.7)); float s = max(dot(normalize(vW), sunDir), 0.0); c += vec3(1.0, 0.92, 0.75) * (pow(s, 600.0) * 1.5 + pow(s, 12.0) * 0.18); gl_FragColor = vec4(c, 1.0); }' });
+  const sky = new THREE.Mesh(new THREE.SphereGeometry(400, 24, 16), skyMat); sky.userData.dyn = true; sky.renderOrder = -1; G.add(sky); WORLD.sky = sky;
   const ground = new THREE.Mesh(new THREE.PlaneGeometry(240, 240), asphalt); ground.rotation.x = -Math.PI / 2; ground.position.set(WX, 0.005, WZ); ground.receiveShadow = true; G.add(ground);
   const tree = (x, z) => { add(0.5, 2.6, 0.5, trunkM, x, 1.3, z); for (const [dx, dy, dz] of [[0, 3, 0], [0.9, 2.6, 0], [-0.9, 2.6, 0], [0, 2.6, 0.9], [0, 2.6, -0.9], [0, 3.9, 0]]) add(1.4, 1.4, 1.4, leafM, x + dx, dy, z + dz); worldSolid(x - 0.35, z - 0.35, x + 0.35, z + 0.35, 3); };
   const lamp = (x, z) => { add(0.16, 4, 0.16, iron, x, 2, z); add(0.6, 0.14, 0.6, iron, x, 4.05, z); add(0.4, 0.3, 0.4, lampM, x, 3.85, z); };
@@ -5386,6 +5392,49 @@ function buildWorld() {
   ];
   WORLD.target = ring(0, 0, 0x4ee06a); WORLD.target.visible = false;
   WORLD.parcel = add(0.6, 0.45, 0.6, M(0xc49462), 0, 1.4, 0); WORLD.parcel.userData.dyn = true; WORLD.parcel.visible = false;
+  // ---- interiors (flat / sports shop / café), built out of sight; front doors lead into them
+  WORLD.rooms = [];
+  const ROOMS = [{ name: 'FLAT', floor: 0x9a6436, wall: 0xe9e4da }, { name: 'SPORTS SHOP', floor: 0xc9ccd1, wall: 0xdfe9f1 }, { name: 'CAFÉ', floor: 0x7a5434, wall: 0xf2dfc4 }];
+  ROOMS.forEach((R0, ri) => {
+    const ox = WX + ri * 40, oz = WZ + 320, rw = 14, rd = 11, rh = 4.2, wallM = M(R0.wall), flM = M(R0.floor);
+    add(rw, 0.2, rd, flM, ox, 0.0, oz).castShadow = false;
+    const ceil = new THREE.Mesh(new THREE.PlaneGeometry(rw, rd), M(0xf4f4f4)); ceil.rotation.x = Math.PI / 2; ceil.position.set(ox, rh, oz); G.add(ceil);
+    for (const [w, d, x, z] of [[rw, 0.3, 0, -rd / 2], [0.3, rd, -rw / 2, 0], [0.3, rd, rw / 2, 0], [(rw - 2) / 2, 0.3, -(rw + 2) / 4, rd / 2], [(rw - 2) / 2, 0.3, (rw + 2) / 4, rd / 2]]) { add(w, rh, d, wallM, ox + x, rh / 2, oz + z); worldSolid(ox + x - w / 2, oz + z - d / 2, ox + x + w / 2, oz + z + d / 2, rh); }
+    add(2, 1.2, 0.3, wallM, ox, rh - 0.6, oz + rd / 2); worldSolid(ox - 1, oz + rd / 2 - 0.15, ox + 1, oz + rd / 2 + 0.15, rh);   // the doorway (exit marker just inside it)
+    const winM = new THREE.MeshBasicMaterial({ color: 0xbfe6ff });
+    for (const x of [-4, 0, 4]) add(2, 1.4, 0.05, winM, ox + x, 2.3, oz - rd / 2 + 0.17).castShadow = false;   // bright windows
+    for (const x of [-3.5, 3.5]) add(1.4, 0.08, 1.4, new THREE.MeshBasicMaterial({ color: 0xfff6d2 }), ox + x, rh - 0.05, oz);   // ceiling lights
+    const solid = (w, hh, d, mat, x, z, y) => { add(w, hh, d, mat, ox + x, (y || 0) + hh / 2 + 0.1, oz + z); worldSolid(ox + x - w / 2, oz + z - d / 2, ox + x + w / 2, oz + z + d / 2, (y || 0) + hh); };
+    const sitter = (x, z, yaw, shirt, k) => { const p = stadium.person(shirt, 0x2d3340, 'sit', G, ox + x, oz + z, yaw, k); p.g.userData.dyn = true; return p; };
+    if (ri === 0) {                                                                // flat: sofa + TV, rug, bed, kitchen, bookshelf, plant
+      add(4, 0.03, 3, M(0xb85a5a), ox - 2, 0.12, oz + 0.5).castShadow = false;
+      solid(3.2, 0.5, 1, M(0x2d6fe0), -2, 2.2); solid(3.2, 0.9, 0.3, M(0x2d6fe0), -2, 2.75); for (const s of [-1.75, 1.75]) solid(0.3, 0.75, 1, M(0x2d6fe0), -2 + s, 2.2);
+      solid(2.2, 0.6, 0.6, M(0x5a3a1e), -2, -2.2); add(2.4, 1.3, 0.12, M(0x15181e), ox - 2, 1.4, oz - 2.25);
+      const tv = new THREE.Mesh(new THREE.PlaneGeometry(2.2, 1.15), signTex('BLOCK BALL LIVE', '#2fa84a', '#ffffff')); tv.position.set(ox - 2, 1.4, oz - 2.18); G.add(tv);
+      solid(2.4, 0.5, 3.4, M(0xf4f4f4), 4.8, -3.4); solid(2.4, 0.8, 0.2, M(0x8a5a32), 4.8, -5.1);
+      solid(4, 1, 0.8, M(0xc9ccd1), 3, 4.6); solid(0.8, 2, 0.8, M(0xf4f4f4), 5.6, 4.6);
+      solid(0.4, 2.4, 2.4, M(0x7a5434), -6.6, -1.5); for (let i = 0; i < 6; i++) add(0.3, 0.4, 0.3, M([0xe2231a, 0x2d6fe0, 0xffcf2e, 0x2fa84a][i % 4]), ox - 6.4, 0.6 + Math.floor(i / 3) * 0.8, oz - 2.2 + (i % 3) * 0.6);
+      add(0.6, 0.6, 0.6, M(0x8a5a32), ox + 6, 0.4, oz + 0.5); add(1, 1, 1, M(0x3f8f2c), ox + 6, 1.2, oz + 0.5);
+      sitter(-2.6, 2.0, -Math.PI / 2, 0xa07ae8, 90);
+    } else if (ri === 1) {                                                         // sports shop: ball shelves, kit rails, counter + shopkeeper
+      for (const z of [-3, 0.5]) { solid(8, 0.12, 0.9, M(0x8a929c), -1, z, 0.8); solid(8, 0.12, 0.9, M(0x8a929c), -1, z, 1.6); for (let i = 0; i < 12; i++) add(0.38, 0.38, 0.38, M(i % 3 === 0 ? 0xffcf2e : 0xffffff), ox - 4.6 + (i % 6) * 1.4, i < 6 ? 1.15 : 1.95, oz + z); }
+      for (let i = 0; i < 7; i++) { add(0.05, 0.05, 0.05, M(0x2b313b), 0, 0, 0); add(0.7, 0.9, 0.1, M([0xe2231a, 0x2d6fe0, 0x2fa84a, 0xffcf2e, 0x15181e, 0xf4f4f4, 0xe8732a][i]), ox - 6.2, 1.6, oz - 3.6 + i * 1.1); }
+      solid(0.15, 0.15, 7.8, M(0x2b313b), -6.2, -0.3, 2.1);
+      solid(3, 1.1, 1, M(0x7a5434), 4.5, -3.5);
+      const keeper = stadium.person(0xe2231a, 0x15181e, 'stand', G, ox + 4.5, oz - 4.4, -Math.PI / 2, 91); keeper.g.userData.dyn = true; keeper.g.rotation.y = Math.PI / 2 * -1;
+      WORLD.spots.push({ x: ox + 4.5, z: oz - 2.6, r: 2, label: 'E: TALK TO THE SHOPKEEPER', act: () => toast(pick(['"BOOTS, BALLS, KITS — BEST IN BLOCK TOWN!"', '"FOR CARDS, TRY THE CARD SHOP ON THE CORNER."', '"I HEAR ZION HAS NEVER LOST A 1V1…"']), 2.4), inside: true });
+    } else {                                                                       // café: tables, chairs, coffee bar, customers
+      solid(5, 1.1, 1, M(0x5a3a1e), 3.5, -4); add(0.6, 0.7, 0.5, M(0x8a929c), ox + 2.5, 1.55, oz - 4); add(0.6, 0.7, 0.5, M(0xb9bec6), ox + 4.5, 1.55, oz - 4);
+      const barista = stadium.person(0xf4f4f4, 0x15181e, 'stand', G, ox + 3.5, oz - 4.9, Math.PI / 2 * -1, 92); barista.g.userData.dyn = true; barista.g.rotation.y = -Math.PI / 2;
+      for (const [x, z] of [[-4, -1.5], [-4, 2.5], [0, 1], [3.5, 2.8]]) { solid(1.2, 0.8, 1.2, M(0xf4f4f4), x, z); for (const s of [-1, 1]) add(0.5, 0.5, 0.5, M(0xb85a5a), ox + x + s * 1.1, 0.35, oz + z); add(0.15, 0.15, 0.15, M(0xffffff), ox + x, 0.98, oz + z); }
+      sitter(-5.1, -1.5, 0, 0x2fa84a, 93); sitter(1.1, 1, Math.PI, 0xffcf2e, 94);
+      WORLD.spots.push({ x: ox + 3.5, z: oz - 2.7, r: 2, label: 'E: BUY A HOT CHOCOLATE (5 COINS)', act: () => { loadClub(); if (club.coins >= 5) { club.coins -= 5; saveClub(); toast('MMM, HOT CHOCOLATE! YOU FEEL SPEEDY', 2); WORLD.boostT = 30; } else toast('NOT ENOUGH COINS', 1.2); }, inside: true });
+    }
+    const exit = { x: ox, z: oz + rd / 2 - 1.2 };
+    WORLD.rooms.push({ name: R0.name, ox, oz, entry: [ox, oz + rd / 2 - 1.8], exit });
+    WORLD.spots.push({ x: exit.x, z: exit.z, r: 1.8, label: 'E: GO OUTSIDE', act: () => worldExitRoom(), inside: true });
+  });
+  (WORLD.doors || []).forEach((d, i) => WORLD.spots.push({ x: d[0], z: d[1] - 0.6, r: 1.7, label: 'E: GO INSIDE (' + ROOMS[i % 3].name + ')', act: () => worldEnterRoom(i % 3, d), door: true }));
   for (const j of WORLD.jugglers) j.ball.userData.dyn = true;              // these balls move every frame: keep them out of the merge
   mergeGroup(G);
   WORLD.built = true;
@@ -5469,6 +5518,18 @@ function worldTags() {                         // name tags over friends in town
     R2.tag.style.display = ''; R2.tag.style.left = ((v3.x + 1) / 2 * innerWidth) + 'px'; R2.tag.style.top = ((1 - v3.y) / 2 * innerHeight) + 'px';
   }
 }
+function worldEnterRoom(ri, door) {
+  if (WORLD.driving) return;
+  const R2 = WORLD.rooms[ri], me = P.R7; WORLD.inside = { ri, back: [door[0], door[1] + 0.8] };
+  me.x = R2.entry[0]; me.z = R2.entry[1]; me.vx = me.vz = 0; me.yaw = -Math.PI / 2; WORLD.camYaw = -Math.PI / 2;
+  cam.p.set(me.x, 2.6, me.z + 3.5); cam.t.set(me.x, 1.4, me.z - 3);
+  toast('INSIDE: ' + R2.name, 1.4);
+}
+function worldExitRoom() {
+  const me = P.R7, b = WORLD.inside ? WORLD.inside.back : [WX, WZ + 4]; WORLD.inside = null;
+  me.x = b[0]; me.z = b[1]; me.vx = me.vz = 0; me.yaw = Math.PI / 2; WORLD.camYaw = Math.PI / 2;
+  cam.p.set(me.x, 4, me.z - 6); cam.t.set(me.x, 1.4, me.z + 3);
+}
 function worldMapBase() {
   const c = document.createElement('canvas'); c.width = c.height = 180; const g = c.getContext('2d'), s = 180 / 200;
   g.fillStyle = '#4a5260'; g.fillRect(0, 0, 180, 180);
@@ -5519,7 +5580,7 @@ function enterWorld() {
   me.root.visible = true; me.act = null; me.down = 0; me.charge = 0; me.x = WX; me.z = WZ + 4; me.vx = me.vz = 0; me.yaw = -Math.PI / 2; me._ox = null;
   WORLD.ballHome = [WX - 9, WZ + 10];                                          // the ball waits in the corner of the square — go and get it
   ball.x = WORLD.ballHome[0]; ball.y = R; ball.z = WORLD.ballHome[1]; ball.vx = ball.vy = ball.vz = 0; WORLD.kickCd = 0; WORLD.ballAway = 0;
-  WORLD.camYaw = -Math.PI / 2; WORLD.camPitch = 0.38; WORLD.mouseT = 0; worldLock(true); WORLD.driving = null; WORLD.mission = null; WORLD.parcel.visible = false; WORLD.target.visible = false; $('whObj').classList.remove('show');
+  WORLD.inside = null; WORLD.camYaw = -Math.PI / 2; WORLD.camPitch = 0.38; WORLD.mouseT = 0; worldLock(true); WORLD.driving = null; WORLD.mission = null; WORLD.parcel.visible = false; WORLD.target.visible = false; $('whObj').classList.remove('show');
   if (!WORLD.mapBase) WORLD.mapBase = worldMapBase();
   cam.p.set(me.x, 4, me.z + 7); cam.t.set(me.x, 1.4, me.z - 3); cam.seg = -1;          // snap the camera to town (don't fly 1.3 km through buildings)
   toast('WELCOME TO BLOCK TOWN', 2);
@@ -5564,7 +5625,8 @@ function worldStep(dt) {
   // walk / sprint, relative to the camera (GTA style: the camera swings round behind you)
   let mx = inp.mx, mz = inp.mz; const m = hyp(mx, mz); if (m > 1) { mx /= m; mz /= m; }
   const cy = WORLD.camYaw, cfx = Math.cos(cy), cfz = Math.sin(cy), wx = cfx * -mz + -cfz * mx, wz = cfz * -mz + cfx * mx;
-  const top = (inp.sprint ? 7.4 : 5.0) * (me.charge > 0 ? 0.7 : 1), acc = 28 * dt;
+  WORLD.boostT = Math.max(0, (WORLD.boostT || 0) - dt);
+  const top = (inp.sprint ? 7.4 : 5.0) * (me.charge > 0 ? 0.7 : 1) * (WORLD.boostT > 0 ? 1.25 : 1), acc = 28 * dt;
   let dvx = wx * top - me.vx, dvz = wz * top - me.vz; const dl = hyp(dvx, dvz); if (dl > acc) { dvx *= acc / dl; dvz *= acc / dl; }
   me.vx += dvx; me.vz += dvz; const pos = { x: me.x + me.vx * dt, z: me.z + me.vz * dt }; worldCollide(pos, 0.42); me.x = pos.x; me.z = pos.z;
   if (hyp(me.vx, me.vz) > 0.6) { me.yaw += wrapA(Math.atan2(me.vz, me.vx) - me.yaw) * Math.min(1, dt * 12); if (mz < 0.2 && !worldMouse()) WORLD.camYaw += wrapA(me.yaw - WORLD.camYaw) * Math.min(1, dt * 2.2); }
@@ -5595,7 +5657,7 @@ function worldStep(dt) {
   const lbl = near ? near.label : '';
   if (lbl !== WORLD.nearLbl) { WORLD.nearLbl = lbl; const el = $('whPrompt'); el.textContent = near ? (TOUCH ? lbl.replace(/^[EF]:/, 'TAP SKILL:') : lbl) : ''; el.classList.toggle('show', !!near); }
   WORLD.near = near;
-  if (near && near.act && inp.skillDown) { if (NET.role && !near.job) { toast('PLAY THAT IN SOLO OPEN WORLD — HERE YOU CAN EXPLORE, DRIVE AND DO JOBS TOGETHER', 2.4); } else { near.act(); return; } }
+  if (near && near.act && inp.skillDown) { if (NET.role && !near.job && !near.door && !near.inside) { toast('PLAY THAT IN SOLO OPEN WORLD — HERE YOU CAN EXPLORE, DRIVE AND DO JOBS TOGETHER', 2.4); } else { near.act(); return; } }
   loadClub(); const top2 = 'BLOCK TOWN · ' + club.coins.toLocaleString() + ' COINS'; if ($('whTop').textContent !== top2) $('whTop').textContent = top2;
   sun.position.set(me.x + 18, 40, me.z + 26); sun.target.position.set(me.x, 0, me.z); sun.target.updateMatrix(); sun.target.updateMatrixWorld();
 }
@@ -5617,6 +5679,7 @@ function worldPhys(dt, me) {               // ball flight + coins (on foot and i
     o3.updateMatrix(); WORLD.coins.setMatrixAt(i, o3.matrix);
   });
   WORLD.coins.instanceMatrix.needsUpdate = true;
+  if (WORLD.sky) WORLD.sky.position.set(camera.position.x, 0, camera.position.z);
   sun.position.set(px + 18, 40, pz + 26); sun.target.position.set(px, 0, pz); sun.target.updateMatrix(); sun.target.updateMatrixWorld();
 }
 function worldNpcs(dt) {
@@ -5708,6 +5771,8 @@ function worldJobs(dt, me) {
 }
 function worldMap(me) {                       // round minimap: north up, you in the middle
   const cv = $('whMap'); if (!cv || !WORLD.mapBase) return;
+  cv.style.display = WORLD.inside ? 'none' : '';
+  if (WORLD.inside) return;
   WORLD.mapT = (WORLD.mapT || 0) + 1; if (WORLD.mapT % 3) return;
   const g = cv.getContext('2d'), s = 180 / 200, px = WORLD.driving ? WORLD.driving.x : me.x, pz = WORLD.driving ? WORLD.driving.z : me.z;
   g.save(); g.clearRect(0, 0, 180, 180); g.beginPath(); g.arc(90, 90, 90, 0, Math.PI * 2); g.clip();
