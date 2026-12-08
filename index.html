@@ -993,7 +993,8 @@ const stadium = (() => {
     const g = new THREE.Group(); g.position.set(x, 0, z); g.rotation.y = yaw; g.userData.dyn = true; g.userData.noShadow = true; parent.add(g);
     const skin = M(SKINS[k % SKINS.length]), hair = M(HAIRS[(k * 3) % HAIRS.length]), sh = M(shirt), pa = M(pants), dark = M(0x15181e);
     const hip = pose === 'stand' ? 0.75 : pose === 'kneel' ? 0.42 : 0.5;
-    if (pose === 'stand') { for (const s of [-1, 1]) mk(0.2, 0.75, 0.22, pa, 0, 0.375, s * 0.12, g); }
+    const legs = [];
+    if (pose === 'stand') { for (const s of [-1, 1]) { const lg = new THREE.Group(); lg.position.set(0, 0.75, s * 0.12); g.add(lg); mk(0.2, 0.75, 0.22, pa, 0, -0.375, 0, lg); legs.push(lg); } }   // hip pivots
     else if (pose === 'kneel') { mk(0.2, 0.42, 0.22, pa, 0, 0.21, 0.12, g); mk(0.5, 0.2, 0.22, pa, -0.15, 0.1, -0.12, g); }
     else { for (const s of [-1, 1]) { mk(0.45, 0.2, 0.22, pa, 0.2, 0.42, s * 0.12, g); mk(0.2, 0.42, 0.22, pa, 0.38, 0.21, s * 0.12, g); } }
     mk(0.26, 0.62, 0.5, sh, 0, hip + 0.31, 0, g);                                   // body
@@ -1002,7 +1003,7 @@ const stadium = (() => {
     for (const s of [-1, 1]) mk(0.02, 0.06, 0.06, dark, 0.215, 0.25, s * 0.09, head);   // eyes
     const arms = [];
     for (const s of [-1, 1]) { const a = new THREE.Group(); a.position.set(0, hip + 0.56, s * 0.33); g.add(a); mk(0.18, 0.5, 0.18, sh, 0, -0.22, 0, a); mk(0.17, 0.12, 0.17, skin, 0, -0.5, 0, a); arms.push(a); }
-    return { g, head, arms, hip };
+    return { g, head, arms, hip, legs };
   }
   // ---- TV cameras on tripods, each with an operator who pans to follow the ball
   const cams = [];
@@ -1191,6 +1192,7 @@ const stadium = (() => {
           const st = t * (w.jog ? 11 : 6.5) + w.s;
           w.p.g.position.set(x + nx, Math.abs(Math.sin(st)) * (w.jog ? 0.12 : 0.04), z + nz); w.p.g.rotation.y = -fy;
           w.p.arms[0].rotation.z = Math.sin(st) * (w.jog ? 0.9 : 0.45); w.p.arms[1].rotation.z = -Math.sin(st) * (w.jog ? 0.9 : 0.45);
+          if (w.p.legs.length) { const la = w.jog ? 0.85 : 0.5; w.p.legs[0].rotation.z = -Math.sin(st) * la; w.p.legs[1].rotation.z = Math.sin(st) * la; }
           if (w.dog) { const bx = x + nx - Math.cos(fy) * -1.1 + Math.sin(fy) * 0.6, bz = z + nz - Math.sin(fy) * -1.1 - Math.cos(fy) * 0.6; w.dog.position.set(bx, Math.abs(Math.sin(st * 1.6)) * 0.05, bz); w.dog.rotation.y = -fy; }
         }
         for (const d of parkLife.ducks) { d.a += d.sp * dt; const pd = PARK.pond; d.g.position.set(pd.x + Math.cos(d.a) * pd.rx * d.r * 1.6, 0.05 + Math.sin(t * 2 + d.a) * 0.02, pd.z + Math.sin(d.a) * pd.rz * d.r * 1.6); d.g.rotation.y = -(d.a + Math.PI / 2); }
@@ -5305,7 +5307,7 @@ function buildWorld() {
       worldSolid(cx - cw / 2, cz + cd / 2 - 0.1, cx - 2, cz + cd / 2 + 0.1, 3.3); worldSolid(cx + 2, cz + cd / 2 - 0.1, cx + cw / 2, cz + cd / 2 + 0.1, 3.3);   // a gap in the near fence to walk in
       const sign = new THREE.Mesh(new THREE.PlaneGeometry(6, 1.4), signTex(C.name + '  ' + '★'.repeat(C.stars) + '  1V1', '#ffcf2e', '#12151c')); sign.position.set(cx, 4.3, cz + cd / 2); G.add(sign);
       const loc = stadium.person(0x15181e, 0x2d3340, 'stand', G, cx + 3, cz, -Math.PI / 2, 60 + C.stars); loc.g.userData.dyn = true;
-      WORLD.jugglers.push({ p: loc, ball: add(0.3, 0.3, 0.3, white, cx + 3, 1, cz + 0.4), x: cx + 3, z: cz + 0.4, ph: C.stars });
+      WORLD.jugglers.push({ p: loc, ball: add(0.3, 0.3, 0.3, white, cx + 3, 1, cz), gx: cx + 3, gz: cz, yaw: -Math.PI / 2, ph: C.stars * 0.37 });
       WORLD.spots.push({ x: cx + 3, z: cz, r: 3.2, label: 'E: STREET 1V1 vs ' + C.name + ' ' + '★'.repeat(C.stars), act: () => startStreetMatch(C) });
     } else if (kind === 'gate') {                                                     // the way to the stadium
       for (const s of [-1, 1]) { add(1.6, 7, 1.6, M(0x8a929c), cx + s * 5, 3.62, cz); worldSolid(cx + s * 5 - 0.8, cz - 0.8, cx + s * 5 + 0.8, cz + 0.8, 7); }
@@ -5347,7 +5349,10 @@ function buildWorld() {
     const p = stadium.person(shirts[i], 0x3a4150, 'stand', G, pts[0][0], pts[0][1], 0, 70 + i); p.g.userData.dyn = true;
     WORLD.npcs.push({ p, pts, k: i % 4, u: Math.random(), sp: 1 + Math.random() * 0.6, dir: i % 2 ? 1 : -1 });
   }
-  for (let i = 0; i < 3; i++) { const x = WX - 4 + i * 4, z = WZ + 8; const p = stadium.person(shirts[(i + 3) % 8], 0x2d3340, 'stand', G, x, z, -Math.PI / 2, 80 + i); p.g.userData.dyn = true; WORLD.jugglers.push({ p, ball: add(0.3, 0.3, 0.3, white, x, 1, z + 0.4), x, z: z + 0.4, ph: i * 1.3 }); }
+  for (const [ox, oz, yaw] of [[-8, 6, 0.6], [3, 11, 2.2], [-9, -9, -0.9], [10, -11, 3.6]]) {   // keepy-uppy kids dotted round the square, not in a queue
+    const x = WX + ox, z = WZ + oz, p = stadium.person(shirts[(WORLD.jugglers.length + 3) % 8], 0x2d3340, 'stand', G, x, z, yaw, 80 + WORLD.jugglers.length); p.g.userData.dyn = true;
+    WORLD.jugglers.push({ p, ball: add(0.3, 0.3, 0.3, white, x, 1, z), gx: x, gz: z, yaw, ph: Math.random() });
+  }
   // ---- cars: traffic loops round the blocks (driving on the right), your cars wait at the kerb
   const carGeo = { body: new THREE.BoxGeometry(3.6, 0.9, 1.8), cab: new THREE.BoxGeometry(2, 0.75, 1.6), wheel: new THREE.BoxGeometry(0.7, 0.7, 0.3), lamp: new THREE.BoxGeometry(0.1, 0.22, 0.4) };
   const glass = M(0x6b8fb3), tyre = M(0x15181e), headM = new THREE.MeshBasicMaterial({ color: 0xfff1b8 }), tailM = new THREE.MeshBasicMaterial({ color: 0xe2231a });
@@ -5625,8 +5630,18 @@ function worldNpcs(dt) {
     for (const c of WORLD.cars) { const sp = Math.abs(c.v); if (sp < 2) continue; const dx = x - c.x, dz = z - c.z, ahead = dx * Math.cos(c.yaw) + dz * Math.sin(c.yaw); if (hyp(dx, dz) < 3.2 && ahead > -1) { dodge = 1.6; n.dodgeDir = (dx * -Math.sin(c.yaw) + dz * Math.cos(c.yaw)) >= 0 ? 1 : -1; n.dodgeYaw = c.yaw; } }
     n.dodge = Math.max(0, dodge - dt * 1.2); const dd = Math.min(1, n.dodge) * 2.2 * (n.dodgeDir || 1), oy = n.dodgeYaw || 0;
     n.p.g.position.set(x - Math.sin(oy) * dd, 0.12 + Math.abs(Math.sin(st)) * 0.04 + (n.dodge > 1.2 ? (n.dodge - 1.2) * 1.2 : 0), z + Math.cos(oy) * dd); n.p.g.rotation.y = -yaw; n.p.arms[0].rotation.z = n.dodge > 0.5 ? 2.6 : Math.sin(st) * 0.45; n.p.arms[1].rotation.z = n.dodge > 0.5 ? 2.6 : -Math.sin(st) * 0.45;
+    if (n.p.legs.length) { n.p.legs[0].rotation.z = -Math.sin(st) * 0.5; n.p.legs[1].rotation.z = Math.sin(st) * 0.5; }
   }
-  for (const j of WORLD.jugglers) { const u = (t * 1.6 + j.ph) % 1; j.ball.position.set(j.x, 0.35 + 4 * u * (1 - u) * 1.3, j.z); j.ball.rotation.x = t * 6; j.p.head.rotation.z = 0.2 + u * 0.2; }
+  for (const j of WORLD.jugglers) {
+    const c = t / 0.95 + j.ph, n = Math.floor(c), u = c - n, side = n % 2 ? 1 : -1;     // one touch per cycle, left foot then right
+    const fx = Math.cos(j.yaw), fz = -Math.sin(j.yaw), sx = Math.sin(j.yaw), sz = Math.cos(j.yaw);   // the figure's forward and sideways
+    const lift = Math.max(0, 1 - Math.min(u, 1 - u) * 5);                         // the foot comes up just as the ball drops onto it
+    const li = side > 0 ? 1 : 0; j.p.legs[li].rotation.z = lift * 1.05; j.p.legs[1 - li].rotation.z = 0;
+    j.p.arms[0].rotation.z = 0.5 + lift * 0.4; j.p.arms[1].rotation.z = 0.5 + lift * 0.4;   // arms out for balance
+    const by = 0.42 + lift * 0.18 + 1.25 * 4 * u * (1 - u);
+    j.ball.position.set(j.gx + fx * (0.38 + lift * 0.12) + sx * side * 0.12, by, j.gz + fz * (0.38 + lift * 0.12) + sz * side * 0.12); j.ball.rotation.x = t * 7;
+    j.p.head.rotation.z = -0.15 - (1 - Math.abs(u - 0.5) * 2) * 0.25;               // eyes on the ball
+  }
   if (WORLD.portal) WORLD.portal.material.opacity = 0.25 + 0.15 * Math.sin(t * 3);
 }
 function worldCars(dt, inp) {                // traffic + your car
