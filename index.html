@@ -3958,6 +3958,7 @@ function applyPose(p, Q) {
   if (p.blinkT < -0.13) p.blinkT = Math.random() < 0.2 ? 0.16 : rnd(2.2, 4.8);    // sometimes a quick double blink
   const eyes = EXPR[e].find(n => n[0] === 'e');
   if (eyes !== 'e_happy') { p.face[eyes].visible = !blink; p.face.e_closed.visible = blink; }
+  if (p.hideFace) for (const g of Object.values(p.face)) g.visible = false;            // you drew your own face over it
   // ---- living faces: eyes follow the ball, mouths and brows move, tears drip
   const now = performance.now() / 1000 + p.k * 0.37;
   const relDeg = hyp(ball.x - p.x, ball.z - p.z) > 0.3 ? wrapA(Math.atan2(ball.z - p.z, ball.x - p.x) - p.yaw) * 57.3 : 0;
@@ -5813,7 +5814,7 @@ function wearLook(p, L) {
 const DRAW_PARTS = [{ id: 'head', w: 16, h: 16, label: 'HEAD' }, { id: 'shirt', w: 16, h: 24, label: 'SHIRT' }, { id: 'pants', w: 16, h: 22, label: 'PANTS' }];
 const DRAW_KEY = 'blockball_draw';
 function emptyDraw() { const D = {}; for (const P2 of DRAW_PARTS) D[P2.id] = new Array(P2.w * P2.h).fill(-1); return D; }
-function cleanDraw(src) { const D = emptyDraw(); if (src && typeof src === 'object') for (const P2 of DRAW_PARTS) { const a = src[P2.id]; if (Array.isArray(a)) for (let i = 0; i < D[P2.id].length; i++) { const v = +a[i]; D[P2.id][i] = Number.isFinite(v) && v >= 0 ? clamp(v | 0, 0, 0xffffff) : -1; } } return D; }
+function cleanDraw(src) { const D = emptyDraw(); if (src && typeof src === 'object') D.noFace = !!src.noFace; if (src && typeof src === 'object') for (const P2 of DRAW_PARTS) { const a = src[P2.id]; if (Array.isArray(a)) for (let i = 0; i < D[P2.id].length; i++) { const v = +a[i]; D[P2.id][i] = Number.isFinite(v) && v >= 0 ? clamp(v | 0, 0, 0xffffff) : -1; } } return D; }
 function myDraw() { if (!WORLD.draw) { let s = null; try { s = JSON.parse(localStorage.getItem(DRAW_KEY)); } catch (e) {} WORLD.draw = cleanDraw(s); } return WORLD.draw; }
 function drawPack(D) {                            // compact text: a colour list, then one character per pixel ('.' = nothing)
   const cols = [], parts = DRAW_PARTS.map(P2 => {
@@ -5823,12 +5824,13 @@ function drawPack(D) {                            // compact text: a colour list
       s += k.toString(36); }
     return s;
   });
-  return cols.map(c => c.toString(16).padStart(6, '0')).join(',') + '|' + parts.join('|');
+  return cols.map(c => c.toString(16).padStart(6, '0')).join(',') + '|' + parts.join('|') + (D.noFace ? '|f' : '');
 }
 function drawUnpack(str) {
   if (typeof str !== 'string' || str.length > 6000) return null;
-  const seg = str.split('|'); if (seg.length !== DRAW_PARTS.length + 1) return null;
+  const seg = str.split('|'); if (seg.length !== DRAW_PARTS.length + 1 && seg.length !== DRAW_PARTS.length + 2) return null;
   const cols = seg[0] ? seg[0].split(',').slice(0, 36).map(x => clamp(parseInt(x, 16) || 0, 0, 0xffffff)) : [], D = emptyDraw();
+  D.noFace = seg[DRAW_PARTS.length + 1] === 'f';
   DRAW_PARTS.forEach((P2, j) => { const s = seg[j + 1] || '', a = D[P2.id]; for (let i = 0; i < Math.min(s.length, a.length); i++) { if (s[i] === '.') continue; const k = parseInt(s[i], 36); if (k >= 0 && k < cols.length) a[i] = cols[k]; } });
   return D;
 }
@@ -5848,14 +5850,20 @@ function wearDraw(p, D) {
       plane(Pa.mat, 0.25, 0.38, u0, u1, 0, 1 - tf, p.knee[s], 0.133, -0.17, 0, Math.PI / 2);
     }
   }
+  setHideFace(p, !!(D && D.noFace));
   for (const P2 of DRAW_PARTS) {
     const d = W.dec[P2.id], g = d.cv.getContext('2d'), a = (D && D[P2.id]) || []; g.clearRect(0, 0, P2.w, P2.h);
     for (let i = 0; i < P2.w * P2.h; i++) { const c = a[i]; if (c == null || c < 0) continue; g.fillStyle = '#' + c.toString(16).padStart(6, '0'); g.fillRect(i % P2.w, Math.floor(i / P2.w), 1, 1); }
     d.tx.needsUpdate = true;
   }
 }
+function setHideFace(p, on) {
+  p.hideFace = on; const nose = p.head.children[6]; if (nose && nose.isMesh) nose.visible = !on;
+  if (on) for (const g of Object.values(p.face)) g.visible = false; else { p.shownExpr = ''; p.setFace(p.expr || 'neutral'); }
+}
 function unwearLook(p) {
   const W = p._worn; if (!W) return;
+  if (p.hideFace) setHideFace(p, false);
   if (W.decMeshes) { for (const m of W.decMeshes) { m.parent && m.parent.remove(m); m.geometry.dispose(); } for (const d of Object.values(W.dec)) { d.tx.dispose(); d.mat.dispose(); } }
   for (const [m, , mat] of W.parts) m.material = mat;
   p.numMesh.visible = W.num; p.nameMesh.visible = W.name;
@@ -5894,7 +5902,8 @@ function drawDesigner() {
       + '<div class="sws">' + [['pen', 'PEN'], ['erase', 'ERASER'], ['fill', 'FILL']].map(([k, n]) => '<button class="st' + (B.tool === k ? ' on' : '') + '" data-tool="' + k + '">' + n + '</button>').join('') + '</div>'
       + '<div class="sws"><button class="st' + (B.size === 1 ? ' on' : '') + '" data-size="1">THIN</button><button class="st' + (B.size === 2 ? ' on' : '') + '" data-size="2">THICK</button><button class="st' + (B.mirror ? ' on' : '') + '" data-dact="mirror">MIRROR</button></div>'
       + '<div class="sws"><button class="st" data-dact="undo">UNDO</button><button class="st" data-dact="clear">CLEAR</button></div>'
-      + '<div class="sub" style="margin:0">' + (WORLD.dgDraw === 'head' ? 'PAINT OVER YOUR FACE · LEAVE IT EMPTY TO KEEP YOUR FACE' : WORLD.dgDraw === 'shirt' ? 'SHOWS ON THE FRONT AND BACK' : 'LEFT HALF = LEFT LEG · TOP = THIGHS') + '</div>'
+      + (WORLD.dgDraw === 'head' ? '<div class="sws"><button class="st' + (myDraw().noFace ? ' on' : '') + '" data-dact="noface">' + (myDraw().noFace ? 'FACE HIDDEN · SHOW IT' : 'HIDE FACE (EYES, BROWS, NOSE, MOUTH)') + '</button></div>' : '')
+      + '<div class="sub" style="margin:0">' + (WORLD.dgDraw === 'head' ? (myDraw().noFace ? 'YOUR DRAWING IS THE WHOLE FACE NOW' : 'PAINT OVER YOUR FACE · LEAVE IT EMPTY TO KEEP YOUR FACE') : WORLD.dgDraw === 'shirt' ? 'SHOWS ON THE FRONT AND BACK' : 'LEFT HALF = LEFT LEG · TOP = THIGHS') + '</div>'
       + '</div></div>';
   }
   html += '</div>';
@@ -5913,11 +5922,11 @@ function dgDrawInit(el) {                          // the pixel drawing pad
       const base = id === 'head' ? L.skin : id === 'shirt' ? L.topC : (y >= 10 && L.bot === 1 ? L.skin : L.botC);
       g.fillStyle = hx(base); g.fillRect(x * cell, y * cell, cell, cell);
     }
-    if (id === 'head') {                                                                // faint guide: where your eyes, nose and mouth are
+    if (id === 'head' && !D.noFace) {                                                   // faint guide: where your eyes, nose and mouth are
       g.fillStyle = 'rgba(255,255,255,0.35)'; for (const x of [3, 4, 11, 12]) g.fillRect(x * cell, 7 * cell, cell, cell * 2);
       g.fillStyle = 'rgba(0,0,0,0.18)'; g.fillRect(7 * cell, 9 * cell, cell * 2, cell * 2); g.fillRect(6 * cell, 12 * cell, cell * 4, cell);
-      g.fillStyle = hx(L.hair); g.globalAlpha = 0.5; g.fillRect(0, 0, P2.w * cell, cell * 2); g.globalAlpha = 1;
     }
+    if (id === 'head') { g.fillStyle = hx(L.hair); g.globalAlpha = 0.5; g.fillRect(0, 0, P2.w * cell, cell * 2); g.globalAlpha = 1; }
     if (id === 'pants') { g.fillStyle = 'rgba(0,0,0,0.5)'; g.fillRect(8 * cell - 1, 0, 2, P2.h * cell); }   // the gap between your legs
     for (let i = 0; i < a.length; i++) if (a[i] >= 0) { g.fillStyle = hx(a[i]); g.fillRect((i % P2.w) * cell, Math.floor(i / P2.w) * cell, cell, cell); }
     g.strokeStyle = 'rgba(0,0,0,0.12)'; g.lineWidth = 1; g.beginPath();
@@ -5958,6 +5967,7 @@ function dgDrawInit(el) {                          // the pixel drawing pad
     else if (t.dataset.tool) B.tool = t.dataset.tool;
     else if (t.dataset.size) B.size = +t.dataset.size;
     else if (t.dataset.dact === 'mirror') B.mirror = !B.mirror;
+    else if (t.dataset.dact === 'noface') D.noFace = !D.noFace;
     else if (t.dataset.dact === 'clear') { snap(); a.fill(-1); }
     else if (t.dataset.dact === 'undo') { for (let i = undo.length - 1; i >= 0; i--) if (undo[i][0] === id) { const [, prev] = undo.splice(i, 1)[0]; for (let k = 0; k < a.length; k++) a[k] = prev[k]; break; } }
     SFX.tap(0.3); wearDraw(P.R7, D); drawDesigner();
