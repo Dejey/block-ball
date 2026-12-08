@@ -5900,7 +5900,8 @@ function drawDesigner() {
     html += '<div class="drawer" data-dp="' + WORLD.dgDraw + '"><canvas></canvas><div class="dtools">'
       + '<div class="sws">' + BR.map(c => '<div class="sw' + (B.c === c && B.tool !== 'erase' ? ' on' : '') + '" data-brush="' + c + '" style="background:' + hx(c) + '"></div>').join('') + '<input type="color" value="' + hx(B.c) + '" title="ANY COLOUR"></div>'
       + '<div class="sws">' + [['pen', 'PEN'], ['erase', 'ERASER'], ['fill', 'FILL']].map(([k, n]) => '<button class="st' + (B.tool === k ? ' on' : '') + '" data-tool="' + k + '">' + n + '</button>').join('') + '</div>'
-      + '<div class="sws"><button class="st' + (B.size === 1 ? ' on' : '') + '" data-size="1">THIN</button><button class="st' + (B.size === 2 ? ' on' : '') + '" data-size="2">THICK</button><button class="st' + (B.mirror ? ' on' : '') + '" data-dact="mirror">MIRROR</button></div>'
+      + '<div class="sws"><button class="st' + (B.size === 1 ? ' on' : '') + '" data-size="1">THIN</button><button class="st' + (B.size === 2 ? ' on' : '') + '" data-size="2">THICK</button></div><div class="sws"><button class="st' + (B.mirror ? ' on' : '') + '" data-dact="mirror">' + (B.mirror ? 'SYMMETRY: ON' : 'SYMMETRY: OFF') + '</button></div>'
+      + '<div class="sws"><button class="st" data-dact="symL">COPY LEFT SIDE TO RIGHT</button><button class="st" data-dact="symR">COPY RIGHT SIDE TO LEFT</button></div>'
       + '<div class="sws"><button class="st" data-dact="undo">UNDO</button><button class="st" data-dact="clear">CLEAR</button></div>'
       + (WORLD.dgDraw === 'head' ? '<div class="sws"><button class="st' + (myDraw().noFace ? ' on' : '') + '" data-dact="noface">' + (myDraw().noFace ? 'FACE HIDDEN · SHOW IT' : 'HIDE FACE (EYES, BROWS, NOSE, MOUTH)') + '</button></div>' : '')
       + '<div class="sub" style="margin:0">' + (WORLD.dgDraw === 'head' ? (myDraw().noFace ? 'YOUR DRAWING IS THE WHOLE FACE NOW' : 'PAINT OVER YOUR FACE · LEAVE IT EMPTY TO KEEP YOUR FACE') : WORLD.dgDraw === 'shirt' ? 'SHOWS ON THE FRONT AND BACK' : 'LEFT HALF = LEFT LEG · TOP = THIGHS') + '</div>'
@@ -5933,6 +5934,7 @@ function dgDrawInit(el) {                          // the pixel drawing pad
     for (let x = 1; x < P2.w; x++) { g.moveTo(x * cell + 0.5, 0); g.lineTo(x * cell + 0.5, P2.h * cell); }
     for (let y = 1; y < P2.h; y++) { g.moveTo(0, y * cell + 0.5); g.lineTo(P2.w * cell, y * cell + 0.5); }
     g.stroke();
+    if (B.mirror) { g.strokeStyle = '#ffcf2e'; g.lineWidth = 2; g.setLineDash([4, 3]); g.beginPath(); g.moveTo(P2.w / 2 * cell, 0); g.lineTo(P2.w / 2 * cell, P2.h * cell); g.stroke(); g.setLineDash([]); }   // the line your drawing is mirrored across
   };
   const show = () => { paint(); wearDraw(P.R7, D); };
   const undo = WORLD.dgUndo || (WORLD.dgUndo = []);
@@ -5968,6 +5970,7 @@ function dgDrawInit(el) {                          // the pixel drawing pad
     else if (t.dataset.size) B.size = +t.dataset.size;
     else if (t.dataset.dact === 'mirror') B.mirror = !B.mirror;
     else if (t.dataset.dact === 'noface') D.noFace = !D.noFace;
+    else if (t.dataset.dact === 'symL' || t.dataset.dact === 'symR') { snap(); const L2R = t.dataset.dact === 'symL'; for (let y = 0; y < P2.h; y++) for (let x = 0; x < P2.w / 2; x++) { const l = y * P2.w + x, r = y * P2.w + (P2.w - 1 - x); if (L2R) a[r] = a[l]; else a[l] = a[r]; } }
     else if (t.dataset.dact === 'clear') { snap(); a.fill(-1); }
     else if (t.dataset.dact === 'undo') { for (let i = undo.length - 1; i >= 0; i--) if (undo[i][0] === id) { const [, prev] = undo.splice(i, 1)[0]; for (let k = 0; k < a.length; k++) a[k] = prev[k]; break; } }
     SFX.tap(0.3); wearDraw(P.R7, D); drawDesigner();
