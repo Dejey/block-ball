@@ -243,6 +243,8 @@
   #talkBox .tkH { display: flex; align-items: center; gap: 10px; margin-bottom: 6px; }
   #talkBox .tkN { font-family: 'Press Start 2P', monospace; font-size: 13px; color: #ffcf2e; }
   #talkBox .tkP { font-size: 10px; font-weight: 900; letter-spacing: 2px; color: #fff9; }
+  #talkBox .tkX { margin-left: 10px; width: 30px; height: 30px; background: #c0392b; color: #fff; border: 0; font-family: 'Press Start 2P', monospace; font-size: 13px; cursor: pointer; box-shadow: 0 3px 0 #0007; flex: none; }
+  #talkBox .tkX:hover { background: #e74c3c; }
   #talkBox .tkF { margin-left: auto; display: flex; gap: 3px; align-items: center; font-size: 9px; font-weight: 900; letter-spacing: 1px; color: #fff9; }
   #talkBox .tkF i { width: 12px; height: 10px; background: #2a3240; display: inline-block; }
   #talkBox .tkF i.on { background: #ff5a8a; }
@@ -3786,8 +3788,9 @@ function computePose(p, dt) {
   }
   // head tracks the ball
   const dx = ball.x - p.x, dz = ball.z - p.z, d = hyp(dx, dz);
-  const ty = d > 0.05 ? clamp(wrapA(Math.atan2(dz, dx) - p.yaw) * 57.3, -65, 65) * 0.75 : 0;
-  const tp = clamp(-Math.atan2(ball.y - 1.7, Math.max(d, 0.3)) * 57.3 * 0.6, -30, 30);
+  let ty = d > 0.05 ? clamp(wrapA(Math.atan2(dz, dx) - p.yaw) * 57.3, -65, 65) * 0.75 : 0;
+  let tp = clamp(-Math.atan2(ball.y - 1.7, Math.max(d, 0.3)) * 57.3 * 0.6, -30, 30);
+  if (state === 'world') { if (d > 7 || WORLD.talk || WORLD.designing) { ty = 0; tp = 0; } else { ty *= 0.6; tp = clamp(tp * 0.45, -14, 14); } }   // in town: eyes up, just a glance at a nearby ball
   p.hy += (ty - p.hy) * Math.min(1, 6 * dt); p.hp += (tp - p.hp) * Math.min(1, 6 * dt);
   Q.hy = -p.hy; Q.hp = p.hp;
   const tt = performance.now() / 1000 + p.k * 1.7;
@@ -5198,7 +5201,7 @@ document.querySelectorAll('[data-ut]').forEach(b => b.onclick = () => utTab(b.da
 $('watchBtn').onclick = () => startWatch();
 $('worldBtn').onclick = () => enterWorld();
 $('utBtn').onclick = () => { initAudio(); openUT('squad'); };
-$('utBack').onclick = () => { $('ut').classList.add('hidden'); $('menu').classList.remove('hidden'); };
+$('utBack').onclick = () => { $('ut').classList.add('hidden'); if (WORLD.backToTown) { WORLD.backToTown = false; enterWorld(); return; } $('menu').classList.remove('hidden'); };
 
 // ============================================================================ scorer photo on goals
 let scKey = '';
@@ -5308,7 +5311,7 @@ function updateHelpKeys() {
   document.querySelectorAll('.skillKeyText').forEach(el => el.textContent = s + ' your 4 equipped moves · ' + keyName(skills.keys.auto) + ' best equipped move');
 }
 $('skillsBtn').onclick = () => { initAudio(); openSkills(); };
-$('skBack').onclick = () => { skWait = null; $('skillsUI').classList.add('hidden'); $('menu').classList.remove('hidden'); };
+$('skBack').onclick = () => { skWait = null; $('skillsUI').classList.add('hidden'); if (WORLD.backToTown) { WORLD.backToTown = false; enterWorld(); return; } $('menu').classList.remove('hidden'); };
 $('skReset').onclick = () => { skills.keys = Object.assign({}, DEF_KEYS); saveSkills(); drawSkills(); updateHelpKeys(); };
 updateHelpKeys();
 
@@ -5378,7 +5381,7 @@ paintPx();
 $('voiceBtn').onclick = e => { e.currentTarget.blur(); voiceToggle(); };
 $('chatBtn').onclick = e => { e.currentTarget.blur(); chatOpen(!chat.open); };
 $('autoPlay').onclick = e => { e.currentTarget.blur(); if (!watchMode) setAuto(NET.role ? !NET.auto : !cpuRed); };
-$('quitBtn').onclick = () => { paused = false; $('pause').classList.add('hidden'); if (NET.role) leaveOnline(); toMenu(); };
+$('quitBtn').onclick = () => { paused = false; $('pause').classList.add('hidden'); const back = !NET.role && ((WORLD.backToTown && trainingMode) || worldMatch); if (NET.role) leaveOnline(); toMenu(); if (back) { WORLD.backToTown = false; enterWorld(); } };
 $('menuBtn').onclick = () => { if (NET.role) leaveOnline(); toMenu(); $('againBtn').classList.remove('hidden'); $('menuBtn').textContent = 'MENU'; };
 function toMenu() {
   leaveWorld(); if (WORLD.saved) { Object.assign(opts, WORLD.saved); WORLD.saved = null; } worldMatch = null;
@@ -5398,7 +5401,21 @@ function toMenu() {
 const WX = 1300, WZ = 0, BLK = 36, ROADW = 8, TR = 14, TEDGE = TR * BLK + BLK / 2;   // the town (9 x 9 blocks) is built far away from the stadium
 const WORLD = { built: false, group: null, solids: [], spots: [], coins: null, coinPos: [], npcs: [], jugglers: [], idlers: [], ducks: [], blocks: [], hidden: [], light: null, near: null, kickCd: 0, saved: null };
 let worldMatch = null;
-const COURTS = [{ name: 'RIO', stars: 1, diff: 'easy', col: 0x2d6fe0 }, { name: 'KAI', stars: 2, diff: 'normal', col: 0xe2231a }, { name: 'ZION', stars: 3, diff: 'hard', col: 0x2fa84a }];
+const COURTS = [
+  { name: 'RIO', stars: 1, diff: 'easy', col: 0x2d6fe0, town: { shirt: 0x2d6fe0, pants: 0xf4f4f4, k: 10, acc: { hat: 'cap', glasses: null, back: false, scarf: false, phones: false } },
+    look: { skin: 0x8d5524, hair: 0x2a1d14, hairS: 0, top: 0, topC: 0x2d6fe0, bot: 1, botC: 0xf4f4f4, shoes: 0xffcf2e, hat: 1, hatC: 0xf4f4f4, feet: 0 } },
+  { name: 'KAI', stars: 2, diff: 'normal', col: 0xe2231a, town: { shirt: 0xe2231a, pants: 0x5b6b80, k: 11, acc: { hat: null, glasses: 'sun', back: false, scarf: false, phones: false } },
+    look: { skin: 0xf1c27d, hair: 0xd9a441, hairS: 0, top: 2, topC: 0xe2231a, bot: 1, botC: 0x5b6b80, shoes: 0x1d1f24, hat: 0, hatC: 0, feet: 0 } },
+  { name: 'ZION', stars: 3, diff: 'hard', col: 0x2fa84a, town: { shirt: 0x1d1f24, pants: 0x2f4a72, k: 12, acc: { hat: null, glasses: null, back: false, scarf: true, phones: true } },
+    look: { skin: 0x5c3a1e, hair: 0x2a1d14, hairS: 0, top: 1, topC: 0x1d1f24, bot: 0, botC: 0x2f4a72, shoes: 0x2fa84a, hat: 0, hatC: 0, feet: 0 } },
+];
+const STREET_GK = [{ skin: 0xe0ac69, hair: 0x3b2414, hairS: 0, top: 1, topC: 0x6b7280, bot: 0, botC: 0x1d1f24, shoes: 0xf4f4f4, hat: 2, hatC: 0xe8732a, feet: 0 }, { skin: 0xc68642, hair: 0x111111, hairS: 0, top: 0, topC: 0xffcf2e, bot: 1, botC: 0x1d1f24, shoes: 0x1d1f24, hat: 0, hatC: 0, feet: 0 }];
+function nameSprite(text, col) {                 // a floating name tag
+  const c = document.createElement('canvas'); c.width = 256; c.height = 64; const g = c.getContext('2d');
+  g.fillStyle = 'rgba(13,17,23,0.85)'; g.fillRect(0, 8, 256, 48); g.fillStyle = '#' + col.toString(16).padStart(6, '0'); g.fillRect(0, 8, 8, 48);
+  g.fillStyle = '#ffffff'; g.font = 'bold 30px monospace'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(text, 132, 33);
+  const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: new THREE.CanvasTexture(c), depthWrite: false })); s.scale.set(1.6, 0.4, 1); return s;
+}
 function worldRound(x, z, r, hh) { (WORLD.rounds || (WORLD.rounds = [])).push({ x, z, r, h: hh || 9 }); }
 function worldSolid(x0, z0, x1, z1, hh) { WORLD.solids.push({ x0: Math.min(x0, x1), z0: Math.min(z0, z1), x1: Math.max(x0, x1), z1: Math.max(z0, z1), h: hh || 9 }); }
 function signTex(text, bg, fg, w = 256, hh = 64) {
@@ -5545,7 +5562,10 @@ function buildWorld() {
         const db = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.22, 0.26), M(dc)); db.position.y = 0.11; dg.add(db);
         const dh = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.18, 0.16), M(i === 0 ? 0x2f6b3a : 0xf4f4f4)); dh.position.set(0.2, 0.3, 0); dg.add(dh);
         const bk = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.05, 0.08), M(0xf2a12e)); bk.position.set(0.31, 0.28, 0); dg.add(bk);
-        WORLD.ducks.push({ g: dg, cx, cz, r: 2.5 + i * 1.6, a: i * 2.1, sp: (0.35 + i * 0.08) * (i % 2 ? -1 : 1) });
+        dg.scale.setScalar(1.9);                                                  // big enough to actually see
+        const tail = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.08, 0.14), M(dc)); tail.position.set(-0.24, 0.2, 0); tail.rotation.z = 0.5; dg.add(tail);
+        for (const s2 of [-1, 1]) { const wing = new THREE.Mesh(new THREE.BoxGeometry(0.26, 0.1, 0.03), M(i === 0 ? 0x4a3420 : 0xe6e6e6)); wing.position.set(-0.02, 0.15, s2 * 0.14); dg.add(wing); }
+        WORLD.ducks.push({ g: dg, cx, cz, r: 2.5 + i * 1.6, a: i * 2.1, sp: (0.35 + i * 0.08) * (i % 2 ? -1 : 1), flee: 0 });
       }
     } else if (kind === 'plaza') {                                                   // the town square: fountain, giant ball statue, benches, trees
       for (let a = 0; a < 16; a++) { const t = a / 16 * Math.PI * 2; add(1.2, 0.6, 0.5, M(0xb9bec6), cx + Math.cos(t) * 3.4, 0.4, cz - 5 + Math.sin(t) * 3.4).rotation.y = -t + Math.PI / 2; }
@@ -5569,7 +5589,8 @@ function buildWorld() {
       worldSolid(cx - cw / 2, cz - cd / 2 - 0.1, cx + cw / 2, cz - cd / 2 + 0.1, 3.3); worldSolid(cx - cw / 2 - 0.1, cz - cd / 2, cx - cw / 2 + 0.1, cz + cd / 2, 3.3); worldSolid(cx + cw / 2 - 0.1, cz - cd / 2, cx + cw / 2 + 0.1, cz + cd / 2, 3.3);
       worldSolid(cx - cw / 2, cz + cd / 2 - 0.1, cx - 2, cz + cd / 2 + 0.1, 3.3); worldSolid(cx + 2, cz + cd / 2 - 0.1, cx + cw / 2, cz + cd / 2 + 0.1, 3.3);   // a gap in the near fence to walk in
       const sign = new THREE.Mesh(new THREE.PlaneGeometry(6, 1.4), signTex(C.name + '  ' + '★'.repeat(C.stars) + '  1V1', '#ffcf2e', '#12151c')); sign.position.set(cx, 4.3, cz + cd / 2); G.add(sign);
-      const loc = stadium.person(0x15181e, 0x2d3340, 'stand', G, cx + 3, cz, -Math.PI / 2, 60 + C.stars); loc.g.userData.dyn = true; worldSolid(cx + 3 - 0.3, cz - 0.42, cx + 3 + 0.3, cz + 0.42, 1.9);
+      const loc = stadium.person(C.town.shirt, C.town.pants, 'stand', G, cx + 3, cz, -Math.PI / 2, C.town.k, C.town.acc); loc.g.userData.dyn = true;
+      { const tag = nameSprite(C.name + ' ' + '*'.repeat(C.stars), C.col); tag.position.set(0, 2.45, 0); loc.g.add(tag); } worldSolid(cx + 3 - 0.3, cz - 0.42, cx + 3 + 0.3, cz + 0.42, 1.9);
       WORLD.jugglers.push({ p: loc, ball: add(0.3, 0.3, 0.3, white, cx + 3, 1, cz), gx: cx + 3, gz: cz, yaw: -Math.PI / 2, ph: C.stars * 0.37 });
       WORLD.spots.push({ x: cx + 3, z: cz, r: 3.2, label: 'E: STREET 1V1 vs ' + C.name + ' ' + '★'.repeat(C.stars), act: () => startStreetMatch(C) });
     } else if (kind === 'gate') {                                                     // the way to the stadium
@@ -5583,14 +5604,14 @@ function buildWorld() {
       for (const s of [-1.6, 1.6]) { add(0.15, 2, 0.15, white, cx + 9, 1.12, cz + s); worldSolid(cx + 9 - 0.1, cz + s - 0.1, cx + 9 + 0.1, cz + s + 0.1, 2.1); } add(0.15, 0.15, 3.35, white, cx + 9, 2.1, cz);
       const s2 = new THREE.Mesh(new THREE.PlaneGeometry(7, 1.4), signTex('TRAINING GROUND', '#e8732a', '#ffffff')); s2.position.set(cx, 3.2, cz + 6); G.add(s2);
       for (const s of [-3, 3]) { add(0.16, 3.2, 0.16, iron, cx + s, 1.6, cz + 6); worldSolid(cx + s - 0.12, cz + 6 - 0.12, cx + s + 0.12, cz + 6 + 0.12, 3.2); }
-      WORLD.spots.push({ x: cx, z: cz + 7, r: 2.6, label: 'E: FULL TRAINING MODE (LEAVES TOWN)', act: () => { leaveWorld(); toMenu(); startTraining(); } });
+      WORLD.spots.push({ x: cx, z: cz + 7, r: 2.6, label: 'E: FULL TRAINING MODE (LEAVES TOWN)', act: () => { leaveWorld(); toMenu(); WORLD.backToTown = true; startTraining(); } });
       WORLD.trainC = { cx, cz };
       WORLD.spots.push({ x: cx + 1, z: cz + 3.6, r: 2.2, label: 'E: SHOOTING DRILL (HIT THE TARGETS)', act: () => startDrill('shoot'), drill: true });
       WORLD.spots.push({ x: cx - 10.5, z: cz - 1.8, r: 2.2, label: 'E: CONE DRIBBLE DRILL', act: () => startDrill('cones'), drill: true });
       WORLD.drillTargets = [[-1.15, 0.5], [1.15, 0.5], [-1.15, 1.6], [1.15, 1.6]].map(([tz, ty]) => { const m = new THREE.Mesh(new THREE.PlaneGeometry(0.75, 0.75), new THREE.MeshBasicMaterial({ color: 0xffcf2e, transparent: true, opacity: 0.85, side: THREE.DoubleSide })); m.rotation.y = Math.PI / 2; m.position.set(cx + 9.05, ty, cz + tz); m.userData.dyn = true; m.visible = false; G.add(m); m.userData.tz = tz; m.userData.ty = ty; return m; });
       WORLD.drillCones = []; for (let i = 0; i < 8; i++) WORLD.drillCones.push([cx - 8 + i * 2.2, cz - 3 + (i % 2) * 2.4]);
     } else if (kind === 'shops') {
-      for (const [dx, name, col, act] of [[-6, 'SKILL SHOP', '#a07ae8', () => { leaveWorld(); toMenu(); openSkills(); }], [6, 'CARD SHOP', '#c9971c', () => { leaveWorld(); toMenu(); $('utBtn').click(); }]]) {
+      for (const [dx, name, col, act] of [[-6, 'SKILL SHOP', '#a07ae8', () => { leaveWorld(); toMenu(); WORLD.backToTown = true; openSkills(); }], [6, 'CARD SHOP', '#c9971c', () => { leaveWorld(); toMenu(); WORLD.backToTown = true; $('utBtn').click(); }]]) {
         const kx = cx + dx;
         add(7, 4, 6, M(0xe9e4da), kx, 2.12, cz - 2); add(7.6, 0.3, 6.6, roofM, kx, 4.27, cz - 2); worldSolid(kx - 3.5, cz - 5, kx + 3.5, cz + 1, 4);
         for (let i = 0; i < 6; i++) add(1.2, 0.1, 1.6, M(i % 2 ? 0xffffff : parseInt(col.slice(1), 16)), kx - 3 + i * 1.2, 3.4, cz + 1.6);   // striped awning
@@ -5887,6 +5908,7 @@ function lookBox(w, hh, d, c, x, y, z, par) { const m = new THREE.Mesh(new THREE
 const KIT_ROLES = { skin: 1, hair: 1, brow: 1, nose: 1, forearm: 1, hand: 1, shin: 1 };
 const LOOK_RIGS = { R: ['R7', 'R9', 'R4', 'R2'], B: ['B6', 'B8', 'B5', 'B3'] };
 function matchLookTargets() {                     // [rig, look, drawing, key]: offline it's you on #7; online every person gets a player of their own
+  if (!NET.role && worldMatch && worldMatch.look) return [[P.R7, myLook(), myDraw(), 'me-street', customName(), false], [P.B6, Object.assign({}, LOOK_DEF, worldMatch.look), emptyDraw(), 'baller-' + worldMatch.name, worldMatch.name, false], [P.RGK, Object.assign({}, LOOK_DEF, STREET_GK[0]), emptyDraw(), 'gk0', '', false], [P.BGK, Object.assign({}, LOOK_DEF, STREET_GK[1]), emptyDraw(), 'gk1', '', false]];
   if (!NET.role) return [[P.R7, myLook(), myDraw(), 'me', customName()]];
   const out = [];
   for (const t of ['R', 'B']) {
@@ -5901,15 +5923,16 @@ function matchLookTargets() {                     // [rig, look, drawing, key]: 
   return out;
 }
 function syncMatchLook() {
+  if (WORLD.streetOn && (!worldMatch || state === 'menu' || state === 'world')) streetSet(false);
   if (state === 'world') return;
   const want = state !== 'menu' && !reel && !watchMode && !utMode;
   const used = new Set();
-  if (want) for (const [rig, L, D, key, nm] of matchLookTargets()) {
-    used.add(rig);
+  if (want) for (const [rig, L, D, key, nm, kitFlag] of matchLookTargets()) {
+    used.add(rig); const kitW = kitFlag !== false;
     if (nm && rig.name !== nm) { if (rig._origName == null) rig._origName = rig.name; rig.name = nm; updateBackName(rig); }
-    if (!rig._worn || !rig._worn.kit || rig._lookKey !== key) { rig._lookKey = key; wearLook(rig, L, true); wearDraw(rig, typeof D === 'string' ? (drawUnpack(D) || emptyDraw()) : D); }
+    if (!rig._worn || !!rig._worn.kit !== kitW || rig._lookKey !== key) { rig._lookKey = key; wearLook(rig, L, kitW); wearDraw(rig, typeof D === 'string' ? (drawUnpack(D) || emptyDraw()) : D); }
   }
-  for (const p of ALL_RIGS) if (!used.has(p) && p._worn && p._worn.kit) { unwearLook(p); p._lookKey = null; }
+  for (const p of ALL_RIGS) if (!used.has(p) && p._worn) { unwearLook(p); p._lookKey = null; }
   for (const p of ALL_RIGS) if (!used.has(p) && p._origName != null) { p.name = p._origName; p._origName = null; updateBackName(p); }
 }
 function netLooksTick(dt) {                       // online: everyone's look goes to the host, the host shares the full list
@@ -6264,6 +6287,8 @@ addEventListener('pointermove', e => {
 });
 addEventListener('pointerup', () => { WORLD.dgDrag = null; });
 function enterWorld() {
+  if (WORLD.streetOn) streetSet(false);
+  WORLD.backToTown = false;
   if (NET.role) applyMode('5v5');                                            // friends' avatars use the spare player models
   stopReel(); if (watchMode) stopWatch(); if (trainingMode) stopTraining();
   if (WORLD.saved) { Object.assign(opts, WORLD.saved); WORLD.saved = null; }
@@ -6309,11 +6334,77 @@ function leaveWorld() {
   camera.far = 900; camera.updateProjectionMatrix();
   if (state === 'world') state = 'menu';
 }
+function buildStreetSet() {
+  const S = new THREE.Group(); S.visible = false; S.userData.dyn = true; scene.add(S); WORLD.street = S;
+  const box = (w, hh, d, mat, x, y, z) => { const m = new THREE.Mesh(new THREE.BoxGeometry(w, hh, d), mat); m.position.set(x, y, z); m.castShadow = hh > 0.4; m.receiveShadow = true; S.add(m); return m; };
+  const asphaltT = townTex((g, px, rnd2, shade) => { noiseFill(px, rnd2, shade, '#41464d', 0.86, 1.12, 2); for (let i = 0; i < 90; i++) px(Math.floor(rnd2(0, 64)), Math.floor(rnd2(0, 64)), 1, 1, Math.random() < 0.5 ? '#6c727a' : '#2b2f34'); }, 60, 60);
+  const ground = new THREE.Mesh(new THREE.PlaneGeometry(400, 400), new THREE.MeshLambertMaterial({ map: asphaltT })); ground.rotation.x = -Math.PI / 2; ground.position.y = 0.004; ground.receiveShadow = true; S.add(ground);
+  // the court: painted floor with lines (recoloured per baller)
+  const cv = document.createElement('canvas'); cv.width = 1024; cv.height = Math.round(1024 * (GW + 1.5) / (GL + 1.5)); WORLD.streetCv = cv;
+  const tex = new THREE.CanvasTexture(cv); tex.anisotropy = renderer.capabilities.getMaxAnisotropy(); WORLD.streetTex = tex;
+  const court = new THREE.Mesh(new THREE.PlaneGeometry(2 * GL + 3, 2 * GW + 3), new THREE.MeshLambertMaterial({ map: tex })); court.rotation.x = -Math.PI / 2; court.position.y = 0.012; court.receiveShadow = true; S.add(court);
+  // goals
+  const white = M(0xf4f4f4), netM = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.25, side: THREE.DoubleSide, depthWrite: false });
+  for (const s of [-1, 1]) {
+    for (const z of [-GOAL_HW, GOAL_HW]) box(0.14, GOAL_H, 0.14, white, s * GL, GOAL_H / 2, z);
+    box(0.14, 0.14, 2 * GOAL_HW + 0.14, white, s * GL, GOAL_H, 0);
+    for (const z of [-GOAL_HW, GOAL_HW]) box(GOAL_D, 0.08, 0.08, white, s * (GL + GOAL_D / 2), GOAL_H, z);
+    const back = new THREE.Mesh(new THREE.PlaneGeometry(2 * GOAL_HW, GOAL_H), netM); back.rotation.y = Math.PI / 2; back.position.set(s * (GL + GOAL_D), GOAL_H / 2, 0); S.add(back);
+    for (const z of [-GOAL_HW, GOAL_HW]) { const sd = new THREE.Mesh(new THREE.PlaneGeometry(GOAL_D, GOAL_H), netM); sd.position.set(s * (GL + GOAL_D / 2), GOAL_H / 2, z); S.add(sd); }
+  }
+  // the cage: posts, rails and chain-link panels
+  const iron = M(0x2b313b), fx = GL + 2.6, fz = GW + 1.6, FH = 4;
+  const linkC = document.createElement('canvas'); linkC.width = linkC.height = 32; const lg = linkC.getContext('2d'); lg.strokeStyle = 'rgba(200,205,212,0.9)'; lg.lineWidth = 2; lg.beginPath(); lg.moveTo(0, 0); lg.lineTo(32, 32); lg.moveTo(32, 0); lg.lineTo(0, 32); lg.stroke();
+  const linkT = new THREE.CanvasTexture(linkC); linkT.wrapS = linkT.wrapT = THREE.RepeatWrapping;
+  const panel = (w, x, z, ry) => { const t = linkT.clone(); t.needsUpdate = true; t.repeat.set(w / 0.5, FH / 0.5); const m = new THREE.Mesh(new THREE.PlaneGeometry(w, FH), new THREE.MeshBasicMaterial({ map: t, transparent: true, alphaTest: 0.3, side: THREE.DoubleSide })); m.position.set(x, FH / 2, z); m.rotation.y = ry; S.add(m); };
+  panel(2 * fx, 0, -fz, 0); panel(2 * fx, 0, fz, 0); panel(2 * fz, -fx, 0, Math.PI / 2); panel(2 * fz, fx, 0, Math.PI / 2);
+  for (let x = -fx; x <= fx + 0.01; x += (2 * fx) / 12) for (const z of [-fz, fz]) box(0.12, FH, 0.12, iron, x, FH / 2, z);
+  for (let z = -fz; z <= fz + 0.01; z += (2 * fz) / 8) for (const x of [-fx, fx]) box(0.12, FH, 0.12, iron, x, FH / 2, z);
+  for (const z of [-fz, fz]) box(2 * fx, 0.1, 0.1, iron, 0, FH, z); for (const x of [-fx, fx]) box(0.1, 0.1, 2 * fz, iron, x, FH, 0);
+  // pavement round the cage, street lamps, benches, trees, and town buildings all round
+  const paveM = M(0xa7adb5); for (const s of [-1, 1]) { box(2 * fx + 8, 0.12, 3, paveM, 0, 0.06, s * (fz + 2)); box(3, 0.12, 2 * fz + 8, paveM, s * (fx + 2), 0.06, 0); }
+  const lampM = new THREE.MeshBasicMaterial({ color: 0xfff1b8 });
+  for (const sx of [-1, 1]) for (const sz of [-1, 1]) { box(0.16, 5, 0.16, iron, sx * (fx + 1.2), 2.5, sz * (fz + 1.2)); box(0.5, 0.3, 0.5, lampM, sx * (fx + 1.2), 5.05, sz * (fz + 1.2)); }
+  const leaf = M(0x3f8f2c), trunk = M(0x6d4828), wood = M(0x8a5a32);
+  for (const [x, z] of [[-fx - 6, -fz - 6], [fx + 6, fz + 6], [-fx - 6, fz + 7], [fx + 7, -fz - 6], [0, fz + 9], [0, -fz - 9]]) { box(0.5, 2.6, 0.5, trunk, x, 1.3, z); box(2.4, 2.2, 2.4, leaf, x, 3.4, z); }
+  for (const x of [-6, 6]) { box(2, 0.1, 0.5, wood, x, 0.5, fz + 2.6); box(2, 0.5, 0.08, wood, x, 0.8, fz + 2.85); }
+  const kinds = [['brick', '#b8583c'], ['plaster', '#e3d2ae'], ['concrete', '#a9b4c2'], ['brick', '#9c4a3a'], ['plaster', '#9ab87a'], ['plaster', '#e6c96a']].map(([k, c]) => new THREE.MeshLambertMaterial({ map: facadeTex(k, c) }));
+  const roof = M(0x5a6270); let ki = 0;
+  const bld = (x, z, w, d) => { const hh = 9 + ((ki * 7) % 5) * 4; const mat = kinds[ki++ % kinds.length]; const g = new THREE.BoxGeometry(w, hh, d); const uv = g.attributes.uv; for (let f = 0; f < 6; f++) { const [su, sv] = f < 2 ? [d, hh] : f < 4 ? [w, d] : [w, hh]; for (let k2 = 0; k2 < 4; k2++) { const i = f * 4 + k2; uv.setXY(i, uv.getX(i) * su / 6, uv.getY(i) * sv / 6); } } const m = new THREE.Mesh(g, mat); m.position.set(x, hh / 2, z); m.castShadow = true; m.receiveShadow = true; S.add(m); box(w + 0.3, 0.3, d + 0.3, roof, x, hh + 0.15, z); };
+  const R2 = 46; for (let x = -R2; x <= R2; x += 13) { bld(x, -R2, 11, 10); bld(x, R2, 11, 10); } for (let z = -R2 + 13; z <= R2 - 13; z += 13) { bld(-R2, z, 10, 11); bld(R2, z, 10, 11); }
+  S.traverse(o => { o.userData.dyn = true; });
+}
+function paintStreetCourt(col) {
+  const cv = WORLD.streetCv, g = cv.getContext('2d'), W2 = cv.width, H2 = cv.height, sx = W2 / (2 * GL + 3), sz = H2 / (2 * GW + 3), X = x => (x + GL + 1.5) * sx, Z = z => (z + GW + 1.5) * sz, hex = '#' + col.toString(16).padStart(6, '0');
+  g.fillStyle = '#2a3038'; g.fillRect(0, 0, W2, H2); g.fillStyle = hex; g.fillRect(X(-GL), Z(-GW), 2 * GL * sx, 2 * GW * sz);
+  for (let i = 0; i < 2600; i++) { g.fillStyle = Math.random() < 0.5 ? 'rgba(255,255,255,0.05)' : 'rgba(0,0,0,0.07)'; g.fillRect(Math.random() * W2, Math.random() * H2, 3, 3); }   // worn paint
+  g.strokeStyle = '#ffffff'; g.lineWidth = Math.max(3, sx * 0.12);
+  g.strokeRect(X(-GL), Z(-GW), 2 * GL * sx, 2 * GW * sz);
+  g.beginPath(); g.moveTo(X(0), Z(-GW)); g.lineTo(X(0), Z(GW)); g.stroke();
+  g.beginPath(); g.ellipse(X(0), Z(0), 3 * sx, 3 * sz, 0, 0, Math.PI * 2); g.stroke();
+  for (const s of [-1, 1]) { const bx = s < 0 ? X(-GL) : X(GL - 4); g.strokeRect(bx, Z(-GOAL_HW - 2), 4 * sx, (2 * GOAL_HW + 4) * sz); }
+  WORLD.streetTex.needsUpdate = true;
+}
+function streetSet(on, C) {
+  if (on) {
+    if (!WORLD.street) buildStreetSet();
+    if (WORLD.streetOn) return; WORLD.streetOn = true; paintStreetCourt(C.col);
+    const keep = new Set([WORLD.street, ballMesh, ballShadow, marker, ring, offLineMesh, camera, ...players.map(p => p.root), ...players.map(p => p.blob).filter(Boolean)]);
+    WORLD.streetHidden = []; for (const o of scene.children) if (!keep.has(o) && o.visible && !o.isLight) { WORLD.streetHidden.push(o); o.visible = false; }
+    WORLD.street.visible = true;
+    WORLD.streetLight = { bg: scene.background.getHex(), fog: [scene.fog.color.getHex(), scene.fog.near, scene.fog.far], hemi: [hemiLight.color.getHex(), hemiLight.groundColor.getHex(), hemiLight.intensity], sun: [sun.color.getHex(), sun.intensity] };
+    scene.background.setHex(0x8cc8f2); scene.fog.color.setHex(0x8cc8f2); scene.fog.near = 60; scene.fog.far = 200;
+    hemiLight.color.setHex(0xdff1ff); hemiLight.groundColor.setHex(0x5b6a5a); hemiLight.intensity = 0.8; sun.color.setHex(0xfff4e0); sun.intensity = 0.9;
+  } else if (WORLD.streetOn) {
+    WORLD.streetOn = false; WORLD.street.visible = false; for (const o of WORLD.streetHidden || []) o.visible = true; WORLD.streetHidden = [];
+    const L = WORLD.streetLight; if (L) { scene.background.setHex(L.bg); scene.fog.color.setHex(L.fog[0]); scene.fog.near = L.fog[1]; scene.fog.far = L.fog[2]; hemiLight.color.setHex(L.hemi[0]); hemiLight.groundColor.setHex(L.hemi[1]); hemiLight.intensity = L.hemi[2]; sun.color.setHex(L.sun[0]); sun.intensity = L.sun[1]; }
+  }
+}
 function startStreetMatch(C) {
   WORLD.saved = { mode: opts.mode, len: opts.len, diff: opts.diff };
   opts.mode = '1v1'; opts.len = 90; opts.diff = C.diff; worldMatch = C;
   leaveWorld(); country = null; myCountry = null; utMode = false;
-  startMatch(); toast('STREET 1V1 vs ' + C.name + ' — FIRST TO SCORE THE MOST IN 90s', 2.4);
+  startMatch(); streetSet(true, C); cam.p.set(0, 11, GW + 17); cam.t.set(0, 0.5, 0); cam.seg = -1; toast('STREET 1V1 vs ' + C.name + ' — FIRST TO SCORE THE MOST IN 90s', 2.4);
 }
 const GRID = 12;
 function gridBuild() {
@@ -6514,7 +6605,7 @@ function startTalk(tg) {
   o.talking = true; if (tg.kind === 'walker') o.stop = 1e9; else if (o.baseYaw == null) o.baseYaw = o.p.g.rotation.y;
   P.R7.vx = P.R7.vz = 0; worldLock(false); $('whPrompt').classList.remove('show'); WORLD.nearLbl = '';
   o.met = (o.met || 0) + 1;
-  talkSay(o.met > 1 ? lineFor(o, 'again') : lineFor(o, 'greet'));
+  talkSay(o.met > 1 ? lineFor(o, 'again') + (o.mem && o.mem.like ? ' STILL INTO ' + o.mem.like + '?' : '') : lineFor(o, 'greet'));
   drawTalk();
 }
 function endTalk() {
@@ -6550,7 +6641,7 @@ function talkChoose(id) {
   else if (id === 'bye') { talkSay(lineFor(o, 'bye')); T.endAt = performance.now() + 1600; }
   drawTalk();
 }
-function talkReply(o, raw) {                      // a reply to something you typed
+function talkReplyBasic(o, raw) {                      // a reply to something you typed
   const s = ' ' + raw.toLowerCase().replace(/[^a-z0-9' ?]/g, ' ') + ' ', nm = charName(), has = re => re.test(s), me = P.R7;
   const PLACE_WORDS = [['cafe', /caf|coffee|hot choc|drink/], ['shops', /skill shop|card shop|shops?\b|store/], ['court', /court|1v1|baller/], ['stadium', /stadium|world tour|gate/], ['training', /train/], ['post', /post|parcel|deliver/], ['pond', /pond|duck|lake|water/], ['sports', /sports shop|boots|kit shop/]];
   if (has(/\b(stupid|idiot|dumb|hate you|ugly|shut up|loser|noob|smell|trash|rubbish)\b/)) { talkFriend(o, -30); return { line: o.pers === 'shy' ? "THAT'S... NOT VERY NICE." : o.pers === 'grumpy' ? 'RUDE. I\'M LEAVING.' : 'WOW. OK. BYE THEN.', end: true }; }
@@ -6567,12 +6658,137 @@ function talkReply(o, raw) {                      // a reply to something you ty
   if (has(/coin|money|rich|buy/)) return { line: 'YOU CAN EARN COINS FROM JOBS AND STREET 1V1S. SPEND THEM AT THE SHOPS!' };
   if (has(/friend/)) { talkFriend(o, 8); return { line: (o.friend || 0) >= 50 ? "WE'RE GOOD FRIENDS NOW!" : 'GET TO KNOW ME A BIT MORE FIRST!' }; }
   if (has(/(love|like|nice|cool|awesome|great|amazing|best|pretty|smart|funny)/) && has(/\b(you|your|ur)\b/)) { talkFriend(o, 12); return { line: o.pers === 'shy' ? 'OH! ...THANK YOU.' : o.pers === 'grumpy' ? 'HMPH. THANKS, I GUESS.' : "AW, THANKS " + nm + "! YOU'RE GREAT TOO!" }; }
-  if (has(/(outfit|clothes|look|hair|shirt|hat)/)) return { line: outfitOpinion(o) };
+  if (has(/\b(outfit|clothes|look|hair|shirt|hat|hoodie|shoes)\b/)) return { line: outfitOpinion(o) };
   if (has(/(thank|thanks|cheers|ty)/)) { talkFriend(o, 4); return { line: 'ANY TIME, ' + nm + '!' }; }
   if (has(/\b(yes|yeah|yep|sure|ok)\b/)) return { line: pick(['GREAT!', 'NICE!', 'COOL COOL.']) };
   if (has(/\b(no|nope|nah)\b/)) return { line: pick(['OH, OK.', 'FAIR ENOUGH.', 'SUIT YOURSELF.']) };
   if (has(/\?/)) return { line: o.pers === 'joker' ? 'GOOD QUESTION! THE ANSWER IS... BANANAS.' : 'HMM, GOOD QUESTION. NO IDEA, ' + nm + '!' };
   return { line: lineFor(o, 'huh') };
+}
+// ---- typed chat: understands lots of everyday things, answers in character, remembers what you like
+const TALK_FAVS = {
+  food: ['PIZZA', 'TACOS', 'PANCAKES', 'SPAGHETTI', 'BURGERS', 'SUSHI', 'CHIPS', 'MAC AND CHEESE', 'CURRY', 'TOAST (DON\'T JUDGE ME)'],
+  colour: ['BLUE', 'GREEN', 'RED', 'YELLOW', 'PURPLE', 'ORANGE', 'BLACK', 'PINK', 'TEAL', 'GOLD'],
+  animal: ['DUCKS (OBVIOUSLY)', 'DOGS', 'CATS', 'PENGUINS', 'FOXES', 'OWLS', 'TURTLES', 'PANDAS', 'DOLPHINS', 'HAMSTERS'],
+  sport: ['FOOTBALL', 'BASKETBALL', 'TENNIS', 'SWIMMING', 'SKATEBOARDING', 'CYCLING', 'RUNNING', 'BOWLING'],
+  game: ['BLOCK BALL, OF COURSE', 'TAG', 'HIDE AND SEEK', 'CHESS', 'KEEPY-UPS', 'CARDS', 'BOARD GAMES', 'VIDEO GAMES'],
+  drink: ['HOT CHOCOLATE', 'LEMONADE', 'ORANGE JUICE', 'MILKSHAKE', 'WATER', 'TEA', 'SMOOTHIES'],
+  season: ['SUMMER', 'WINTER', 'AUTUMN', 'SPRING'],
+  subject: ['PE', 'MATHS', 'ART', 'SCIENCE', 'MUSIC', 'HISTORY', 'LUNCH'],
+  snack: ['POPCORN', 'CRISPS', 'COOKIES', 'APPLES', 'ICE CREAM', 'PRETZELS', 'GRAPES'],
+  icecream: ['CHOCOLATE', 'VANILLA', 'STRAWBERRY', 'MINT CHOC CHIP', 'COOKIE DOUGH', 'BUBBLEGUM'],
+  number: ['7', '3', '10', '42', '13', '8', '99', '1'],
+  place: ['THE DUCK POND', 'THE STADIUM', 'THE CAFÉ', 'THE STREET COURTS', 'THE TOWN SQUARE', 'THE PARK'],
+  car: ['A RED SPORTS CAR', 'THE BLUE ONE THAT DRIVES ROUND THE BLOCK', 'ANY CAR THAT ISN\'T DENTED', 'A BIG YELLOW VAN'],
+  player: ['ZION FROM THE GREEN COURT', 'ROCKET', 'BLAZE', 'WHOEVER IS WINNING', charName()],
+  team: ['RED, ALWAYS RED', 'BLUE, OBVIOUSLY', 'THE BLOCK TOWN BRICKS', 'WHICHEVER TEAM ' + charName() + ' IS ON'],
+  movie: ['ANYTHING WITH DINOSAURS', 'FOOTBALL FILMS', 'CARTOONS', 'SPACE MOVIES', 'FUNNY ONES'],
+  song: ['THE STADIUM ANTHEM', 'ANYTHING CATCHY', 'THE ICE CREAM VAN TUNE', 'POP SONGS'],
+  hobby: ['DRAWING', 'GAMING', 'WALKING THE DOG', 'FEEDING THE DUCKS', 'COOKING', 'READING COMICS', 'COLLECTING CARDS'],
+};
+const FAV_ALIASES = { color: 'colour', colours: 'colour', colors: 'colour', foods: 'food', meal: 'food', dish: 'food', pet: 'animal', animals: 'animal', sports: 'sport', games: 'game', 'video game': 'game', videogame: 'game', drinks: 'drink', 'ice cream': 'icecream', 'icecream flavour': 'icecream', 'ice cream flavour': 'icecream', 'ice cream flavor': 'icecream', flavour: 'icecream', flavor: 'icecream', 'school subject': 'subject', class: 'subject', lesson: 'subject', treat: 'snack', candy: 'snack', sweet: 'snack', sweets: 'snack', footballer: 'player', 'football player': 'player', 'soccer player': 'player', club: 'team', 'football team': 'team', film: 'movie', films: 'movie', movies: 'movie', show: 'movie', 'tv show': 'movie', music: 'song', songs: 'song', band: 'song', singer: 'song', hobbies: 'hobby', thing: 'hobby', 'thing to do': 'hobby', spot: 'place', 'place in town': 'place', cars: 'car' };
+const TALK_JOBS = ['BAKER', 'BUS DRIVER', 'TEACHER', 'NURSE', 'FOOTBALL COACH', 'ARTIST', 'POSTIE', 'GARDENER', 'MECHANIC', 'SHOP ASSISTANT', 'DUCK WATCHER (UNPAID)', 'STUDENT', 'CHEF', 'FIREFIGHTER'];
+const TALK_BADWORDS = /\b(stupid|idiot|dumb|hate you|ugly|shut up|loser|noob|trash|rubbish|fat|fuck|shit|bitch|damn|crap|ass|bastard|dick|piss|suck)\b/;
+const TALK_STOP = new Set('called named i me my you your yours the a an and or but is are was were be am do does did to of in on at for with what whats what\'s who whos how why when where which that this it its it\'s so very really just like can could would will should have has had not no yes yeah ok okay hey hi hello please thanks thank u ur r im i\'m dont don\'t lol haha about tell know think want go get got make some any there their they them he she his her we us our'.split(' '));
+function aAn(w) { return (/^[AEIOU]/.test(w) ? 'AN ' : 'A ') + w; }
+function talkHash(s) { let x = 0; for (let i = 0; i < s.length; i++) x = (x * 31 + s.charCodeAt(i)) | 0; return Math.abs(x); }
+function talkReply(o, raw) {
+  const nm = charName(), P2 = o.pers, me = P.R7;
+  const s = raw.toLowerCase().replace(/[’‘]/g, "'").replace(/[^a-z0-9'?!+\-*\/x. ]/g, ' ').replace(/\s+/g, ' ').trim();
+  const UP = t => String(t).toUpperCase().slice(0, 40), clean = t => t.replace(/^(a|an|the|some|my|your|to)\s+/, '').replace(/[?!.]+$/, '').trim();
+  const pickFor = (key, arr) => arr[talkHash(o.name + '|' + key) % arr.length];        // the same person always gives the same answer
+  const flav = (cheery, grumpy, shy, joker, footy) => ({ cheery, grumpy: grumpy || cheery, shy: shy || cheery, joker: joker || cheery, footy: footy || cheery })[P2] || cheery;
+  let m;
+  o.mem = o.mem || {};
+  if (!s) return { line: '...' };
+  if (TALK_BADWORDS.test(s)) return talkReplyBasic(o, 'stupid');
+  if (/\b(bye|goodbye|see ya|cya|later|gotta go|good night|goodnight)\b/.test(s)) return { line: lineFor(o, 'bye') + (o.mem.like ? ' ENJOY YOUR ' + o.mem.like + '!' : ''), end: true };
+  // sums
+  if ((m = s.replace(/times|multiplied by/g, '*').replace(/plus|add/g, '+').replace(/minus|take away/g, '-').replace(/divided by|over/g, '/').match(/(-?\d+(?:\.\d+)?)\s*([+\-*x\/])\s*(-?\d+(?:\.\d+)?)/))) {
+    const A = +m[1], B = +m[3], op = m[2]; const v = op === '+' ? A + B : op === '-' ? A - B : op === '/' ? (B ? A / B : NaN) : A * B;
+    if (!isFinite(v)) return { line: flav('YOU CAN\'T DIVIDE BY ZERO, SILLY!', 'NICE TRY. NO DIVIDING BY ZERO.') };
+    const ans = Math.round(v * 100) / 100; return { line: P2 === 'joker' ? 'THAT\'S ' + (ans + 1) + '! ...JUST KIDDING, IT\'S ' + ans + '.' : P2 === 'shy' ? 'UM... ' + ans + '?' : P2 === 'grumpy' ? ans + '. DO YOUR OWN HOMEWORK.' : 'EASY! IT\'S ' + ans + '.' };
+  }
+  if (/what time|the time|time is it/.test(s)) { const d = new Date(); return { line: 'IT\'S ' + d.getHours() + ':' + String(d.getMinutes()).padStart(2, '0') + '. ' + flav('PERFECT TIME FOR A KICKABOUT!', 'TIME FOR YOU TO STOP ASKING ME THINGS.') }; }
+  if (/what day|which day|the date|today is/.test(s)) { const d = new Date(); return { line: 'IT\'S ' + ['SUNDAY', 'MONDAY', 'TUESDAY', 'WEDNESDAY', 'THURSDAY', 'FRIDAY', 'SATURDAY'][d.getDay()] + '! ' + flav('MY FAVOURITE DAY. THEY\'RE ALL MY FAVOURITE.', 'ANOTHER DAY.') }; }
+  // about them
+  if (/how old/.test(s) && /you/.test(s)) return { line: flav('I\'M ', 'NONE OF YOUR BUSINESS. FINE, I\'M ', 'UM, I\'M ', 'I\'M 102! NO WAIT, ') + (12 + talkHash(o.name) % 50) + '.' };
+  if (/where do you live|where.*your house|where.*you live/.test(s)) return { line: 'IN BLOCK TOWN! ' + pickFor('live', ['NEAR THE DUCK POND.', 'ABOVE THE CAFÉ.', 'ON THE BUSY ROAD — THE CARS NEVER STOP.', 'IN A LITTLE HOUSE OUT IN THE SUBURBS.', 'RIGHT BY THE STADIUM. SO LOUD ON MATCH DAYS!']) };
+  if (/(your job|do you do|you work|what.*you do for)/.test(s)) return { line: 'I\'M ' + aAn(pickFor('job', TALK_JOBS)) + '. ' + flav('I LOVE IT!', 'IT PAYS THE BILLS.', 'IT\'S... NICE.', 'I\'M BRILLIANT AT IT. ALLEGEDLY.', 'BUT I\'D RATHER BE PLAYING FOOTBALL.') };
+  if (/(about yourself|about you\b|who are you really|describe yourself)/.test(s)) return { line: 'I\'M ' + o.name + ', ' + (12 + talkHash(o.name) % 50) + ', ' + aAn(pickFor('job', TALK_JOBS)) + '. I LOVE ' + pickFor('food', TALK_FAVS.food) + ' AND ' + pickFor('hobby', TALK_FAVS.hobby) + '.' };
+  if (/are you (a )?(bot|robot|real|npc|human|ai|computer|alive|person)/.test(s)) return { line: flav('I\'M AS REAL AS THE DUCKS IN THE POND!', 'I\'M REAL ENOUGH TO BE ANNOYED.', 'I... THINK SO?', 'BEEP BOOP. HAHA, KIDDING. OR AM I?', 'I\'M A REAL FOOTBALL FAN, THAT\'S WHAT I AM.') };
+  // how you feel
+  if ((m = s.match(/\b(?:i'm|im|i am|i feel|feeling)\s+(?:so |really |very |a bit |kinda )?(sad|bored|happy|tired|angry|mad|lonely|scared|excited|hungry|sick|great|good|fine|ok|okay|cold|hot|sleepy|upset|awesome)\b/))) {
+    const f = m[1], R = { sad: 'OH NO! WANT A HUG? OR A JOKE? ' + pick(TALK_JOKES), upset: 'AW. THINGS WILL GET BETTER, ' + nm + '. PROMISE.', lonely: 'YOU\'VE GOT ME! AND THE DUCKS.', bored: 'BORED? TRY A STREET 1V1, OR TAKE A CAR FOR A SPIN!', happy: 'YAY! HAPPY ' + nm + ' IS THE BEST ' + nm + '!', great: 'GREAT TO HEAR!', awesome: 'AWESOME INDEED!', good: 'GOOD! ME TOO.', fine: 'JUST FINE? LET\'S MAKE IT GREAT.', ok: 'OK IS OK!', okay: 'OK IS OK!', tired: 'GET SOME SLEEP! EVEN FOOTBALLERS NEED NAPS.', sleepy: 'YAWN... NOW I\'M SLEEPY TOO.', angry: 'TAKE A DEEP BREATH. KICK A BALL. FEEL BETTER.', mad: 'TAKE A DEEP BREATH. KICK A BALL. FEEL BETTER.', scared: 'DON\'T WORRY, BLOCK TOWN IS SAFE. NOBODY EVER GETS HURT HERE.', excited: 'ME TOO! WHAT ARE WE EXCITED ABOUT?', hungry: 'THE CAFÉ DOES GREAT HOT CHOCOLATE! I\'D GET ' + pickFor('food', TALK_FAVS.food) + ' THOUGH.', sick: 'OH NO! GET WELL SOON, ' + nm + '.', cold: 'GRAB A HOODIE! O FOR OUTFITS.', hot: 'TAKE YOUR HOODIE OFF THEN!' }[f];
+    talkFriend(o, 4); return { line: P2 === 'grumpy' && /happy|great|good|excited/.test(f) ? 'GOOD FOR YOU. I SUPPOSE THAT\'S NICE.' : R };
+  }
+  // favourites
+  if (!/\bmy fav/.test(s) && (m = s.match(/(?:what'?s|what is|whats|wats|tell me)?\s*your fav(?:ou?rite|e)?\s+([a-z ]+?)(?:\?|$| and| or)/)) || (!/\bmy fav/.test(s) && (m = s.match(/fav(?:ou?rite|e)\s+([a-z ]+?)(?:\?|$)/)))) {
+    let k = clean(m[1]); const key = TALK_FAVS[k] ? k : FAV_ALIASES[k] || FAV_ALIASES[k.replace(/s$/, '')] || (TALK_FAVS[k.replace(/s$/, '')] ? k.replace(/s$/, '') : null);
+    if (key) { const a = pickFor(key, TALK_FAVS[key]); return { line: flav('OOH, ' + a + '! WHAT\'S YOURS?', 'IF I HAD TO PICK... ' + a + '.', 'UM... ' + a + ', I THINK.', a + '. FINAL ANSWER. NO TAKEBACKS.', a + '! ...THOUGH NOTHING BEATS FOOTBALL.') }; }
+    return { line: 'MY FAVOURITE ' + UP(k) + '? ' + flav('SO HARD TO PICK, I LIKE THEM ALL!', 'I DON\'T HAVE ONE.', 'I\'VE NEVER THOUGHT ABOUT IT...', 'THE ONE THAT\'S MADE OF CHEESE.', 'WHATEVER ONE LOOKS LIKE A FOOTBALL.') };
+  }
+  // do you like ...
+  if ((m = s.match(/(?:do|did) you (?:like|love|enjoy|hate)\s+(.+)/)) || (m = s.match(/^you (?:like|love)\s+(.+)\?/))) {
+    const thing = clean(m[1]); if (!thing) return { line: lineFor(o, 'huh') };
+    const T = UP(thing), football = /foot|soccer|block ball|goal/.test(thing), duck = /duck/.test(thing);
+    if (football) return { line: P2 === 'footy' ? 'LIKE IT? I LIVE FOR IT!' : P2 === 'grumpy' ? 'ONLY WHEN THE BALL STAYS AWAY FROM MY WINDOWS.' : 'YES! WHO DOESN\'T?' };
+    if (duck) return { line: 'I LOVE THE DUCKS. GERALD IS MY FAVOURITE.' };
+    if (/\byou\b|^me$|myself/.test(thing)) return { line: flav('OF COURSE I LIKE YOU, ' + nm + '!', 'YOU\'RE... ALRIGHT.', '...YES.', 'YOU\'RE MY FAVOURITE PERSON TODAY. DON\'T TELL THE DUCKS.') };
+    const v = talkHash(o.name + thing) % 10;
+    return { line: v < 4 ? flav('I LOVE ' + T + '!', T + '? IT\'S ACTUALLY PRETTY GOOD. DON\'T TELL ANYONE.', 'YES... I REALLY LIKE ' + T + '.', 'I LOVE ' + T + ' MORE THAN I LOVE NAPS.') : v < 7 ? flav(T + '? IT\'S OK!', T + '? IT\'S FINE.', 'KIND OF.', T + '? IT\'S ALRIGHT. 6 OUT OF 10.') : flav('NOT REALLY, BUT THAT\'S OK!', 'NOPE. NOT ' + T + '.', 'UM... NOT REALLY.', T + '? I\'D RATHER EAT A SOCK.') };
+  }
+  // I like / I love / I hate ...
+  if ((m = s.match(/\bi (?:really )?(like|love|enjoy|hate|don't like|dont like)\s+(.+)/))) {
+    const thing = clean(m[2]), T = UP(thing); if (!thing) return { line: lineFor(o, 'huh') };
+    if (/hate|don/.test(m[1])) return { line: flav('FAIR ENOUGH! ' + T + ' ISN\'T FOR EVERYONE.', 'FINALLY, SOMEONE WITH TASTE.', 'OH... OK.', 'ME TOO! ESPECIALLY ON TUESDAYS.') };
+    o.mem.like = T.slice(0, 24); talkFriend(o, 5);
+    const agree = talkHash(o.name + thing) % 3 !== 0;
+    return { line: agree ? flav('NO WAY, ME TOO! ' + T + ' IS GREAT!', 'HMPH. ' + T + ' IS ACCEPTABLE.', 'REALLY? I LIKE ' + T + ' TOO...', 'I LIKE ' + T + ' SO MUCH I NAMED MY PLANT AFTER IT.') : flav('NICE! I\'M NOT A BIG ' + T + ' FAN, BUT YOU DO YOU!', T + '? NOT FOR ME.', 'OH... COOL.', T + '? WEIRD. I LIKE IT.') };
+  }
+  if ((m = s.match(/\bmy name is\s+([a-z0-9 ]{1,14})/))) return { line: 'NICE TO MEET YOU, ' + UP(clean(m[1])) + '! I\'M ' + o.name + '.' };
+  if ((m = s.match(/\bmy fav(?:ou?rite|e) ([a-z ]+?) is\s+(.+)/))) { const T = UP(clean(m[2])), fk = FAV_ALIASES[m[1]] || m[1]; o.mem.like = T.slice(0, 24); return { line: T + '? ' + flav('GREAT CHOICE!', 'NOT BAD.', 'OH, THAT\'S A NICE ONE.', 'WRONG. KIDDING, IT\'S PERFECT.') + ' MINE IS ' + (TALK_FAVS[fk] ? pickFor(fk, TALK_FAVS[fk]) : 'A SECRET') + '.' }; }
+  if ((m = s.match(/\bmy ([a-z]+) (?:is called|is named|named|called|name is)\s+([a-z0-9 ]{1,14})/))) return { line: UP(clean(m[2])) + '? WHAT A GREAT NAME FOR ' + aAn(UP(m[1])) + '!' };
+  if ((m = s.match(/\bi (?:have|got|own) (?:a |an |two |three |some )?([a-z ]{2,18})/))) return { line: flav('YOU HAVE ' + aAn(UP(clean(m[1]))) + '? SO COOL!', 'GOOD FOR YOU.', 'OH... NICE.', 'I HAVE ' + aAn(UP(clean(m[1]))) + ' TOO. IT\'S IMAGINARY.') };
+  // can you / will you / let's
+  if ((m = s.match(/\b(?:can|could) you\s+(.+)/))) {
+    const act = clean(m[1]), A = UP(act);
+    if (/dance|jump|wave|spin|flip|sing/.test(act)) { o.party = 3; return { line: /sing/.test(act) ? 'LA LA LAAA! ...I\'LL STICK TO FOOTBALL.' : flav('WATCH THIS!', 'FINE. ONE TIME.', '...OK. DON\'T LAUGH.', 'BEHOLD MY MOVES!') }; }
+    if (/help|show me|take me|find/.test(act)) return { line: 'SURE! ASK ME WHERE SOMETHING IS — LIKE "WHERE IS THE CAFÉ?" — AND I\'LL PUT IT ON YOUR MAP.' };
+    return { line: flav('I CAN\'T ' + A + ', BUT I CAN WAVE!', 'NO. I CAN\'T ' + A + '.', 'UM... I DON\'T THINK I CAN ' + A + '.', 'I COULD ' + A + ', BUT THEN I\'D HAVE TO CHARGE YOU.') };
+  }
+  if (/\b(let'?s|wanna|want to|do you want to|shall we)\b.*\b(play|kick|race|game)\b/.test(s)) return { line: flav('I\'D LOVE TO! GRAB A BALL AND SHOW ME YOUR SKILLS.', 'NOT TODAY. TRY THE STREET COURTS.', 'MAYBE... I\'M NOT VERY GOOD.', 'ONLY IF I CAN BE THE REFEREE.', 'YES! HEAD TO A STREET COURT, I\'LL CHEER!') };
+  if ((m = s.match(/\bare you\s+(?:a |an |so |really )?([a-z ]{2,20})\??$/))) { const q = clean(m[1]), Q = UP(q), y = talkHash(o.name + q) % 2 === 0; return { line: y ? flav('YEP, PRETTY ' + Q + '!', 'I SUPPOSE I\'M ' + Q + '.', 'A LITTLE BIT ' + Q + '...', 'THE MOST ' + Q + ' PERSON IN TOWN!') : flav('NOT REALLY ' + Q + '!', 'NO. WHO SAID THAT?', 'I DON\'T THINK SO...', Q + '? ME? NEVER. MAYBE.') }; }
+  if ((m = s.match(/\bwho(?:'s| is)\s+(.+)/))) {
+    const who = clean(m[1]), W2 = UP(who);
+    const known = { zion: 'ZION RUNS THE GREEN COURT. NEVER LOST A 1V1. SCARY GOOD.', rio: 'RIO IS AT THE BLUE COURT. FRIENDLIEST BALLER IN TOWN.', kai: 'KAI PLAYS ON THE RED COURT. FAST FEET!', gerald: 'GERALD IS THE BROWN DUCK. A LEGEND.', rocket: 'ROCKET? NUMBER 7! THE BEST PLAYER IN TOWN.', shopkeeper: 'THE SPORTS SHOP OWNER. SELLS THE BEST BOOTS.' };
+    for (const k in known) if (who.includes(k)) return { line: known[k] };
+    if (/\b(you|u)\b/.test(who)) return { line: 'I\'M ' + o.name + '!' };
+    const npc = WORLD.npcs.find(n => n.name.toLowerCase() === who) || WORLD.idlers.find(n => n.name.toLowerCase() === who);
+    if (npc) return { line: npc === o ? 'THAT\'S ME!' : W2 + '? ' + (npc.pers === 'grumpy' ? 'A BIT GRUMPY, BUT NICE DEEP DOWN.' : npc.pers === 'joker' ? 'ALWAYS TELLING JOKES. BAD ONES.' : npc.pers === 'footy' ? 'FOOTBALL MAD!' : npc.pers === 'shy' ? 'QUIET, BUT REALLY KIND.' : 'SO NICE! ALWAYS SMILING.') };
+    if (who.replace(/[^a-z]/g, '') === nm.toLowerCase().replace(/[^a-z]/g, '')) return { line: 'THAT\'S YOU, SILLY!' };
+    return { line: 'NEVER HEARD OF ' + W2 + '. ARE THEY FROM BLOCK TOWN?' };
+  }
+  if ((m = s.match(/\bwhat(?:'?s| is| are)\s+(?:a |an |the )?(.+?)\??$/)) && !/your name|up\b|going on|happening/.test(s)) {
+    const w = clean(m[1]), W2 = UP(w);
+    const dict = { 'block town': 'THE BEST TOWN IN THE WORLD! STREETS, PARKS, DUCKS AND FOOTBALL.', 'block ball': 'ONLY THE GREATEST GAME EVER. 5-A-SIDE, BLOCKY, BRILLIANT.', '1v1': 'A STREET MATCH: YOU VERSUS A LOCAL BALLER. WIN COINS!', 'coins': 'MONEY! EARN IT FROM JOBS AND 1V1S, SPEND IT AT THE SHOPS.', 'stadium': 'WHERE THE WORLD TOUR HAPPENS. BIG CROWDS, BIG GOALS.', 'fountain': 'THE FOUNTAIN IN THE SQUARE. PEOPLE SIT ON IT ALL DAY.', 'giant ball': 'THE STATUE IN THE SQUARE, BUILT FOR OUR FIRST CUP WIN.', 'love': 'LOVE IS... A REALLY GOOD PASS.', 'life': 'FOOTBALL, FRIENDS AND HOT CHOCOLATE.', 'the meaning of life': '42. AND FOOTBALL.' };
+    for (const k in dict) if (w.includes(k)) return { line: dict[k] };
+    if (w.length > 1 && w.length < 30) return { line: flav(W2 + '? HMM, NOT SURE! SOUNDS FUN THOUGH.', 'NO IDEA WHAT ' + W2 + ' IS. ASK SOMEONE ELSE.', 'I DON\'T KNOW WHAT ' + W2 + ' IS... SORRY.', W2 + '? I THINK IT\'S A TYPE OF CHEESE.', W2 + '? IS IT A NEW SKILL MOVE?') };
+  }
+  if (/^why\b/.test(s)) return { line: flav('BECAUSE THAT\'S JUST HOW BLOCK TOWN WORKS!', 'BECAUSE. THAT\'S WHY.', 'I... DON\'T KNOW WHY.', 'BECAUSE THE DUCKS SAID SO.', 'SAME REASON THE BALL IS ROUND. WELL, BLOCKY.') };
+  if (/\b(lol|lmao|haha|hehe|xd|rofl)\b/.test(s)) return { line: flav('HAHA! YOU\'RE FUNNY, ' + nm + '!', 'WHAT\'S SO FUNNY?', 'HEHE.', 'I KNOW, I\'M HILARIOUS.') };
+  if (/^(wow|cool|nice|awesome|omg|amazing|sick)\b/.test(s)) return { line: flav('I KNOW, RIGHT?!', 'CALM DOWN.', ':)', 'RIGHT?! TOLD YOU.') };
+  // everything the basic replies already knew (directions, football, weather, ducks, thanks, yes/no...)
+  const b = talkReplyBasic(o, raw);
+  if (b && b.line && !/DON'T QUITE GET IT|WHATEVER YOU SAY|NO IDEA WHAT YOU MEAN|THAT'S WHAT SHE SAID|DON'T UNDERSTAND/.test(b.line)) return b;
+  // still nothing: react to the words they used
+  const words = s.replace(/[?!.]/g, ' ').split(' ').filter(w => w.length > 2 && !TALK_STOP.has(w) && !/\d/.test(w));
+  if (words.length) {
+    const w = UP(words.sort((x, y) => y.length - x.length)[0]);
+    if (s.includes('?')) return { line: flav('GOOD QUESTION ABOUT ' + w + '! I REALLY DON\'T KNOW, BUT I LIKE THAT YOU ASKED.', w + '? NO IDEA. ASK THE SHOPKEEPER.', 'UM... I DON\'T KNOW MUCH ABOUT ' + w + '.', w + '? THE ANSWER IS ALWAYS BANANAS.', 'I DON\'T KNOW ABOUT ' + w + ', BUT I KNOW FOOTBALL!') };
+    return { line: pickFor(s, [w + '? TELL ME MORE ABOUT THAT, ' + nm + '!', 'HUH, ' + w + '. I NEVER THOUGHT ABOUT ' + w + ' BEFORE.', w + '! YOU\'RE FULL OF SURPRISES, ' + nm + '.', 'OOH, ' + w + '. INTERESTING!', 'I\'LL REMEMBER THAT ABOUT ' + w + '.']).replace(/^/, P2 === 'grumpy' ? 'MM. ' : P2 === 'shy' ? 'OH... ' : '') };
+  }
+  return b || { line: lineFor(o, 'huh') };
 }
 function talkSend() {
   const T = WORLD.talk, inp = $('talkIn'); if (!T || !inp) return;
@@ -6583,7 +6799,7 @@ function talkSend() {
 function drawTalk(keepFocus) {
   const T = WORLD.talk, box = $('talkBox'); if (!T) return; const o = T.o;
   const opts = T.menu === 'where' ? TALK_PLACES : TALK_MAIN, hearts = Math.round((o.friend || 0) / 20);
-  box.innerHTML = '<div class="tkH"><span class="tkN"></span><span class="tkP"></span><span class="tkF">FRIENDS ' + [0, 1, 2, 3, 4].map(i => '<i class="' + (i < hearts ? 'on' : '') + '"></i>').join('') + '</span></div>'
+  box.innerHTML = '<div class="tkH"><span class="tkN"></span><span class="tkP"></span><span class="tkF">FRIENDS ' + [0, 1, 2, 3, 4].map(i => '<i class="' + (i < hearts ? 'on' : '') + '"></i>').join('') + '</span><button class="tkX" id="talkClose" title="CLOSE (ESC)">X</button></div>'
     + '<div class="tkL"></div><div class="tkT"></div>'
     + '<div class="tkO">' + opts.map((q, i) => '<button data-to="' + q[0] + '"><b>' + (i + 1) + '</b></button>').join('') + '</div>'
     + '<div class="tkI"><input id="talkIn" maxlength="80" autocomplete="off" spellcheck="false" placeholder="TYPE TO SAY ANYTHING... (ENTER)"><button id="talkSendBtn">SAY</button></div>';
@@ -6598,6 +6814,7 @@ $('talkBox').addEventListener('click', e => {
   const T = WORLD.talk; if (!T) return;
   const b = e.target.closest('[data-to]'); if (b) { talkChoose(b.dataset.to); return; }
   if (e.target.id === 'talkSendBtn') { talkSend(); return; }
+  if (e.target.id === 'talkClose') { endTalk(); return; }
   if (e.target.closest('.tkT')) T.shown = T.full.length;            // tap the words to skip ahead
 });
 function talkStep(dt) {                           // while you're chatting: stand still, face them, camera over your shoulder
@@ -6675,7 +6892,8 @@ function worldNpcs(dt) {
       hy = clamp(-rel, -1.1, 1.1); hp = 0.05; a1r = 2.7 + 0.25 * Math.sin(t * 11); a1x = -0.25;
       if (Math.abs(rel) > 1.2) n.yaw += wrapA(Math.atan2(pdz, pdx) - n.yaw) * Math.min(1, dt * 3);   // turn to face you
     } else if (pd < 5 && moving) hy = clamp(-wrapA(Math.atan2(pdz, pdx) - n.yaw), -0.9, 0.9) * 0.7;  // glance at you as you pass
-    if (n.talking) {                                                            // chatting with you
+    if (n.talking && n.party > 0) { n.party -= dt; const j = Math.abs(Math.sin(t * 9)); n.yaw += dt * 6; a0r = a1r = 2.6 - j * 0.8; hp = 0.1 * Math.sin(t * 12); n.p.g.position.y = 0.12 + j * 0.35; }
+    else if (n.talking) {                                                            // chatting with you
       n.yaw += wrapA(Math.atan2(pdz, pdx) - n.yaw) * Math.min(1, dt * 5); hy = 0; hp = 0.05;
       const T = WORLD.talk; if (T && T.speaking) { a0r = 0.35 + 0.4 * Math.abs(Math.sin(t * 5.2)); a1r = 0.3 + 0.45 * Math.abs(Math.sin(t * 3.9 + 1)); a0x = 0.15; a1x = -0.15; hp = 0.05 + 0.06 * Math.sin(t * 9); } else { a0r = a1r = 0.05; }
     }
@@ -6715,7 +6933,14 @@ function worldNpcs(dt) {
     Hd.rotation.y += (hy2 - Hd.rotation.y) * Math.min(1, dt * 4); Hd.rotation.z += (hp2 - Hd.rotation.z) * Math.min(1, dt * 4);
     if (p.legs.length) p.g.rotation.x = 0.02 * Math.sin(u * 0.9);                  // shifting their weight
   }
-  for (const D of WORLD.ducks) { D.a += D.sp * dt; const s2 = Math.sign(D.sp); D.g.position.set(D.cx + Math.cos(D.a) * D.r, 0.12 + 0.02 * Math.sin(t * 3 + D.r), D.cz + Math.sin(D.a) * D.r); D.g.rotation.y = -(D.a + s2 * Math.PI / 2); }
+  for (const D of WORLD.ducks) {                                                 // paddling round the pond; they hurry off (quacking) if you come close
+    const near = hyp(me.x - D.g.position.x, me.z - D.g.position.z) < 4.5;
+    if (near && D.flee <= 0) { D.flee = 2.2; if (hyp(me.x - D.cx, me.z - D.cz) < 12) { SFX.tap(0.35); if (Math.random() < 0.5) worldSay(D.g, 'QUACK!'); } }
+    D.flee = Math.max(0, D.flee - dt);
+    D.a += D.sp * dt * (D.flee > 0 ? 3.2 : 1); const s2 = Math.sign(D.sp);
+    D.g.position.set(D.cx + Math.cos(D.a) * D.r, 0.15 + 0.025 * Math.sin(t * 3 + D.r), D.cz + Math.sin(D.a) * D.r); D.g.rotation.y = -(D.a + s2 * Math.PI / 2);
+    D.g.rotation.z = D.flee > 0 ? 0.08 * Math.sin(t * 20) : 0;                    // waddle-paddle when hurrying
+  }
   for (const j of WORLD.jugglers) {
     if (!WORLD.driving && hyp(me.x - j.gx, me.z - j.gz) < 4.5 && t - (j.said || -99) > 20) { j.said = t; worldSay(j.p.head, pick(['FANCY A 1V1, ' + charName() + '?', 'THINK YOU CAN BEAT ME, ' + charName() + '?', 'COME ON ' + charName() + ', LET\'S PLAY'])); }
     const c = t / 0.95 + j.ph, n = Math.floor(c), u = c - n, side = n % 2 ? 1 : -1;     // one touch per cycle, left foot then right
