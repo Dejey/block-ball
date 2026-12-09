@@ -6177,10 +6177,14 @@ $('designer').addEventListener('click', e => {
   const wsw = e.target.closest('[data-wheel]');
   if (wsw && WORLD.designing) { WORLD.dgWheel = WORLD.dgWheel === wsw.dataset.wheel ? null : wsw.dataset.wheel; SFX.tap(0.4); drawDesigner(); return; }
   const dtab = e.target.closest('[data-draw]');
-  if (dtab && WORLD.designing) { WORLD.dgDraw = WORLD.dgDraw === dtab.dataset.draw ? null : dtab.dataset.draw; SFX.tap(0.4); drawDesigner(); return; }
+  if (dtab && WORLD.designing) {
+    WORLD.dgDraw = WORLD.dgDraw === dtab.dataset.draw ? null : dtab.dataset.draw; SFX.tap(0.4);
+    if (WORLD.dgDraw === 'hat' && !myLook().hat) { myLook().hat = 1; wearLook(P.R7, myLook()); wearDraw(P.R7, myDraw()); toast('PUT A CAP ON YOU SO YOU CAN DRAW ON IT — CHANGE THE HAT ANY TIME', 2.2); }
+    drawDesigner(); return;
+  }
   const t = e.target.closest('[data-f], button'); if (!t || !WORLD.designing || e.target.closest('.wheel') || e.target.closest('.drawer')) return;
   const L = myLook();
-  if (t.dataset.f) { L[t.dataset.f] = +t.dataset.v; SFX.tap(0.4); }
+  if (t.dataset.f) { L[t.dataset.f] = +t.dataset.v; SFX.tap(0.4); if (t.dataset.f === 'hat' && L.hat === 0 && myDraw().hat.some(c => c >= 0)) toast('YOUR HAT DRAWING IS KEPT — IT SHOWS AGAIN WHEN YOU WEAR A HAT', 2.2); }
   else if (t.id === 'dgRand') { for (const f of LOOK_FIELDS) L[f] = LOOK_STYLES[f] ? Math.floor(Math.random() * LOOK_STYLES[f].length) : pick(LOOK_OPTS[f]); L.top = Math.floor(Math.random() * 3); L.bot = Math.floor(Math.random() * 2); L.feet = 0; L.hairS = Math.random() < 0.1 ? 1 : 0; if (Math.random() < 0.4) L.hat = 0; SFX.tap(0.6); }
   else if (t.id === 'dgSpin') { try { localStorage.setItem('blockball_dgspin', dgSpin() ? '0' : '1'); } catch (e2) {} SFX.tap(0.4); drawDesigner(); return; }
   else if (t.id === 'dgFront') { P.R7.yaw = WORLD.designing.yaw0; try { localStorage.setItem('blockball_dgspin', '0'); } catch (e2) {} SFX.tap(0.4); drawDesigner(); return; }
@@ -6202,7 +6206,7 @@ function loadCharData(data) {
   if (!data || typeof data !== 'object' || data.type !== 'character' || !data.look || typeof data.look !== 'object') return false;
   WORLD.look = arrLook(lookArr(Object.assign({}, LOOK_DEF, data.look)));
   WORLD.draw = (typeof data.draw === 'string' ? drawUnpack(data.draw) : null) || cleanDraw(data.draw);
-  if (typeof data.name === 'string') WORLD.charName = cleanName(data.name);
+  if (typeof data.name === 'string' && cleanName(data.name)) WORLD.charName = cleanName(data.name); else loadCharData.noName = true;
   wearLook(P.R7, myLook()); wearDraw(P.R7, myDraw()); WORLD.drawPackC = null;
   return true;
 }
@@ -6210,8 +6214,8 @@ $('dgFile').addEventListener('change', () => {
   const file = $('dgFile').files && $('dgFile').files[0]; if (!file) return;
   if (file.size > 200000) { toast('THAT FILE IS TOO BIG TO BE A CHARACTER', 2); return; }
   file.text().then(txt => {
-    let ok = false; try { ok = loadCharData(JSON.parse(txt)); } catch (e) {}
-    if (ok) { SFX.tap(0.7); if (WORLD.designing) drawDesigner(); toast('CHARACTER LOADED — PRESS DONE TO KEEP IT', 2.2); }
+    let ok = false; loadCharData.noName = false; try { ok = loadCharData(JSON.parse(txt)); } catch (e) {}
+    if (ok) { SFX.tap(0.7); if (WORLD.designing) drawDesigner(); toast(loadCharData.noName ? 'CHARACTER LOADED (THIS FILE HAS NO NAME — KEPT YOURS). SAVE IT AGAIN TO ADD THE NAME' : 'CHARACTER LOADED — PRESS DONE TO KEEP IT', 2.8); }
     else toast("THAT ISN'T A BLOCK BALL CHARACTER FILE", 2);
   });
 });
