@@ -5439,18 +5439,50 @@ function buildWorld() {
   const G = WORLD.group = new THREE.Group(); G.userData.dyn = true; scene.add(G);
   const add = (w, hh, d, mat, x, y, z) => { const m = new THREE.Mesh(new THREE.BoxGeometry(w, hh, d), mat); m.position.set(x, y, z); m.castShadow = hh > 0.3; m.receiveShadow = true; G.add(m); return m; };
   const tile = (g, sx, sy, sz, t) => { const uv = g.attributes.uv; for (let f = 0; f < 6; f++) { const [su, sv] = f < 2 ? [sz, sy] : f < 4 ? [sx, sz] : [sx, sy]; for (let k = 0; k < 4; k++) { const i = f * 4 + k; uv.setXY(i, uv.getX(i) * su / t, uv.getY(i) * sv / t); } } return g; };
-  const asphalt = new THREE.MeshLambertMaterial({ map: townTex((g, px, rnd2, shade) => {      // speckled tarmac with a few cracks
-    noiseFill(px, rnd2, shade, '#3c4148', 0.85, 1.12, 2);
-    for (let i = 0; i < 70; i++) px(Math.floor(rnd2(0, 64)), Math.floor(rnd2(0, 64)), 1, 1, Math.random() < 0.5 ? '#5a6068' : '#2a2e33');
-    let x = 10, y = 40; for (let i = 0; i < 18; i++) { px(x, y, 1, 1, '#25282c'); x += Math.random() < 0.5 ? 1 : 0; y += Math.random() < 0.6 ? -1 : 1; }
-  }, 60, 60) });
-  const pave = new THREE.MeshLambertMaterial({ map: townTex((g, px, rnd2, shade) => {         // square paving slabs with grout
-    for (let sy = 0; sy < 64; sy += 16) for (let sx = 0; sx < 64; sx += 16) { const base = rnd2(0.9, 1.05); for (let y = 0; y < 16; y += 2) for (let x = 0; x < 16; x += 2) px(sx + x, sy + y, 2, 2, shade('#a7adb5', base * rnd2(0.95, 1.04))); px(sx, sy, 16, 1, '#6e747c'); px(sx, sy, 1, 16, '#6e747c'); px(sx + 1, sy + 1, 14, 1, shade('#a7adb5', base * 1.08)); }
+  // ground textures: 256 px, smooth filtering, painted so they tile seamlessly
+  const hiTex = (fn, rx, ry) => {
+    const S = GFX === 'fast' ? 128 : 256, c = document.createElement('canvas'); c.width = c.height = S; const g = c.getContext('2d');
+    const R2 = (a, b) => a + Math.random() * (b - a);
+    const wrapDraw = (x, y, r, draw) => { for (const dx of [-S, 0, S]) for (const dy of [-S, 0, S]) if (x + dx > -r - 2 && x + dx < S + r + 2 && y + dy > -r - 2 && y + dy < S + r + 2) draw(x + dx, y + dy); };
+    const blob = (x, y, r, col, alpha) => { g.globalAlpha = alpha; g.fillStyle = col; wrapDraw(x, y, r, (X, Y) => { g.beginPath(); g.ellipse(X, Y, r, r * R2(0.6, 1), R2(0, 3), 0, Math.PI * 2); g.fill(); }); g.globalAlpha = 1; };
+    const grain = amt => { const im = g.getImageData(0, 0, S, S), d = im.data; for (let i = 0; i < d.length; i += 4) { const n = (Math.random() - 0.5) * amt; d[i] += n; d[i + 1] += n; d[i + 2] += n; } g.putImageData(im, 0, 0); };
+    const crack = (len, col, w) => { let x = R2(0, S), y = R2(0, S), a = R2(0, 6.3); g.strokeStyle = col; g.lineWidth = w; for (let i = 0; i < len; i++) { const nx = x + Math.cos(a) * 3, ny = y + Math.sin(a) * 3; wrapDraw(x, y, 4, (X, Y) => { g.beginPath(); g.moveTo(X, Y); g.lineTo(X + nx - x, Y + ny - y); g.stroke(); }); x = (nx + S) % S; y = (ny + S) % S; a += R2(-0.6, 0.6); } };
+    fn(g, S, { R2, blob, grain, crack, wrapDraw });
+    const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.magFilter = THREE.LinearFilter; t.minFilter = THREE.LinearMipmapLinearFilter;
+    t.anisotropy = renderer.capabilities.getMaxAnisotropy(); if (rx) t.repeat.set(rx, ry || rx); return t;
+  };
+  const groundSize = 2 * TEDGE + 60;
+  const asphalt = new THREE.MeshLambertMaterial({ map: hiTex((g, S, T) => {             // tarmac: grit, worn patches, repairs and the odd crack
+    g.fillStyle = '#41464d'; g.fillRect(0, 0, S, S);
+    for (let i = 0; i < 90; i++) T.blob(T.R2(0, S), T.R2(0, S), T.R2(6, S * 0.12), Math.random() < 0.5 ? '#4d535b' : '#353a40', 0.12);
+    for (let i = 0; i < 2; i++) { const x = T.R2(0, S), y = T.R2(0, S), w = T.R2(S * 0.15, S * 0.3), hh = T.R2(S * 0.08, S * 0.18); g.globalAlpha = 0.35; g.fillStyle = '#30343a'; T.wrapDraw(x, y, Math.max(w, hh), (X, Y) => g.fillRect(X, Y, w, hh)); g.globalAlpha = 1; }   // patched repairs
+    for (let i = 0; i < S * S * 0.05; i++) { const x = Math.floor(T.R2(0, S)), y = Math.floor(T.R2(0, S)), v = Math.random(); g.fillStyle = v < 0.45 ? '#6c727a' : v < 0.8 ? '#2b2f34' : '#8a8f96'; g.fillRect(x, y, v > 0.95 ? 2 : 1, v > 0.95 ? 2 : 1); }   // stones in the mix
+    T.blob(T.R2(0, S), T.R2(0, S), S * 0.05, '#25282c', 0.3);                                                    // an old oil stain
+    for (let i = 0; i < 3; i++) T.crack(Math.floor(T.R2(12, 30)), 'rgba(28,30,34,0.85)', 1.2);
+    T.grain(16);
+  }, groundSize / 7, groundSize / 7) });
+  const pave = new THREE.MeshLambertMaterial({ map: hiTex((g, S, T) => {                // paving slabs with bevelled edges, grout, wear and the odd cracked slab
+    const n = 4, c = S / n, gr = Math.max(2, S / 85);
+    g.fillStyle = '#6a7078'; g.fillRect(0, 0, S, S);
+    for (let sy = 0; sy < n; sy++) for (let sx = 0; sx < n; sx++) {
+      const x = sx * c, y = sy * c, k = T.R2(0.9, 1.06), base = [167, 173, 181].map(v => Math.round(v * k));
+      g.fillStyle = 'rgb(' + base + ')'; g.fillRect(x + gr, y + gr, c - gr * 2, c - gr * 2);
+      for (let i = 0; i < 6; i++) { g.globalAlpha = 0.045; g.fillStyle = Math.random() < 0.5 ? '#e8ecf0' : '#3a3f45'; g.beginPath(); g.ellipse(x + T.R2(gr, c - gr), y + T.R2(gr, c - gr), T.R2(4, c * 0.3), T.R2(3, c * 0.2), T.R2(0, 3), 0, Math.PI * 2); g.fill(); }
+      g.globalAlpha = 0.5; g.fillStyle = '#ffffff'; g.fillRect(x + gr, y + gr, c - gr * 2, gr * 0.8); g.fillRect(x + gr, y + gr, gr * 0.8, c - gr * 2);     // light catches the top / left edge
+      g.fillStyle = '#000000'; g.globalAlpha = 0.25; g.fillRect(x + gr, y + c - gr * 1.8, c - gr * 2, gr * 0.8); g.fillRect(x + c - gr * 1.8, y + gr, gr * 0.8, c - gr * 2); g.globalAlpha = 1;
+      if (Math.random() < 0.15) { g.strokeStyle = 'rgba(70,74,80,0.8)'; g.lineWidth = 1; g.beginPath(); let px2 = x + T.R2(gr, c - gr), py2 = y + gr; g.moveTo(px2, py2); while (py2 < y + c - gr) { px2 += T.R2(-3, 3); py2 += T.R2(2, 5); g.lineTo(Math.min(x + c - gr, Math.max(x + gr, px2)), Math.min(y + c - gr, py2)); } g.stroke(); }
+    }
+    for (let i = 0; i < 4; i++) T.blob(T.R2(0, S), T.R2(0, S), T.R2(3, 8), '#5f646b', 0.25);                  // gum spots / stains
+    T.grain(12);
   }, 9.3, 9.3) });
-  const grassM = new THREE.MeshLambertMaterial({ map: townTex((g, px, rnd2, shade) => {      // lawn with blades and little flowers
-    noiseFill(px, rnd2, shade, '#5aa83a', 0.85, 1.12, 2);
-    for (let i = 0; i < 120; i++) { const x = Math.floor(rnd2(0, 64)), y = Math.floor(rnd2(0, 63)); px(x, y, 1, 2, Math.random() < 0.5 ? '#78c84f' : '#3f8a2a'); }
-    for (let i = 0; i < 6; i++) px(Math.floor(rnd2(0, 63)), Math.floor(rnd2(0, 63)), 1, 1, Math.random() < 0.5 ? '#ffffff' : '#ffd23a');
+  const grassM = new THREE.MeshLambertMaterial({ map: hiTex((g, S, T) => {              // a lawn made of blades, with clover and a few flowers
+    g.fillStyle = '#448a2d'; g.fillRect(0, 0, S, S);
+    for (let i = 0; i < 70; i++) T.blob(T.R2(0, S), T.R2(0, S), T.R2(8, S * 0.15), Math.random() < 0.5 ? '#5aa83b' : '#3f8527', 0.18);
+    const greens = ['#5fae42', '#509c36', '#3b8127', '#6cbb4c', '#448f2c', '#2c6b1e'];
+    for (let i = 0; i < S * S * 0.09; i++) { const x = T.R2(0, S), y = T.R2(0, S), hh = T.R2(2, 5); g.strokeStyle = greens[Math.floor(Math.random() * greens.length)]; g.lineWidth = 1; T.wrapDraw(x, y, 6, (X, Y) => { g.beginPath(); g.moveTo(X, Y); g.lineTo(X + T.R2(-1.5, 1.5), Y - hh); g.stroke(); }); }
+    for (let i = 0; i < 6; i++) { const cx = T.R2(0, S), cy = T.R2(0, S); for (let k = 0; k < 14; k++) T.blob(cx + T.R2(-9, 9), cy + T.R2(-9, 9), T.R2(1.5, 2.6), '#3c7f24', 0.8); }   // clover patches
+    for (let i = 0; i < 10; i++) { const x = T.R2(0, S), y = T.R2(0, S), col = Math.random() < 0.6 ? '#ffffff' : '#ffd23a'; T.blob(x, y, 1.6, col, 1); T.blob(x, y, 0.7, '#ffcf2e', 1); }
+    T.grain(14);
   }, 9.3, 9.3) });
   const white = M(0xf4f4f4), dark = M(0x15181e), iron = M(0x2b313b), wood = M(0x8a5a32), leafM = M(0x3f8f2c), trunkM = M(0x6d4828), lampM = new THREE.MeshBasicMaterial({ color: 0xfff1b8 });
   const winTex = pixelTex(16, 16, (x, y) => (x % 8 >= 2 && x % 8 <= 5 && y % 8 >= 2 && y % 8 <= 5) ? (Math.random() < 0.3 ? '#ffe9a8' : '#6b8fb3') : '#ffffff');
@@ -5903,7 +5935,7 @@ function wearLook(p, L, kit) {
     p._worn = { parts, num: p.numMesh.visible, name: p.nameMesh.visible, ex: new THREE.Group(), hat: new THREE.Group(), kit, skinM };
     p.spine.add(p._worn.ex); p.head.add(p._worn.hat);
   }
-  const W = p._worn, dk = darken, white = 0xf4f4f4;
+  const W = p._worn, dk = darken, white = 0xf4f4f4; W.look = L;
   const noTop = L.top === 3, noBot = L.bot === 2, bare = L.feet === 1;
   const col = { top: noTop ? L.skin : L.topC, sleeve: L.top >= 2 ? L.skin : L.topC, collar: noTop ? L.skin : L.top === 2 ? L.topC : dk(L.topC), forearm: L.top === 1 ? L.topC : L.skin, hand: L.skin,
     waist: noBot ? L.skin : L.bot === 0 ? 0x3a2a1e : dk(L.botC), thigh: noBot ? L.skin : L.botC, shin: L.bot === 0 ? L.botC : L.skin, sock: L.bot === 0 ? L.botC : noBot || bare ? L.skin : white, shoe: bare ? L.skin : L.shoes, skin: L.skin, hair: L.hair, brow: L.hair, nose: dk(L.skin) };
@@ -5921,11 +5953,19 @@ function wearLook(p, L, kit) {
   if (L.hat === 1) { lookBox(0.54, 0.16, 0.54, hcol, 0, 0.55, 0, W.hat); lookBox(0.26, 0.03, 0.44, hcol, 0.35, 0.49, 0, W.hat); lookBox(0.06, 0.05, 0.06, dk(hcol), 0, 0.645, 0, W.hat); }
   else if (L.hat === 2) { lookBox(0.54, 0.22, 0.54, hcol, 0, 0.57, 0, W.hat); lookBox(0.56, 0.08, 0.56, dk(hcol), 0, 0.46, 0, W.hat); lookBox(0.1, 0.1, 0.1, white, 0, 0.72, 0, W.hat); }
   else if (L.hat === 3) { lookBox(0.5, 0.18, 0.5, hcol, 0, 0.57, 0, W.hat); lookBox(0.72, 0.03, 0.72, hcol, 0, 0.48, 0, W.hat); }
+  if (W.dec) hatDecals(p);
+}
+function hatDecals(p) {                          // your hat drawing as a band round the crown (front, back, both sides)
+  const W = p._worn; if (!W || !W.dec || !W.dec.hat) return;
+  for (const m of W.hatDec || []) { m.parent && m.parent.remove(m); m.geometry.dispose(); } W.hatDec = [];
+  const L = W.look, st = L && !W.kit ? L.hat : 0; if (!st) return;
+  const [wd, hh, y] = st === 1 ? [0.54, 0.16, 0.55] : st === 2 ? [0.54, 0.22, 0.57] : [0.5, 0.18, 0.57], o = wd / 2 + 0.004;
+  for (const [x, z, ry] of [[o, 0, Math.PI / 2], [-o, 0, -Math.PI / 2], [0, o, 0], [0, -o, Math.PI]]) { const m = new THREE.Mesh(new THREE.PlaneGeometry(wd, hh), W.dec.hat.mat); m.position.set(x, y, z); m.rotation.y = ry; W.hat.add(m); W.hatDec.push(m); }
 }
 // ---- drawings you make for your head (over the face), shirt (front + back) and pants (both legs)
-const DRAW_PARTS = [{ id: 'head', w: 16, h: 16, label: 'HEAD' }, { id: 'shirt', w: 16, h: 24, label: 'SHIRT' }, { id: 'pants', w: 16, h: 22, label: 'PANTS' }];
+const DRAW_PARTS = [{ id: 'head', w: 16, h: 16, label: 'HEAD' }, { id: 'shirt', w: 16, h: 24, label: 'SHIRT' }, { id: 'pants', w: 16, h: 22, label: 'PANTS' }, { id: 'hat', w: 16, h: 8, label: 'HAT' }];
 const DRAW_KEY = 'blockball_draw';
-function emptyDraw() { const D = {}; for (const P2 of DRAW_PARTS) D[P2.id] = new Array(P2.w * P2.h).fill(-1); return D; }
+function emptyDraw() { const D = {}; for (const P2 of DRAW_PARTS) D[P2.id] = new Array(P2.w * P2.h).fill(-1); D.noFace = false; return D; }
 function cleanDraw(src) { const D = emptyDraw(); if (src && typeof src === 'object') D.noFace = !!src.noFace; if (src && typeof src === 'object') for (const P2 of DRAW_PARTS) { const a = src[P2.id]; if (Array.isArray(a)) for (let i = 0; i < D[P2.id].length; i++) { const v = +a[i]; D[P2.id][i] = Number.isFinite(v) && v >= 0 ? clamp(v | 0, 0, 0xffffff) : -1; } } return D; }
 function myDraw() { if (!WORLD.draw) { let s = null; try { s = JSON.parse(localStorage.getItem(DRAW_KEY)); } catch (e) {} WORLD.draw = cleanDraw(s); } return WORLD.draw; }
 function drawPack(D) {                            // compact text: a colour list, then one character per pixel ('.' = nothing)
@@ -5940,9 +5980,10 @@ function drawPack(D) {                            // compact text: a colour list
 }
 function drawUnpack(str) {
   if (typeof str !== 'string' || str.length > 6000) return null;
-  const seg = str.split('|'); if (seg.length !== DRAW_PARTS.length + 1 && seg.length !== DRAW_PARTS.length + 2) return null;
+  const seg = str.split('|'); if (seg.length < 4 || seg.length > DRAW_PARTS.length + 2) return null;
+  const faceOff = seg.length > 4 && seg[seg.length - 1] === 'f'; if (faceOff) seg.pop();
   const cols = seg[0] ? seg[0].split(',').slice(0, 36).map(x => clamp(parseInt(x, 16) || 0, 0, 0xffffff)) : [], D = emptyDraw();
-  D.noFace = seg[DRAW_PARTS.length + 1] === 'f';
+  D.noFace = faceOff;
   DRAW_PARTS.forEach((P2, j) => { const s = seg[j + 1] || '', a = D[P2.id]; for (let i = 0; i < Math.min(s.length, a.length); i++) { if (s[i] === '.') continue; const k = parseInt(s[i], 36); if (k >= 0 && k < cols.length) a[i] = cols[k]; } });
   return D;
 }
@@ -5952,7 +5993,7 @@ function wearDraw(p, D) {
     W.decMeshes = [];
     const mk = P2 => { const cv = document.createElement('canvas'); cv.width = P2.w; cv.height = P2.h; const tx = new THREE.CanvasTexture(cv); tx.magFilter = THREE.NearestFilter; tx.minFilter = THREE.NearestFilter; tx.generateMipmaps = false; return { cv, tx, mat: new THREE.MeshLambertMaterial({ map: tx, alphaTest: 0.5 }) }; };
     const plane = (mat, w, hh, u0, u1, v0, v1, par, x, y, z, ry) => { const g = new THREE.PlaneGeometry(w, hh), uv = g.attributes.uv; for (let i = 0; i < 4; i++) uv.setXY(i, uv.getX(i) > 0.5 ? u1 : u0, uv.getY(i) > 0.5 ? v1 : v0); const m = new THREE.Mesh(g, mat); m.position.set(x, y, z); m.rotation.y = ry; par.add(m); W.decMeshes.push(m); };
-    const Hd = mk(DRAW_PARTS[0]), Sh = mk(DRAW_PARTS[1]), Pa = mk(DRAW_PARTS[2]); W.dec = { head: Hd, shirt: Sh, pants: Pa };
+    const Hd = mk(DRAW_PARTS[0]), Sh = mk(DRAW_PARTS[1]), Pa = mk(DRAW_PARTS[2]), Ht = mk(DRAW_PARTS[3]); W.dec = { head: Hd, shirt: Sh, pants: Pa, hat: Ht };
     plane(Hd.mat, 0.5, 0.5, 0, 1, 0, 1, p.head, 0.284, 0.25, 0, Math.PI / 2);
     plane(Sh.mat, 0.5, 0.72, 0, 1, 0, 1, p.spine, 0.14, 0.39, 0, Math.PI / 2);
     plane(Sh.mat, 0.5, 0.72, 0, 1, 0, 1, p.spine, -0.136, 0.39, 0, -Math.PI / 2);
@@ -5963,6 +6004,7 @@ function wearDraw(p, D) {
     }
   }
   setHideFace(p, !!(D && D.noFace));
+  if (!W.hatDec) hatDecals(p);
   for (const m of W.decMeshes) m.visible = !W.kit || m.parent === p.head;
   for (const P2 of DRAW_PARTS) {
     const d = W.dec[P2.id], g = d.cv.getContext('2d'), a = (D && D[P2.id]) || []; g.clearRect(0, 0, P2.w, P2.h);
@@ -6024,7 +6066,7 @@ function drawDesigner() {
       + '<div class="sws"><button class="st" data-dact="undo">UNDO</button><button class="st" data-dact="clear">CLEAR</button></div>'
       + (WORLD.dgDraw === 'head' ? '<div class="sws"><button class="st' + (myDraw().noFace ? ' on' : '') + '" data-dact="noface">' + (myDraw().noFace ? 'FACE HIDDEN · SHOW IT' : 'HIDE FACE (EYES, BROWS, NOSE, MOUTH)') + '</button></div>' : '')
       + (WORLD.dgDraw === 'pants' ? '<div class="sws"><button class="st' + (myLook().feet === 1 ? ' on' : '') + '" data-dact="noshoes">' + (myLook().feet === 1 ? 'SHOES HIDDEN · SHOW THEM' : 'HIDE SHOES') + '</button></div>' : '')
-      + '<div class="sub" style="margin:0">' + (WORLD.dgDraw === 'head' ? (myDraw().noFace ? 'YOUR DRAWING IS THE WHOLE FACE NOW' : 'PAINT OVER YOUR FACE · LEAVE IT EMPTY TO KEEP YOUR FACE') : WORLD.dgDraw === 'shirt' ? 'SHOWS ON THE FRONT AND BACK' : 'LEFT HALF = LEFT LEG · TOP = THIGHS') + '</div>'
+      + '<div class="sub" style="margin:0">' + (WORLD.dgDraw === 'head' ? (myDraw().noFace ? 'YOUR DRAWING IS THE WHOLE FACE NOW' : 'PAINT OVER YOUR FACE · LEAVE IT EMPTY TO KEEP YOUR FACE') : WORLD.dgDraw === 'shirt' ? 'SHOWS ON THE FRONT AND BACK' : WORLD.dgDraw === 'hat' ? (myLook().hat ? 'GOES ALL THE WAY ROUND YOUR HAT' : 'PICK A HAT FIRST (CAP, BEANIE OR BUCKET HAT)') : 'LEFT HALF = LEFT LEG · TOP = THIGHS') + '</div>'
       + '</div></div>';
   }
   html += '</div>';
@@ -6038,11 +6080,11 @@ function drawDesigner() {
 function dgBrush() { return WORLD.dgBrush || (WORLD.dgBrush = { c: 0x15181e, tool: 'pen', size: 1, mirror: false }); }
 function dgDrawInit(el) {                          // the pixel drawing pad
   const id = el.dataset.dp, P2 = DRAW_PARTS.find(q => q.id === id), D = myDraw(), a = D[id], B = dgBrush(), L = myLook(), cv = el.querySelector('canvas'), g = cv.getContext('2d');
-  const cell = innerWidth < 760 ? 7 : 10; cv.width = P2.w * cell; cv.height = P2.h * cell;
+  const cell = (innerWidth < 760 ? 7 : 10) * (id === 'hat' ? 1.25 : 1); cv.width = P2.w * cell; cv.height = P2.h * cell;
   const hx = v => '#' + v.toString(16).padStart(6, '0');
   const paint = () => {
     for (let y = 0; y < P2.h; y++) for (let x = 0; x < P2.w; x++) {                    // what's underneath: skin / shirt / trousers (or legs in shorts)
-      const base = id === 'head' ? L.skin : id === 'shirt' ? (L.top === 3 ? L.skin : L.topC) : (L.bot === 2 || (y >= 10 && L.bot === 1) ? L.skin : L.botC);
+      const base = id === 'hat' ? (L.hat ? L.hatC : 0x4a5160) : id === 'head' ? L.skin : id === 'shirt' ? (L.top === 3 ? L.skin : L.topC) : (L.bot === 2 || (y >= 10 && L.bot === 1) ? L.skin : L.botC);
       g.fillStyle = hx(base); g.fillRect(x * cell, y * cell, cell, cell);
     }
     if (id === 'head' && !D.noFace) {                                                   // faint guide: where your eyes, nose and mouth are
