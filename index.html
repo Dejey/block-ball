@@ -1353,35 +1353,51 @@ const stadium = (() => {
 // the crowd: thousands of little blocky fans (shirt, face, hair, two arms, some with signs), animated on the graphics card
 const crowd = [];
 let refreshSigns = () => {};           // redraws the signs with the current players' names
-const crowdU = { uTime: { value: 0 }, uCheerR: { value: 0 }, uCheerB: { value: 0 }, uTension: { value: 0 }, uWave: { value: -99 }, uOoh: { value: 0 } };
-const crowdState = { R: 0, B: 0, tension: 0, ooh: 0, nextWave: 25 };
+const crowdU = { uTime: { value: 0 }, uCheerR: { value: 0 }, uCheerB: { value: 0 }, uTension: { value: 0 }, uWave: { value: -99 }, uOoh: { value: 0 }, uSadR: { value: 0 }, uSadB: { value: 0 }, uBooR: { value: 0 }, uBooB: { value: 0 } };
+const crowdState = { R: 0, B: 0, tension: 0, ooh: 0, nextWave: 25, sadR: 0, sadB: 0, booR: 0, booB: 0 };
 function crowdMat(kind, opts = {}) {
   const m = new THREE.MeshLambertMaterial(opts);
-  m.customProgramCacheKey = () => 'crowd_' + kind + (opts.map ? '_map' : '');      // each body part gets its own shader
+  const roles = !!opts.vertexColors;
+  m.customProgramCacheKey = () => 'crowd_' + kind + (opts.map ? '_map' : '') + (roles ? '_roles' : '');      // each body part gets its own shader
   m.onBeforeCompile = sh => {
     Object.assign(sh.uniforms, crowdU);
     const side = kind === 'armL' ? '1.0' : '-1.0';
     let part = '';
     if (kind === 'armL' || kind === 'armR') part = `
-      float up = max(max(mine, wv), max(uOoh * 0.85, hold));
-      float clap = idle * (1.0 - up);
-      float a = -(0.12 + 2.6 * up) - clap * (1.05 + 0.25 * sin(uTime * 15.0 + ph * 9.0));
-      float wz = (up * (1.0 - hold) * 0.4 * sin(uTime * 10.0 + ph * 6.0) + clap * 0.45 + hold * 0.25) * ${side};
+      float v = fract(ph * 7.31), mySide = ${side} > 0.0 ? 1.0 : 0.0;
+      float cel = max(mine, wv), pump = step(0.4, v) * step(v, 0.7), overhead = step(0.7, v);
+      float up = cel * (1.0 - pump * (1.0 - mySide) * 0.8);                       // fist-pumpers raise one arm
+      up = max(up, max(uOoh * 0.85, hold));
+      float face = sad * step(v, 0.5) * mySide;                                     // a hand over the face
+      up = max(up, max(face * 0.8, boo * 0.5));
+      float clap = idle * (1.0 - up) * (1.0 - sad);
+      float pumpK = pump * cel * mySide * 0.35 * sin(uTime * 12.0 + ph * 5.0);
+      float a = -(0.12 + 2.6 * up) - clap * (0.68 + 0.18 * sin(uTime * 15.0 + ph * 9.0)) - pumpK;
+      float wz = (up * (1.0 - hold) * (1.0 - face) * (1.0 - overhead) * 0.4 * sin(uTime * 10.0 + ph * 6.0) + overhead * cel * (0.5 + 0.35 * sin(uTime * 14.0 + ph)) + clap * 0.45 + hold * 0.25 + boo * 0.3 * sin(uTime * 18.0 + ph * 3.0) + face * 0.55) * ${side};
       float ca = cos(a), sa = sin(a);
       transformed = vec3(transformed.x, transformed.y * ca - transformed.z * sa, transformed.y * sa + transformed.z * ca);
       float cz = cos(wz), sz = sin(wz);
       transformed = vec3(transformed.x * cz - transformed.y * sz, transformed.x * sz + transformed.y * cz, transformed.z);`;
     else if (kind === 'sign') part = `transformed.x += sin(uTime * 3.0 + ph * 5.0) * (0.04 + mine * 0.22); transformed.y += mine * 0.15;`;
-    else if (kind === 'head') part = `transformed.z += slump * 0.4; transformed.y -= slump * 0.5;`;
-    sh.vertexShader = 'attribute vec4 aFan;\nuniform float uTime, uCheerR, uCheerB, uTension, uWave, uOoh;\n' + sh.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>
+    else if (kind === 'head') part = (roles ? `if (aRole > 10.5 && aRole < 11.5) transformed.y = 1.37 + (transformed.y - 1.37) * (1.0 + 3.2 * max(mine, max(boo, uOoh * 0.7))) - sad * 0.03;
+      if (aRole > 11.5) transformed.y -= boo * 0.03;
+      ` : '') + `transformed.z += slump * 0.4; transformed.y -= slump * 0.5;`;
+    else if (kind === 'body') part = `transformed.z += sad * 0.14 * max(0.0, transformed.y - 0.5);`;   // shoulders slump forward
+    if (roles) sh.vertexShader = 'attribute float aRole;\nattribute vec4 aPK0, aPK1;\nvec3 unpk(float v) { float c = floor(v + 0.5); return vec3(floor(c / 65536.0), mod(floor(c / 256.0), 256.0), mod(c, 256.0)) / 255.0; }\n' + sh.vertexShader.replace('#include <color_vertex>', `#ifdef USE_COLOR
+      if (aRole < 0.5) vColor = unpk(aPK0.x); else if (aRole < 1.5) vColor = unpk(aPK0.y); else if (aRole < 2.5) vColor = unpk(aPK0.z); else if (aRole < 3.5) vColor = unpk(aPK0.w); else if (aRole < 4.5) vColor = unpk(aPK1.x); else if (aRole < 5.5) vColor = unpk(aPK1.y); else if (aRole < 6.5) vColor = vec3(0.957); else if (aRole < 7.5) vColor = unpk(aPK0.y) * 0.85; else if (aRole < 8.5) vColor = unpk(aPK1.z);
+      else if (aRole < 9.5) vColor = vec3(1.0); else if (aRole < 10.5) vColor = vec3(0.165, 0.392, 0.784); else if (aRole < 11.5) vColor = vec3(0.42, 0.12, 0.12); else vColor = vec3(0.165, 0.09, 0.07);
+      #endif`);
+    sh.vertexShader = 'attribute vec4 aFan;\nuniform float uTime, uCheerR, uCheerB, uTension, uWave, uOoh, uSadR, uSadB, uBooR, uBooB;\n' + sh.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>
       float ph = aFan.x, team = aFan.y, hold = step(0.0, aFan.w);
       float mine = team > 0.5 ? uCheerR : (team < -0.5 ? uCheerB : max(uCheerR, uCheerB) * 0.6);
       float theirs = team > 0.5 ? uCheerB : (team < -0.5 ? uCheerR : 0.0);
+      float sad = team > 0.5 ? uSadR : (team < -0.5 ? uSadB : max(uSadR, uSadB) * 0.25);
+      float boo = team > 0.5 ? uBooR : (team < -0.5 ? uBooB : max(uBooR, uBooB) * 0.3);
       float wv = exp(-pow((uTime - uWave) * 0.42 - aFan.z, 2.0) * 300.0);
       float idle = step(0.86, fract(sin(floor(uTime * 0.3 + ph * 7.0) * 12.9898 + ph * 78.233) * 43758.5453));
-      float stand = clamp(max(max(mine, uTension * 0.85), max(wv, uOoh)), 0.0, 1.0);
-      float jump = mine * abs(sin(uTime * 8.5 + ph * 6.28)) * 0.32;
-      float slump = theirs * 0.12;
+      float stand = clamp(max(max(max(mine, uTension * 0.85), max(wv, uOoh)), boo * 0.8), 0.0, 1.0);
+      float jump = mine * abs(sin(uTime * 8.5 + ph * 6.28)) * 0.32 + boo * abs(sin(uTime * 6.0 + ph * 4.0)) * 0.06;
+      float slump = theirs * 0.12 + sad * 0.32;
       ${part}
       transformed.y += stand * 0.26 + jump - slump;`);
     if (kind === 'sign') sh.vertexShader = sh.vertexShader.replace('#include <uv_vertex>', '#include <uv_vertex>\n#ifdef USE_UV\n vUv = vUv * vec2(0.25, 0.25) + vec2(mod(aFan.w, 4.0) * 0.25, 0.75 - floor(aFan.w / 4.0) * 0.25);\n#endif');
@@ -1413,62 +1429,67 @@ function crowdMat(kind, opts = {}) {
   refreshSigns = () => { drawSigns(); signT.needsUpdate = true; };
   if (document.fonts) document.fonts.load('20px "Press Start 2P"').then(refreshSigns).catch(() => {});
   const mk = (geo, mat, count) => { const im = new THREE.InstancedMesh(geo, mat, count); im.frustumCulled = false; scene.add(im); crowd.push(im); return im; };
-  const armGeo = new THREE.BoxGeometry(0.13, 0.5, 0.13); armGeo.translate(0, -0.25, 0);
-  const slvGeo = new THREE.BoxGeometry(0.16, 0.2, 0.16); slvGeo.translate(0, -0.08, 0);
-  const torso = mk(new THREE.BoxGeometry(0.46, 0.6, 0.28), crowdMat('body'), n);
-  const lap = mk(new THREE.BoxGeometry(0.44, 0.16, 0.42), crowdMat('body'), n);                     // trousers (they're sitting)
-  const scarf = mk(new THREE.BoxGeometry(0.5, 0.1, 0.32), crowdMat('body'), n);
-  const plain = crowdMat('head'), face = crowdMat('head', { map: faceT });
-  const head = mk(new THREE.BoxGeometry(0.4, 0.4, 0.4), [plain, plain, plain, plain, face, plain], n);
-  const hair = mk(new THREE.BoxGeometry(0.42, 0.08, 0.42), crowdMat('head'), n);
-  const hairB = mk(new THREE.BoxGeometry(0.42, 0.28, 0.08), crowdMat('head'), n);
-  const hat = mk(new THREE.BoxGeometry(0.44, 0.14, 0.44), crowdMat('head'), n);
-  const armL = mk(armGeo, crowdMat('armL'), n), armR = mk(armGeo.clone(), crowdMat('armR'), n);
-  const slvL = mk(slvGeo, crowdMat('armL'), n), slvR = mk(slvGeo.clone(), crowdMat('armR'), n);
-  const fan = new Float32Array(n * 4), signIdx = [];
+  // every fan is the players' model (same boxes and proportions), sitting in their seat
+  const fanGeo = boxes => {
+    const pos = [], nor = [], colA = [], role = [], idx = [], tc = new THREE.Color(); let vo = 0;
+    for (const [w, hh, d, x, y, z, r, fc] of boxes) {
+      const b = new THREE.BoxGeometry(w, hh, d); b.translate(x, y, z); const p = b.attributes.position, nn = b.attributes.normal, ii = b.index; tc.setHex(fc || 0xffffff);
+      for (let k = 0; k < p.count; k++) { pos.push(p.getX(k), p.getY(k), p.getZ(k)); nor.push(nn.getX(k), nn.getY(k), nn.getZ(k)); colA.push(tc.r, tc.g, tc.b); role.push(r); }
+      for (let k = 0; k < ii.count; k++) idx.push(ii.getX(k) + vo); vo += p.count; b.dispose();
+    }
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3));
+    g.setAttribute('aRole', new THREE.Float32BufferAttribute(role, 1)); g.setIndex(idx);
+    g.rotateY(-Math.PI / 2); return g;                                                  // the player model faces +x; fans face +z
+  };
+  const HIP = 0.5, OY = -0.375;          // roles: 0 shirt 1 skin 2 hair 3 trousers 4 shoes 5 arms 6 fixed 7 nose 8 hat
+  const bodyB = [[0.25, 0.72, 0.5, 0, HIP + 0.39, 0, 0], [0.26, 0.1, 0.51, 0, HIP + 0.05, 0, 3], [0.25, 0.06, 0.2, 0.004, HIP + 0.7, 0, 6, 0xf4f4f4]];
+  for (const s of [-1, 1]) bodyB.push([0.46, 0.25, 0.25, 0.18, HIP, s * 0.125, 3], [0.25, 0.4, 0.25, 0.4, HIP - 0.29, s * 0.125, 3], [0.32, 0.1, 0.26, 0.44, HIP - 0.45, s * 0.125, 4]);
+  const HY = HIP + 0.75, headB = [[0.5, 0.5, 0.5, 0, HY + 0.25, 0, 1], [0.52, 0.09, 0.52, 0, HY + 0.47, 0, 2], [0.12, 0.36, 0.52, -0.2, HY + 0.3, 0, 2], [0.12, 0.05, 0.52, 0.2, HY + 0.415, 0, 2], [0.03, 0.05, 0.06, 0.26, HY + 0.19, 0, 7], [0.02, 0.03, 0.14, 0.256, HY + 0.12, 0, 11]];
+  for (const s of [-1, 1]) headB.push([0.02, 0.09, 0.1, 0.255, HY + 0.27, s * 0.11, 9], [0.02, 0.06, 0.05, 0.262, HY + 0.26, s * 0.1, 10], [0.02, 0.03, 0.12, 0.256, HY + 0.35, s * 0.11, 12]);
+  const hatB = [[0.54, 0.16, 0.54, 0, HY + 0.55, 0, 8], [0.24, 0.03, 0.42, 0.34, HY + 0.49, 0, 8]];
+  const armB = [[0.26, 0.28, 0.26, 0, -0.08, 0, 0], [0.24, 0.39, 0.24, 0, -0.405, 0, 5], [0.25, 0.11, 0.25, 0, -0.655, 0, 1]];
+  const RM = kind => crowdMat(kind, { vertexColors: true });
+  const body = mk(fanGeo(bodyB), RM('body'), n), head = mk(fanGeo(headB), RM('head'), n), hat = mk(fanGeo(hatB), RM('head'), n);
+  const armL = mk(fanGeo(armB), RM('armL'), n), armR = mk(fanGeo(armB), RM('armR'), n);
+  const fan = new Float32Array(n * 4), signIdx = [], PK = [new Float32Array(n * 4), new Float32Array(n * 4)];
   const o = new THREE.Object3D(), col = new THREE.Color(), off = new THREE.Vector3(), Y = new THREE.Vector3(0, 1, 0);
   let SC = 1;
   const place = (im, i, x, y, z, yaw, lx, ly, lz, hide) => { off.set(lx * SC, ly * SC, lz * SC).applyAxisAngle(Y, yaw); o.position.set(x + off.x, y + off.y, z + off.z); o.rotation.set(0, yaw, 0); o.scale.setScalar(hide ? 0 : SC); o.updateMatrix(); im.setMatrixAt(i, o.matrix); };
-  const pantsC = [0x2f4a72, 0x1d1f24, 0x5b6b80, 0xc9b48a, 0x3d5a3a, 0x2d3340], hatC = [0x1d1f24, 0xf4f4f4, 0xe23b2e, 0x2d6fe0, 0xffcf2e, 0x2fa84a, 0xe8732a];
+  const setC = (k, i, hex) => { PK[k < 4 ? 0 : 1][i * 4 + (k % 4)] = hex; };          // colours go to the GPU as whole numbers (4 per attribute)
+  const pantsC = [0x2f4a72, 0x1d1f24, 0x5b6b80, 0xc9b48a, 0x3d5a3a, 0x2d3340, 0xf4f4f4], shoeC = [0xf4f4f4, 0x1d1f24, 0xe23b2e, 0x2d6fe0, 0x8a5a32], hatC = [0x1d1f24, 0xf4f4f4, 0xe23b2e, 0x2d6fe0, 0xffcf2e, 0x2fa84a, 0xe8732a];
   crowdSeats.forEach(([x, y, z], i) => {
     const long = Math.abs(z) > GW + 1.5, yaw = long ? (z < 0 ? 0 : Math.PI) : (x > 0 ? -Math.PI / 2 : Math.PI / 2);
     const pR = long ? (z < 0 ? 0.72 : 0.5) : (x > 0 ? 0.2 : 0.72), pB = long ? (z < 0 ? 0.15 : 0.4) : (x > 0 ? 0.7 : 0.15);
     const r = Math.random(), team = r < pR ? 'R' : r < pR + pB ? 'B' : 'N';
     const holds = Math.random() < 0.09;
-    const sz = Math.random(); SC = sz < 0.12 ? rnd(0.66, 0.76) : sz < 0.85 ? rnd(0.88, 1.06) : rnd(1.08, 1.18);   // kids, grown-ups, big fellas
+    const sz = Math.random(); SC = sz < 0.12 ? rnd(0.5, 0.58) : sz < 0.85 ? rnd(0.66, 0.74) : rnd(0.76, 0.8);   // kids, grown-ups, big fellas
     fan[i * 4] = Math.random(); fan[i * 4 + 1] = team === 'R' ? 1 : team === 'B' ? -1 : 0;
     fan[i * 4 + 2] = (Math.atan2(z, x) + Math.PI) / (Math.PI * 2); fan[i * 4 + 3] = holds ? Math.floor(Math.random() * 8) : -1;
     if (holds) { const sgn = team === 'B' ? pick([6, 7, 8, 9, 10, 11]) : team === 'R' ? pick([0, 1, 2, 3, 4, 5, 11]) : pick([11, 12, 13, 14, 15, 0, 6]); fan[i * 4 + 3] = sgn; signIdx.push([i, x, y, z, yaw, sgn, SC]); }
-    const shirt = pick(SH[team]), skin = pick(skins), hairC = pick(hairs), hoodie = Math.random() < 0.22, hasHat = Math.random() < 0.28, hasScarf = team !== 'N' && Math.random() < 0.3, bald = !hasHat && Math.random() < 0.08;
-    place(torso, i, x, y, z, yaw, 0, 0.32, 0); torso.setColorAt(i, col.setHex(shirt));
-    place(lap, i, x, y, z, yaw, 0, 0.02, 0.14); lap.setColorAt(i, col.setHex(pick(pantsC)));
-    place(scarf, i, x, y, z, yaw, 0, 0.62, 0.01, !hasScarf); scarf.setColorAt(i, col.setHex(team === 'R' ? 0xe23b2e : 0x2d6fe0));
-    place(head, i, x, y, z, yaw, 0, 0.86, 0); head.setColorAt(i, col.setHex(skin));
-    place(hair, i, x, y, z, yaw, 0, 1.08, 0, hasHat || bald); hair.setColorAt(i, col.setHex(hairC));
-    place(hairB, i, x, y, z, yaw, 0, 0.95, -0.17, bald); hairB.setColorAt(i, col.setHex(hairC));
-    place(hat, i, x, y, z, yaw, 0, 1.1, 0, !hasHat); hat.setColorAt(i, col.setHex(pick(hatC)));
-    for (const [arm, slv, sx] of [[armL, slvL, 0.3], [armR, slvR, -0.3]]) {
-      place(arm, i, x, y, z, yaw, sx, 0.6, 0); arm.setColorAt(i, col.setHex(hoodie ? shirt : skin));     // hoodies cover the arms
-      place(slv, i, x, y, z, yaw, sx, 0.6, 0); slv.setColorAt(i, col.setHex(shirt));
-    }
+    const shirt = pick(SH[team]), skin = pick(skins), hoodie = Math.random() < 0.22, hasHat = Math.random() < 0.26, bald = !hasHat && Math.random() < 0.07;
+    setC(0, i, shirt); setC(1, i, skin); setC(2, i, bald ? skin : pick(hairs)); setC(3, i, pick(pantsC)); setC(4, i, pick(shoeC)); setC(5, i, hoodie ? shirt : skin); setC(6, i, pick(hatC));
+    place(body, i, x, y, z, yaw, 0, OY, 0); place(head, i, x, y, z, yaw, 0, OY, 0); place(hat, i, x, y, z, yaw, 0, OY, 0, !hasHat);
+    place(armL, i, x, y, z, yaw, 0.375, OY + HIP + 0.68, 0); place(armR, i, x, y, z, yaw, -0.375, OY + HIP + 0.68, 0);
   });
-  const fanAttr = new THREE.InstancedBufferAttribute(fan, 4);
-  for (const im of [torso, lap, scarf, head, hair, hairB, hat, armL, armR, slvL, slvR]) im.geometry.setAttribute('aFan', fanAttr);
+  const fanAttr = new THREE.InstancedBufferAttribute(fan, 4), pk0 = new THREE.InstancedBufferAttribute(PK[0], 4), pk1 = new THREE.InstancedBufferAttribute(PK[1], 4);
+  for (const im of [body, head, hat, armL, armR]) { im.geometry.setAttribute('aFan', fanAttr); im.geometry.setAttribute('aPK0', pk0); im.geometry.setAttribute('aPK1', pk1); }
   if (signIdx.length) {
     const sm = mk(new THREE.BoxGeometry(0.9, 0.55, 0.04), crowdMat('sign', { map: signT }), signIdx.length), sf = new Float32Array(signIdx.length * 4);
-    signIdx.forEach(([i, x, y, z, yaw, sgn, s2], k) => { SC = s2 || 1; place(sm, k, x, y, z, yaw, 0, 1.5, 0.12); for (let j = 0; j < 4; j++) sf[k * 4 + j] = fan[i * 4 + j]; });
+    signIdx.forEach(([i, x, y, z, yaw, sgn, s2], k) => { SC = s2 || 1; place(sm, k, x, y, z, yaw, 0, 2.05, 0.22); for (let j = 0; j < 4; j++) sf[k * 4 + j] = fan[i * 4 + j]; });
     sm.geometry.setAttribute('aFan', new THREE.InstancedBufferAttribute(sf, 4));
   }
 }
 function updateCrowd(dt) {
   const t = performance.now() / 1000, cs = crowdState;
-  if (state === 'fulltime') { if (score.R > score.B) cs.R = 1; else if (score.B > score.R) cs.B = 1; }
-  if (state === 'goal' && goalInfo && stateT < 0.6) cs[goalInfo.team] = 1;              // (also works for online guests)
+  if (state === 'fulltime') { if (score.R > score.B) { cs.R = 1; cs.sadB = 1; } else if (score.B > score.R) { cs.B = 1; cs.sadR = 1; } }
+  if (state === 'goal' && goalInfo && stateT < 0.6) { cs[goalInfo.team] = 1; cs[goalInfo.team === 'R' ? 'sadB' : 'sadR'] = 1; }              // (also works for online guests)
   cs.R = Math.max(0, cs.R - dt * 0.17); cs.B = Math.max(0, cs.B - dt * 0.17); cs.ooh = Math.max(0, cs.ooh - dt * 0.9);
+  for (const k of ['sadR', 'sadB']) cs[k] = Math.max(0, cs[k] - dt * 0.12); for (const k of ['booR', 'booB']) cs[k] = Math.max(0, cs[k] - dt * 0.35);
   const tense = state === 'play' && Math.abs(ball.x) > GL - 9 ? 1 : 0; cs.tension += (tense - cs.tension) * Math.min(1, dt * 2);
   if ((state === 'play' || state === 'menu') && t > cs.nextWave) { crowdU.uWave.value = t; cs.nextWave = t + rnd(35, 70); }   // Mexican wave now and then
   crowdU.uTime.value = t; crowdU.uCheerR.value = Math.min(1, cs.R * 1.4); crowdU.uCheerB.value = Math.min(1, cs.B * 1.4);
   crowdU.uTension.value = cs.tension; crowdU.uOoh.value = cs.ooh;
+  crowdU.uSadR.value = Math.min(1, cs.sadR * 1.3); crowdU.uSadB.value = Math.min(1, cs.sadB * 1.3); crowdU.uBooR.value = Math.min(1, cs.booR); crowdU.uBooB.value = Math.min(1, cs.booB);
 }
 
 const clouds = [];
@@ -1938,7 +1959,20 @@ const COMM = {
 const COMM_PRI = { red: 3, yellow: 2, sub: 1, goal: 3, og: 3, ft: 3, pen: 3, start: 2, save: 2, post: 2, offside: 2, foul: 2, skill: 1, tackle: 1, wide: 1, replay: 1, shot: 0, restart: 0 };
 const COMM_CHANCE = { shot: 0.5, tackle: 0.45, skill: 0.7, restart: 0.35, wide: 0.8 };
 let commLast = 0, commPri = 0;
+function crowdReact(kind, p, team) {               // fans of each side react to every big moment
+  if (typeof crowdState === 'undefined') return; const cs = crowdState, T = (p && p.team) || team, O = T === 'R' ? 'B' : 'R'; if (!T) return;
+  const up = (k, v) => { cs[k] = Math.max(cs[k] || 0, v); };
+  if (kind === 'save') { up(T, 0.6); up('ooh', 0.7); up('sad' + O, 0.35); }              // keeper's fans cheer, the shooter's fans groan
+  else if (kind === 'tackle') up(T, 0.35);
+  else if (kind === 'skill') { up(T, 0.3); up('ooh', 0.35); }
+  else if (kind === 'wide' || kind === 'post') { up('ooh', 1); up('sad' + T, 0.4); up(O, 0.2); }
+  else if (kind === 'foul') { up('boo' + T, 1); }                                         // (p = the player fouled) their fans boo the offender
+  else if (kind === 'pen') { up(T, 0.7); up('boo' + O, 0.9); }                            // penalty: fouled side cheers, the other side boos the ref
+  else if (kind === 'yellow' || kind === 'red') { up('boo' + T, kind === 'red' ? 1 : 0.8); up(O, kind === 'red' ? 0.6 : 0.35); }
+  else if (kind === 'offside') { up('boo' + T, 0.7); up(O, 0.3); }
+}
 function comm(kind, p, team) {
+  crowdReact(kind, p, team);
   if (reel || trainingMode || (opts.comm || 'voice') === 'off' || NET.role === 'guest') return;
   if (Math.random() > (COMM_CHANCE[kind] != null ? COMM_CHANCE[kind] : 1)) return;
   const now = performance.now(), pri = COMM_PRI[kind] || 0;
