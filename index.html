@@ -5955,15 +5955,18 @@ function wearLook(p, L, kit) {
   else if (L.hat === 3) { lookBox(0.5, 0.18, 0.5, hcol, 0, 0.57, 0, W.hat); lookBox(0.72, 0.03, 0.72, hcol, 0, 0.48, 0, W.hat); }
   if (W.dec) hatDecals(p);
 }
-function hatDecals(p) {                          // your hat drawing as a band round the crown (front, back, both sides)
+function hatDecals(p) {                          // your hat drawing: a flat cutout standing on top of your head, at the front
   const W = p._worn; if (!W || !W.dec || !W.dec.hat) return;
-  for (const m of W.hatDec || []) { m.parent && m.parent.remove(m); m.geometry.dispose(); } W.hatDec = [];
-  const L = W.look, st = L && !W.kit ? L.hat : 0; if (!st) return;
-  const [wd, hh, y] = st === 1 ? [0.54, 0.16, 0.55] : st === 2 ? [0.54, 0.22, 0.57] : [0.5, 0.18, 0.57], o = wd / 2 + 0.004;
-  for (const [x, z, ry] of [[o, 0, Math.PI / 2], [-o, 0, -Math.PI / 2], [0, o, 0], [0, -o, Math.PI]]) { const m = new THREE.Mesh(new THREE.PlaneGeometry(wd, hh), W.dec.hat.mat); m.position.set(x, y, z); m.rotation.y = ry; W.hat.add(m); W.hatDec.push(m); }
+  if (!W.hatSprite) {
+    W.dec.hat.mat.side = THREE.DoubleSide; W.dec.hat.mat.needsUpdate = true;
+    const m = new THREE.Mesh(new THREE.PlaneGeometry(0.64, 0.48), W.dec.hat.mat); m.rotation.y = Math.PI / 2; m.userData.hatSprite = true;
+    p.head.add(m); W.hatSprite = m; W.decMeshes.push(m);
+  }
+  const st = W.look ? W.look.hat : 0, top = st === 1 ? 0.63 : st === 2 ? 0.68 : st === 3 ? 0.66 : 0.47;   // sits on the hair, or on top of the hat
+  W.hatSprite.position.set(0.14, top + 0.16, 0); W.hatSprite.visible = !W.kit; W.hatDec = [W.hatSprite];
 }
 // ---- drawings you make for your head (over the face), shirt (front + back) and pants (both legs)
-const DRAW_PARTS = [{ id: 'head', w: 16, h: 16, label: 'HEAD' }, { id: 'shirt', w: 16, h: 24, label: 'SHIRT' }, { id: 'pants', w: 16, h: 22, label: 'PANTS' }, { id: 'hat', w: 16, h: 8, label: 'HAT' }];
+const DRAW_PARTS = [{ id: 'head', w: 16, h: 16, label: 'HEAD' }, { id: 'shirt', w: 16, h: 24, label: 'SHIRT' }, { id: 'pants', w: 16, h: 22, label: 'PANTS' }, { id: 'hat', w: 16, h: 12, label: 'HAT' }];
 const DRAW_KEY = 'blockball_draw';
 function emptyDraw() { const D = {}; for (const P2 of DRAW_PARTS) D[P2.id] = new Array(P2.w * P2.h).fill(-1); D.noFace = false; return D; }
 function cleanDraw(src) { const D = emptyDraw(); if (src && typeof src === 'object') D.noFace = !!src.noFace; if (src && typeof src === 'object') for (const P2 of DRAW_PARTS) { const a = src[P2.id]; if (Array.isArray(a)) for (let i = 0; i < D[P2.id].length; i++) { const v = +a[i]; D[P2.id][i] = Number.isFinite(v) && v >= 0 ? clamp(v | 0, 0, 0xffffff) : -1; } } return D; }
@@ -6005,7 +6008,7 @@ function wearDraw(p, D) {
   }
   setHideFace(p, !!(D && D.noFace));
   if (!W.hatDec) hatDecals(p);
-  for (const m of W.decMeshes) m.visible = !W.kit || m.parent === p.head;
+  for (const m of W.decMeshes) m.visible = !W.kit || (m.parent === p.head && !m.userData.hatSprite);
   for (const P2 of DRAW_PARTS) {
     const d = W.dec[P2.id], g = d.cv.getContext('2d'), a = (D && D[P2.id]) || []; g.clearRect(0, 0, P2.w, P2.h);
     for (let i = 0; i < P2.w * P2.h; i++) { const c = a[i]; if (c == null || c < 0) continue; g.fillStyle = '#' + c.toString(16).padStart(6, '0'); g.fillRect(i % P2.w, Math.floor(i / P2.w), 1, 1); }
@@ -6066,7 +6069,7 @@ function drawDesigner() {
       + '<div class="sws"><button class="st" data-dact="undo">UNDO</button><button class="st" data-dact="clear">CLEAR</button></div>'
       + (WORLD.dgDraw === 'head' ? '<div class="sws"><button class="st' + (myDraw().noFace ? ' on' : '') + '" data-dact="noface">' + (myDraw().noFace ? 'FACE HIDDEN · SHOW IT' : 'HIDE FACE (EYES, BROWS, NOSE, MOUTH)') + '</button></div>' : '')
       + (WORLD.dgDraw === 'pants' ? '<div class="sws"><button class="st' + (myLook().feet === 1 ? ' on' : '') + '" data-dact="noshoes">' + (myLook().feet === 1 ? 'SHOES HIDDEN · SHOW THEM' : 'HIDE SHOES') + '</button></div>' : '')
-      + '<div class="sub" style="margin:0">' + (WORLD.dgDraw === 'head' ? (myDraw().noFace ? 'YOUR DRAWING IS THE WHOLE FACE NOW' : 'PAINT OVER YOUR FACE · LEAVE IT EMPTY TO KEEP YOUR FACE') : WORLD.dgDraw === 'shirt' ? 'SHOWS ON THE FRONT AND BACK' : WORLD.dgDraw === 'hat' ? (myLook().hat ? 'GOES ALL THE WAY ROUND YOUR HAT' : 'PICK A HAT FIRST (CAP, BEANIE OR BUCKET HAT)') : 'LEFT HALF = LEFT LEG · TOP = THIGHS') + '</div>'
+      + '<div class="sub" style="margin:0">' + (WORLD.dgDraw === 'head' ? (myDraw().noFace ? 'YOUR DRAWING IS THE WHOLE FACE NOW' : 'PAINT OVER YOUR FACE · LEAVE IT EMPTY TO KEEP YOUR FACE') : WORLD.dgDraw === 'shirt' ? 'SHOWS ON THE FRONT AND BACK' : WORLD.dgDraw === 'hat' ? 'DRAW ANYTHING — IT STANDS ON TOP OF YOUR HEAD (A CROWN, HORNS, A SIGN...). THE BOTTOM ROWS ARE YOUR HEAD' : 'LEFT HALF = LEFT LEG · TOP = THIGHS') + '</div>'
       + '</div></div>';
   }
   html += '</div>';
@@ -6084,7 +6087,7 @@ function dgDrawInit(el) {                          // the pixel drawing pad
   const hx = v => '#' + v.toString(16).padStart(6, '0');
   const paint = () => {
     for (let y = 0; y < P2.h; y++) for (let x = 0; x < P2.w; x++) {                    // what's underneath: skin / shirt / trousers (or legs in shorts)
-      const base = id === 'hat' ? (L.hat ? L.hatC : 0x4a5160) : id === 'head' ? L.skin : id === 'shirt' ? (L.top === 3 ? L.skin : L.topC) : (L.bot === 2 || (y >= 10 && L.bot === 1) ? L.skin : L.botC);
+      const base = id === 'hat' ? (y >= P2.h - 2 ? (L.hat ? L.hatC : L.hairS === 1 ? L.skin : L.hair) : ((x + y) % 2 ? 0x8a93a3 : 0x9ea7b6)) : id === 'head' ? L.skin : id === 'shirt' ? (L.top === 3 ? L.skin : L.topC) : (L.bot === 2 || (y >= 10 && L.bot === 1) ? L.skin : L.botC);
       g.fillStyle = hx(base); g.fillRect(x * cell, y * cell, cell, cell);
     }
     if (id === 'head' && !D.noFace) {                                                   // faint guide: where your eyes, nose and mouth are
@@ -6179,12 +6182,11 @@ $('designer').addEventListener('click', e => {
   const dtab = e.target.closest('[data-draw]');
   if (dtab && WORLD.designing) {
     WORLD.dgDraw = WORLD.dgDraw === dtab.dataset.draw ? null : dtab.dataset.draw; SFX.tap(0.4);
-    if (WORLD.dgDraw === 'hat' && !myLook().hat) { myLook().hat = 1; wearLook(P.R7, myLook()); wearDraw(P.R7, myDraw()); toast('PUT A CAP ON YOU SO YOU CAN DRAW ON IT — CHANGE THE HAT ANY TIME', 2.2); }
     drawDesigner(); return;
   }
   const t = e.target.closest('[data-f], button'); if (!t || !WORLD.designing || e.target.closest('.wheel') || e.target.closest('.drawer')) return;
   const L = myLook();
-  if (t.dataset.f) { L[t.dataset.f] = +t.dataset.v; SFX.tap(0.4); if (t.dataset.f === 'hat' && L.hat === 0 && myDraw().hat.some(c => c >= 0)) toast('YOUR HAT DRAWING IS KEPT — IT SHOWS AGAIN WHEN YOU WEAR A HAT', 2.2); }
+  if (t.dataset.f) { L[t.dataset.f] = +t.dataset.v; SFX.tap(0.4); }
   else if (t.id === 'dgRand') { for (const f of LOOK_FIELDS) L[f] = LOOK_STYLES[f] ? Math.floor(Math.random() * LOOK_STYLES[f].length) : pick(LOOK_OPTS[f]); L.top = Math.floor(Math.random() * 3); L.bot = Math.floor(Math.random() * 2); L.feet = 0; L.hairS = Math.random() < 0.1 ? 1 : 0; if (Math.random() < 0.4) L.hat = 0; SFX.tap(0.6); }
   else if (t.id === 'dgSpin') { try { localStorage.setItem('blockball_dgspin', dgSpin() ? '0' : '1'); } catch (e2) {} SFX.tap(0.4); drawDesigner(); return; }
   else if (t.id === 'dgFront') { P.R7.yaw = WORLD.designing.yaw0; try { localStorage.setItem('blockball_dgspin', '0'); } catch (e2) {} SFX.tap(0.4); drawDesigner(); return; }
