@@ -1353,7 +1353,7 @@ const stadium = (() => {
 // the crowd: thousands of little blocky fans (shirt, face, hair, two arms, some with signs), animated on the graphics card
 const crowd = [];
 let refreshSigns = () => {};           // redraws the signs with the current players' names
-const crowdU = { uTime: { value: 0 }, uCheerR: { value: 0 }, uCheerB: { value: 0 }, uTension: { value: 0 }, uWave: { value: -99 }, uOoh: { value: 0 }, uSadR: { value: 0 }, uSadB: { value: 0 }, uBooR: { value: 0 }, uBooB: { value: 0 } };
+const crowdU = { uTime: { value: 0 }, uCheerR: { value: 0 }, uCheerB: { value: 0 }, uTension: { value: 0 }, uWave: { value: -99 }, uOoh: { value: 0 }, uSadR: { value: 0 }, uSadB: { value: 0 }, uBooR: { value: 0 }, uBooB: { value: 0 }, uT0: { value: new THREE.Vector4(-99, -99, -99, -99) }, uT1: { value: new THREE.Vector4(-99, -99, -99, -99) } };
 const crowdState = { R: 0, B: 0, tension: 0, ooh: 0, nextWave: 25, sadR: 0, sadB: 0, booR: 0, booB: 0 };
 function crowdMat(kind, opts = {}) {
   const m = new THREE.MeshLambertMaterial(opts);
@@ -1367,39 +1367,52 @@ function crowdMat(kind, opts = {}) {
       float v = fract(ph * 7.31), mySide = ${side} > 0.0 ? 1.0 : 0.0;
       float cel = max(mine, wv), pump = step(0.4, v) * step(v, 0.7), overhead = step(0.7, v);
       float up = cel * (1.0 - pump * (1.0 - mySide) * 0.8);                       // fist-pumpers raise one arm
-      up = max(up, max(uOoh * 0.85, hold));
+      up = max(up, max(ooh * 0.85, hold));
       float face = sad * step(v, 0.5) * mySide;                                     // a hand over the face
       up = max(up, max(face * 0.8, boo * 0.5));
       float clap = idle * (1.0 - up) * (1.0 - sad);
-      float pumpK = pump * cel * mySide * 0.35 * sin(uTime * 12.0 + ph * 5.0);
-      float a = -(0.12 + 2.6 * up) - clap * (0.68 + 0.18 * sin(uTime * 15.0 + ph * 9.0)) - pumpK;
-      float wz = (up * (1.0 - hold) * (1.0 - face) * (1.0 - overhead) * 0.4 * sin(uTime * 10.0 + ph * 6.0) + overhead * cel * (0.5 + 0.35 * sin(uTime * 14.0 + ph)) + clap * 0.45 + hold * 0.25 + boo * 0.3 * sin(uTime * 18.0 + ph * 3.0) + face * 0.55) * ${side};
+      float pumpK = pump * cel * mySide * 0.35 * sin(uTime * 12.0 * fq + ph * 5.0);
+      float elb = clamp(0.22 + clap * 1.25 + boo * (0.9 + 0.35 * sin(uTime * 18.0 * fq + ph)) + face * 1.7 + pump * cel * mySide * (1.1 + 0.6 * sin(uTime * 12.0 * fq + ph * 5.0)) + overhead * cel * 0.5, 0.0, 2.3);
+      if (transformed.y < -0.22) { vec3 q = transformed - vec3(0.0, -0.22, 0.0); float ce = cos(-elb), se = sin(-elb); q = vec3(q.x, q.y * ce - q.z * se, q.y * se + q.z * ce); transformed = q + vec3(0.0, -0.22, 0.0); }
+      float a = -(0.12 + 2.6 * up) - clap * (0.68 + 0.18 * sin(uTime * 15.0 * fq + ph * 9.0)) - pumpK;
+      float wz = (up * (1.0 - hold) * (1.0 - face) * (1.0 - overhead) * 0.4 * sin(uTime * 10.0 * fq + ph * 6.0) + overhead * cel * (0.5 + 0.35 * sin(uTime * 14.0 * fq + ph)) + clap * 0.45 + hold * 0.25 + boo * 0.3 * sin(uTime * 18.0 * fq + ph * 3.0) + face * 0.55) * ${side};
       float ca = cos(a), sa = sin(a);
       transformed = vec3(transformed.x, transformed.y * ca - transformed.z * sa, transformed.y * sa + transformed.z * ca);
       float cz = cos(wz), sz = sin(wz);
       transformed = vec3(transformed.x * cz - transformed.y * sz, transformed.x * sz + transformed.y * cz, transformed.z);`;
     else if (kind === 'sign') part = `transformed.x += sin(uTime * 3.0 + ph * 5.0) * (0.04 + mine * 0.22); transformed.y += mine * 0.15;`;
-    else if (kind === 'head') part = (roles ? `if (aRole > 10.5 && aRole < 11.5) transformed.y = 1.37 + (transformed.y - 1.37) * (1.0 + 3.2 * max(mine, max(boo, uOoh * 0.7))) - sad * 0.03;
+    else if (kind === 'head') part = (roles ? `if (aRole > 10.5 && aRole < 11.5) transformed.y = 1.37 + (transformed.y - 1.37) * (1.0 + 3.2 * max(mine, max(boo, ooh * 0.7))) - sad * 0.03;
       if (aRole > 11.5) transformed.y -= boo * 0.03;
-      ` : '') + `transformed.z += slump * 0.4; transformed.y -= slump * 0.5;`;
+      ` : '') + `float calm = clamp(1.0 - mine - sad - boo - ooh, 0.0, 1.0); float hyA = sad * 0.45 * sin(uTime * 3.0 * fq + ph * 7.0) + mine * 0.35 * sin(uTime * 2.3 * fq + ph * 3.0) + boo * 0.15 * sin(uTime * 5.0 * fq + ph) + calm * 0.38 * sin(uTime * 0.37 * fq + ph * 9.0) * step(0.35, fract(ph * 2.9)); float hc = cos(hyA), hs = sin(hyA);
+      transformed = vec3(transformed.x * hc + transformed.z * hs, transformed.y, -transformed.x * hs + transformed.z * hc);
+      transformed.y += mine * 0.05 * sin(uTime * 9.0 * fq + ph * 2.0);
+      transformed.z += slump * 0.4; transformed.y -= slump * 0.5;`;
     else if (kind === 'body') part = `transformed.z += sad * 0.14 * max(0.0, transformed.y - 0.5);`;   // shoulders slump forward
     if (roles) sh.vertexShader = 'attribute float aRole;\nattribute vec4 aPK0, aPK1;\nvec3 unpk(float v) { float c = floor(v + 0.5); return vec3(floor(c / 65536.0), mod(floor(c / 256.0), 256.0), mod(c, 256.0)) / 255.0; }\n' + sh.vertexShader.replace('#include <color_vertex>', `#ifdef USE_COLOR
       if (aRole < 0.5) vColor = unpk(aPK0.x); else if (aRole < 1.5) vColor = unpk(aPK0.y); else if (aRole < 2.5) vColor = unpk(aPK0.z); else if (aRole < 3.5) vColor = unpk(aPK0.w); else if (aRole < 4.5) vColor = unpk(aPK1.x); else if (aRole < 5.5) vColor = unpk(aPK1.y); else if (aRole < 6.5) vColor = vec3(0.957); else if (aRole < 7.5) vColor = unpk(aPK0.y) * 0.85; else if (aRole < 8.5) vColor = unpk(aPK1.z);
       else if (aRole < 9.5) vColor = vec3(1.0); else if (aRole < 10.5) vColor = vec3(0.165, 0.392, 0.784); else if (aRole < 11.5) vColor = vec3(0.42, 0.12, 0.12); else vColor = vec3(0.165, 0.09, 0.07);
       #endif`);
-    sh.vertexShader = 'attribute vec4 aFan;\nuniform float uTime, uCheerR, uCheerB, uTension, uWave, uOoh, uSadR, uSadB, uBooR, uBooB;\n' + sh.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>
+    sh.vertexShader = 'attribute vec4 aFan;\nuniform float uTime, uCheerR, uCheerB, uTension, uWave, uOoh, uSadR, uSadB, uBooR, uBooB;\nuniform vec4 uT0, uT1;\n' + sh.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>
       float ph = aFan.x, team = aFan.y, hold = step(0.0, aFan.w);
-      float mine = team > 0.5 ? uCheerR : (team < -0.5 ? uCheerB : max(uCheerR, uCheerB) * 0.6);
-      float theirs = team > 0.5 ? uCheerB : (team < -0.5 ? uCheerR : 0.0);
-      float sad = team > 0.5 ? uSadR : (team < -0.5 ? uSadB : max(uSadR, uSadB) * 0.25);
-      float boo = team > 0.5 ? uBooR : (team < -0.5 ? uBooB : max(uBooR, uBooB) * 0.3);
+      float dly = 0.08 + fract(ph * 13.7) * 1.1, fq = 0.72 + fract(ph * 5.7) * 0.62;
+      float amp = (0.5 + fract(ph * 3.3) * 0.5) * (1.0 - 0.8 * step(0.9, fract(ph * 11.1)));
+      float stay = 0.25 + fract(ph * 17.3) * 0.55;                                     // how long they keep going as the moment fades
+      vec4 k0 = smoothstep(0.0, 1.0, clamp((vec4(uTime) - uT0 - vec4(dly)) * 2.6, 0.0, 1.0)), k1 = smoothstep(0.0, 1.0, clamp((vec4(uTime) - uT1 - vec4(dly, dly, dly * 0.4, dly)) * 2.6, 0.0, 1.0));
+      float cR = smoothstep(0.0, stay, uCheerR) * k0.x, cB = smoothstep(0.0, stay, uCheerB) * k0.y, sR = smoothstep(0.0, stay, uSadR) * k0.z, sB = smoothstep(0.0, stay, uSadB) * k0.w;
+      float bR = smoothstep(0.0, stay, uBooR) * k1.x, bB = smoothstep(0.0, stay, uBooB) * k1.y, ooh = smoothstep(0.0, stay * 0.8, uOoh) * k1.z * amp;
+      float mine = (team > 0.5 ? cR : (team < -0.5 ? cB : max(cR, cB) * 0.6)) * amp;
+      float theirs = (team > 0.5 ? cB : (team < -0.5 ? cR : 0.0)) * amp;
+      float sad = (team > 0.5 ? sR : (team < -0.5 ? sB : max(sR, sB) * 0.25)) * amp;
+      float boo = (team > 0.5 ? bR : (team < -0.5 ? bB : max(bR, bB) * 0.3)) * amp;
       float wv = exp(-pow((uTime - uWave) * 0.42 - aFan.z, 2.0) * 300.0);
       float idle = step(0.86, fract(sin(floor(uTime * 0.3 + ph * 7.0) * 12.9898 + ph * 78.233) * 43758.5453));
-      float stand = clamp(max(max(max(mine, uTension * 0.85), max(wv, uOoh)), boo * 0.8), 0.0, 1.0);
-      float jump = mine * abs(sin(uTime * 8.5 + ph * 6.28)) * 0.32 + boo * abs(sin(uTime * 6.0 + ph * 4.0)) * 0.06;
+      float stand = clamp(max(max(max(mine, uTension * 0.85), max(wv, ooh)), boo * 0.8), 0.0, 1.0);
+      float jump = mine * abs(sin(uTime * 8.5 * fq + ph * 6.28)) * 0.32 + boo * abs(sin(uTime * 6.0 * fq + ph * 4.0)) * 0.06;
       float slump = theirs * 0.12 + sad * 0.32;
       ${part}
-      transformed.y += stand * 0.26 + jump - slump;`);
+      transformed.y += stand * 0.26 + jump * (0.7 + fract(ph * 9.1) * 0.8) - slump;
+      transformed.x += (mine * 0.14 + boo * 0.05) * sin(uTime * 3.2 * fq + ph * 6.0);   // swaying about
+      transformed.y += 0.012 * sin(uTime * 1.6 * fq + ph * 6.0);                          // breathing`);
     if (kind === 'sign') sh.vertexShader = sh.vertexShader.replace('#include <uv_vertex>', '#include <uv_vertex>\n#ifdef USE_UV\n vUv = vUv * vec2(0.25, 0.25) + vec2(mod(aFan.w, 4.0) * 0.25, 0.75 - floor(aFan.w / 4.0) * 0.25);\n#endif');
   };
   return m;
@@ -1489,6 +1502,8 @@ function updateCrowd(dt) {
   if ((state === 'play' || state === 'menu') && t > cs.nextWave) { crowdU.uWave.value = t; cs.nextWave = t + rnd(35, 70); }   // Mexican wave now and then
   crowdU.uTime.value = t; crowdU.uCheerR.value = Math.min(1, cs.R * 1.4); crowdU.uCheerB.value = Math.min(1, cs.B * 1.4);
   crowdU.uTension.value = cs.tension; crowdU.uOoh.value = cs.ooh;
+  { const pv = cs.prevLv || (cs.prevLv = {}), T0 = crowdU.uT0.value, T1 = crowdU.uT1.value, kick = (k, vec, comp) => { if ((cs[k] || 0) > (pv[k] || 0) + 0.12) vec[comp] = t; pv[k] = cs[k] || 0; };
+    kick('R', T0, 'x'); kick('B', T0, 'y'); kick('sadR', T0, 'z'); kick('sadB', T0, 'w'); kick('booR', T1, 'x'); kick('booB', T1, 'y'); kick('ooh', T1, 'z'); }
   crowdU.uSadR.value = Math.min(1, cs.sadR * 1.3); crowdU.uSadB.value = Math.min(1, cs.sadB * 1.3); crowdU.uBooR.value = Math.min(1, cs.booR); crowdU.uBooB.value = Math.min(1, cs.booB);
 }
 
