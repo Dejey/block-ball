@@ -1113,6 +1113,7 @@ const stadium = (() => {
       vc(boxes, lg); if (pose === 'stand') legs.push(lg);
     }
     function recolor(role, hex) { tmpC.setHex(hex); for (const m of meshes) { const ca = m.geometry.attributes.color; let hit = false; for (const [r, st, n] of m.userData.roles) if (r === role) { for (let i = st; i < st + n; i++) ca.setXYZ(i, tmpC.r, tmpC.g, tmpC.b); hit = true; } if (hit) ca.needsUpdate = true; } }
+    if (A.kid) { head.scale.setScalar(1.32); head.position.y -= 0.04; for (const a of arms) a.scale.set(1, 0.9, 1); }   // kids: big heads, shorter arms
     return { g, head, arms, hip, legs, recolor };
   }
   // ---- TV cameras on tripods, each with an operator who pans to follow the ball
@@ -1253,7 +1254,7 @@ const stadium = (() => {
       const pv = new THREE.Group(); pv.position.set(sx0 + s, 2.5, sz0); pv.userData.dyn = true; scene.add(pv);
       for (const q of [-0.25, 0.25]) mk(0.03, 1.9, 0.03, iron, q, -0.95, 0, pv);
       mk(0.6, 0.06, 0.3, red, 0, -1.9, 0, pv);
-      let kid = null; if (s < 0) { kid = person(0xffcf2e, 0x2d3340, 'sit', pv, -0.05, 0, Math.PI / 2, 41); kid.g.scale.setScalar(0.55); kid.g.position.y = -2.2; kid.g.rotation.y = -Math.PI / 2; for (const a of kid.arms) a.rotation.z = 2.6; }
+      let kid = null; if (s < 0) { kid = person(0xff6fb5, 0x8fd3ff, 'sit', pv, -0.05, 0, Math.PI / 2, 41, { kid: true, hat: 'cap', glasses: null, back: false, scarf: false, phones: false }); kid.g.scale.setScalar(0.55); kid.g.position.y = -2.2; kid.g.rotation.y = -Math.PI / 2; for (const a of kid.arms) a.rotation.z = 2.6; }
       parkLife.swings.push({ pv, ph: s < 0 ? 0 : 1.7, amp: s < 0 ? 0.55 : 0.12 });
     }
     const sg = new THREE.Group(); sg.position.set(pl.x1 - 3, 0, pl.z0 + 2.2); sg.rotation.y = -Math.PI / 2; scene.add(sg);   // slide: ladder, platform, sloping chute with rails
@@ -1280,7 +1281,8 @@ const stadium = (() => {
   // ---- full time: kids at the far touchline holding out shirts, balls and autograph books
   const kids = [], itemM = [M(0xffffff), M(0xf4f4f4), M(0xffcf2e)];
   for (let i = 0; i < 7; i++) {
-    const kx = kidX(i), kp = person([0xe23b2e, 0x2d6fe0, 0xffcf2e, 0x2fa84a][i % 4], 0x2d3340, 'stand', scene, kx, -(GW + 0.85), -Math.PI / 2, 30 + i);   // facing the pitch
+    const KID = [[0xff6fb5, 0x8fd3ff, 'cap'], [0x3fd0c9, 0xc9b48a, null], [0xffcf2e, 0x5b6b80, 'beanie'], [0xe23b2e, 0xf4f4f4, null], [0x8a5bd6, 0xffcf2e, 'cap'], [0x7fd25a, 0x2d6fe0, null], [0xff8a2a, 0xa9b4c2, 'bucket']][i];
+    const kx = kidX(i), kp = person(KID[0], KID[1], 'stand', scene, kx, -(GW + 0.85), -Math.PI / 2, 30 + i, { kid: true, hat: KID[2], glasses: null, back: i % 2 === 0, scarf: i === 3, phones: false });   // facing the pitch
     kp.g.scale.setScalar(0.62); kp.g.visible = false;
     const it = new THREE.Group(); it.position.set(0.35, kp.hip + 0.35, 0); kp.g.add(it);
     if (i % 3 === 0) { mk(0.06, 0.42, 0.38, itemM[0], 0, 0, 0, it); mk(0.065, 0.12, 0.16, M(0xe23b2e), 0, 0.08, 0, it); }       // a shirt
@@ -1392,7 +1394,7 @@ function crowdMat(kind, opts = {}) {
   const skins = [0xf1c27d, 0xc68642, 0x8d5524, 0xffdbac, 0xe0ac69, 0x5c3a1e], hairs = [0x111111, 0x3b2414, 0x6b4423, 0xd9a441, 0xa83a1c, 0x1a1a1a, 0xe8e0c8];
   // face: eyes + smile on the front of the head (tinted by the skin colour)
   const fc = document.createElement('canvas'); fc.width = fc.height = 8; const fg = fc.getContext('2d');
-  fg.fillStyle = '#fff'; fg.fillRect(0, 0, 8, 8); fg.fillStyle = '#2a1712'; fg.fillRect(2, 3, 1, 1); fg.fillRect(5, 3, 1, 1); fg.fillRect(2, 5, 4, 1); fg.fillRect(2, 4, 1, 1); fg.fillRect(5, 4, 1, 1);
+  fg.fillStyle = '#fff'; fg.fillRect(0, 0, 8, 8); fg.fillStyle = '#f8f8f8'; fg.fillRect(1, 3, 2, 2); fg.fillRect(5, 3, 2, 2); fg.fillStyle = '#2a4a8a'; fg.fillRect(2, 3, 1, 2); fg.fillRect(5, 3, 1, 2); fg.fillStyle = '#2a1712'; fg.fillRect(1, 2, 2, 1); fg.fillRect(5, 2, 2, 1); fg.fillStyle = '#b06a5a'; fg.fillRect(3, 5, 2, 1); fg.fillStyle = '#6b1f1f'; fg.fillRect(2, 6, 4, 1);
   const faceT = new THREE.CanvasTexture(fc); faceT.magFilter = THREE.NearestFilter; faceT.minFilter = THREE.NearestFilter;
   // signs fans hold up
   const sc = document.createElement('canvas'); sc.width = 512; sc.height = 512; const sg = sc.getContext('2d');
@@ -1411,34 +1413,50 @@ function crowdMat(kind, opts = {}) {
   refreshSigns = () => { drawSigns(); signT.needsUpdate = true; };
   if (document.fonts) document.fonts.load('20px "Press Start 2P"').then(refreshSigns).catch(() => {});
   const mk = (geo, mat, count) => { const im = new THREE.InstancedMesh(geo, mat, count); im.frustumCulled = false; scene.add(im); crowd.push(im); return im; };
-  const armGeo = new THREE.BoxGeometry(0.12, 0.52, 0.12); armGeo.translate(0, -0.26, 0);
-  const torso = mk(new THREE.BoxGeometry(0.42, 0.55, 0.3), crowdMat('body'), n);
+  const armGeo = new THREE.BoxGeometry(0.13, 0.5, 0.13); armGeo.translate(0, -0.25, 0);
+  const slvGeo = new THREE.BoxGeometry(0.16, 0.2, 0.16); slvGeo.translate(0, -0.08, 0);
+  const torso = mk(new THREE.BoxGeometry(0.46, 0.6, 0.28), crowdMat('body'), n);
+  const lap = mk(new THREE.BoxGeometry(0.44, 0.16, 0.42), crowdMat('body'), n);                     // trousers (they're sitting)
+  const scarf = mk(new THREE.BoxGeometry(0.5, 0.1, 0.32), crowdMat('body'), n);
   const plain = crowdMat('head'), face = crowdMat('head', { map: faceT });
-  const head = mk(new THREE.BoxGeometry(0.34, 0.34, 0.34), [plain, plain, plain, plain, face, plain], n);
-  const hair = mk(new THREE.BoxGeometry(0.36, 0.09, 0.36), crowdMat('head'), n);
+  const head = mk(new THREE.BoxGeometry(0.4, 0.4, 0.4), [plain, plain, plain, plain, face, plain], n);
+  const hair = mk(new THREE.BoxGeometry(0.42, 0.08, 0.42), crowdMat('head'), n);
+  const hairB = mk(new THREE.BoxGeometry(0.42, 0.28, 0.08), crowdMat('head'), n);
+  const hat = mk(new THREE.BoxGeometry(0.44, 0.14, 0.44), crowdMat('head'), n);
   const armL = mk(armGeo, crowdMat('armL'), n), armR = mk(armGeo.clone(), crowdMat('armR'), n);
+  const slvL = mk(slvGeo, crowdMat('armL'), n), slvR = mk(slvGeo.clone(), crowdMat('armR'), n);
   const fan = new Float32Array(n * 4), signIdx = [];
-  const o = new THREE.Object3D(), col = new THREE.Color(), off = new THREE.Vector3();
-  const place = (im, i, x, y, z, yaw, lx, ly, lz) => { off.set(lx, ly, lz).applyAxisAngle(new THREE.Vector3(0, 1, 0), yaw); o.position.set(x + off.x, y + off.y, z + off.z); o.rotation.set(0, yaw, 0); o.updateMatrix(); im.setMatrixAt(i, o.matrix); };
+  const o = new THREE.Object3D(), col = new THREE.Color(), off = new THREE.Vector3(), Y = new THREE.Vector3(0, 1, 0);
+  let SC = 1;
+  const place = (im, i, x, y, z, yaw, lx, ly, lz, hide) => { off.set(lx * SC, ly * SC, lz * SC).applyAxisAngle(Y, yaw); o.position.set(x + off.x, y + off.y, z + off.z); o.rotation.set(0, yaw, 0); o.scale.setScalar(hide ? 0 : SC); o.updateMatrix(); im.setMatrixAt(i, o.matrix); };
+  const pantsC = [0x2f4a72, 0x1d1f24, 0x5b6b80, 0xc9b48a, 0x3d5a3a, 0x2d3340], hatC = [0x1d1f24, 0xf4f4f4, 0xe23b2e, 0x2d6fe0, 0xffcf2e, 0x2fa84a, 0xe8732a];
   crowdSeats.forEach(([x, y, z], i) => {
     const long = Math.abs(z) > GW + 1.5, yaw = long ? (z < 0 ? 0 : Math.PI) : (x > 0 ? -Math.PI / 2 : Math.PI / 2);
     const pR = long ? (z < 0 ? 0.72 : 0.5) : (x > 0 ? 0.2 : 0.72), pB = long ? (z < 0 ? 0.15 : 0.4) : (x > 0 ? 0.7 : 0.15);
     const r = Math.random(), team = r < pR ? 'R' : r < pR + pB ? 'B' : 'N';
     const holds = Math.random() < 0.09;
+    const sz = Math.random(); SC = sz < 0.12 ? rnd(0.66, 0.76) : sz < 0.85 ? rnd(0.88, 1.06) : rnd(1.08, 1.18);   // kids, grown-ups, big fellas
     fan[i * 4] = Math.random(); fan[i * 4 + 1] = team === 'R' ? 1 : team === 'B' ? -1 : 0;
     fan[i * 4 + 2] = (Math.atan2(z, x) + Math.PI) / (Math.PI * 2); fan[i * 4 + 3] = holds ? Math.floor(Math.random() * 8) : -1;
-    if (holds) { const sgn = team === 'B' ? pick([6, 7, 8, 9, 10, 11]) : team === 'R' ? pick([0, 1, 2, 3, 4, 5, 11]) : pick([11, 12, 13, 14, 15, 0, 6]); fan[i * 4 + 3] = sgn; signIdx.push([i, x, y, z, yaw, sgn]); }
-    place(torso, i, x, y, z, yaw, 0, 0.3, 0); torso.setColorAt(i, col.setHex(pick(SH[team])));
-    place(head, i, x, y, z, yaw, 0, 0.78, 0); head.setColorAt(i, col.setHex(pick(skins)));
-    place(hair, i, x, y, z, yaw, 0, 0.97, -0.01); hair.setColorAt(i, col.setHex(pick(hairs)));
-    place(armL, i, x, y, z, yaw, 0.27, 0.56, 0); place(armR, i, x, y, z, yaw, -0.27, 0.56, 0);
-    armL.setColorAt(i, col.setRGB(head.instanceColor.getX(i), head.instanceColor.getY(i), head.instanceColor.getZ(i))); armR.setColorAt(i, col);   // bare arms (t-shirts)
+    if (holds) { const sgn = team === 'B' ? pick([6, 7, 8, 9, 10, 11]) : team === 'R' ? pick([0, 1, 2, 3, 4, 5, 11]) : pick([11, 12, 13, 14, 15, 0, 6]); fan[i * 4 + 3] = sgn; signIdx.push([i, x, y, z, yaw, sgn, SC]); }
+    const shirt = pick(SH[team]), skin = pick(skins), hairC = pick(hairs), hoodie = Math.random() < 0.22, hasHat = Math.random() < 0.28, hasScarf = team !== 'N' && Math.random() < 0.3, bald = !hasHat && Math.random() < 0.08;
+    place(torso, i, x, y, z, yaw, 0, 0.32, 0); torso.setColorAt(i, col.setHex(shirt));
+    place(lap, i, x, y, z, yaw, 0, 0.02, 0.14); lap.setColorAt(i, col.setHex(pick(pantsC)));
+    place(scarf, i, x, y, z, yaw, 0, 0.62, 0.01, !hasScarf); scarf.setColorAt(i, col.setHex(team === 'R' ? 0xe23b2e : 0x2d6fe0));
+    place(head, i, x, y, z, yaw, 0, 0.86, 0); head.setColorAt(i, col.setHex(skin));
+    place(hair, i, x, y, z, yaw, 0, 1.08, 0, hasHat || bald); hair.setColorAt(i, col.setHex(hairC));
+    place(hairB, i, x, y, z, yaw, 0, 0.95, -0.17, bald); hairB.setColorAt(i, col.setHex(hairC));
+    place(hat, i, x, y, z, yaw, 0, 1.1, 0, !hasHat); hat.setColorAt(i, col.setHex(pick(hatC)));
+    for (const [arm, slv, sx] of [[armL, slvL, 0.3], [armR, slvR, -0.3]]) {
+      place(arm, i, x, y, z, yaw, sx, 0.6, 0); arm.setColorAt(i, col.setHex(hoodie ? shirt : skin));     // hoodies cover the arms
+      place(slv, i, x, y, z, yaw, sx, 0.6, 0); slv.setColorAt(i, col.setHex(shirt));
+    }
   });
   const fanAttr = new THREE.InstancedBufferAttribute(fan, 4);
-  for (const im of [torso, head, hair, armL, armR]) im.geometry.setAttribute('aFan', fanAttr);
+  for (const im of [torso, lap, scarf, head, hair, hairB, hat, armL, armR, slvL, slvR]) im.geometry.setAttribute('aFan', fanAttr);
   if (signIdx.length) {
     const sm = mk(new THREE.BoxGeometry(0.9, 0.55, 0.04), crowdMat('sign', { map: signT }), signIdx.length), sf = new Float32Array(signIdx.length * 4);
-    signIdx.forEach(([i, x, y, z, yaw], k) => { place(sm, k, x, y, z, yaw, 0, 1.42, 0.12); for (let j = 0; j < 4; j++) sf[k * 4 + j] = fan[i * 4 + j]; });
+    signIdx.forEach(([i, x, y, z, yaw, sgn, s2], k) => { SC = s2 || 1; place(sm, k, x, y, z, yaw, 0, 1.5, 0.12); for (let j = 0; j < 4; j++) sf[k * 4 + j] = fan[i * 4 + j]; });
     sm.geometry.setAttribute('aFan', new THREE.InstancedBufferAttribute(sf, 4));
   }
 }
@@ -2165,6 +2183,9 @@ function startMatch() {
   if (NET.role) { myCountry = cById(NET.cR); country = cById(NET.cB); }                      // online: the countries the host picked in the lobby
   else if (watchMode || utMode || trainingMode) { country = null; myCountry = null; }
   if (!utMode) resetDefaultTeams();
+  if (!utMode && !NET.role && !watchMode && !trainingMode && !worldMatch) {                        // your equipped card squad plays as your team in normal matches too
+    try { loadClub(); const cards = club && club.squad ? squadCards() : []; if (cards.length === 5 && cards.every(Boolean)) applySquad('R', club.squad.formation, cards); } catch (e) {}
+  }
   applyMode(curMode());
   if (!utMode) applyCountry(country); else setTeamLabels();
   resetStats(); parts.length = 0; resetDiscipline();
@@ -2324,7 +2345,7 @@ function finishMatch(w, pens) {
   for (const p of players) {
     if (!w) setExpr(p, 'happy', 99, 9);
     else if (p.team === w) setExpr(p, 'joy', 99, 9);
-    else { setExpr(p, 'sad', 99, 9); if (p.role !== 'gk') setAct(p, 'handsHead', 1.8); }
+    else { setExpr(p, 'sad', 99, 9); setAct(p, p.k % 2 ? 'gutted' : 'slump', 60); }   // losing at full time: properly gutted, no arms in the air
   }
   $('eR').textContent = score.R; $('eB').textContent = score.B;
   const S = stats, tot = (S.R.poss + S.B.poss) || 1, row = (lbl, a, b) => '<tr><td class="r">' + a + '</td><th>' + lbl + '</th><td class="b">' + b + '</td></tr>';
@@ -3888,6 +3909,8 @@ function computePose(p, dt) {
     else if (a === 'backflip') { const u = clamp(t / p.actDur, 0, 1); Q.y += 1.3 * Math.sin(Math.PI * u); Q.pitch = -360 * smooth(u); Q.armL = Q.armR = kf([[0, 0], [0.12, 170], [p.actDur * 0.8, 150], [p.actDur, 0]], t); Q.legL = Q.legR = 25 * Math.sin(Math.PI * u); }
     else if (a === 'dance') { const w = t * 8; Q.armL = 120 + 50 * Math.sin(w); Q.armR = 120 - 50 * Math.sin(w); Q.armLs = Q.armRs = 25; Q.roll = 12 * Math.sin(w / 2); Q.twist = 20 * Math.sin(w / 2); Q.y += 0.1 * Math.abs(Math.sin(w)); Q.legL = 20 * Math.sin(w / 2); Q.legR = -20 * Math.sin(w / 2); Q.hp = -10; }
     else if (a === 'spinjump') { const T = 0.85, u = clamp(t / T, 0, 1), air = t < T; Q.y += air ? 0.95 * Math.sin(Math.PI * u) : 0; Q.yaw = -360 * smooth(u); Q.armL = Q.armR = air ? 160 : -15; Q.armLs = Q.armRs = air ? 20 : 60; Q.legLs = Q.legRs = air ? 0 : 14; Q.hp = -18; }
+    else if (a === 'gutted') { const br = Math.sin(t * 2.2); Object.assign(Q, { lean: 38 + 3 * br, armL: 40, armR: 40, armLs: 14, armRs: 14, elbL: 30, elbR: 30, kneeL: 28, kneeR: 28, legL: 22, legR: 22 }); Q.y -= 0.12; Q.hp = 28; Q.hy = 0; }   // hands on knees, catching breath, head down
+    else if (a === 'slump') { Object.assign(Q, { lean: 12, armL: -4, armR: -4, armLs: 3, armRs: 3, elbL: 6, elbR: 6 }); Q.hp = 34; Q.hy = 22 * Math.sin(t * 3.2); }   // shoulders down, shaking the head
     else if (a === 'handsHead') { Object.assign(Q, { armL: 158, armR: 158, armLs: 40, armRs: 40 }); Q.hp = -12; Q.lean = -4; }
     else if (a === 'protest') { Object.assign(Q, { armL: 55, armR: 55, armLs: 52, armRs: 52, lean: -6 }); Q.hp = -10; }
   }
